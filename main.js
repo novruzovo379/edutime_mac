@@ -1146,8 +1146,12 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
         }
       }
     }, options || {});
+    const meta = labLauncher.resolvePackMeta(opts.examId);
+    const isPractice = opts.practiceMode !== undefined
+      ? Boolean(opts.practiceMode)
+      : Boolean(meta && meta.practiceMode);
     const labInfo = await labLauncher.prepareAndStartLab(opts);
-    if (!opts.practiceMode) {
+    if (!isPractice) {
       startExamLockdown({
         labMode: true,
         exitPin: opts.exitPin || '123456'
@@ -1478,14 +1482,55 @@ function createWindow() {
       ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
       ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 4px; }
       ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+      html.edutime-desktop .app-header {
+        padding-right: 148px !important;
+        -webkit-app-region: drag;
+      }
+      html.edutime-desktop .app-header button,
+      html.edutime-desktop .app-header a,
+      html.edutime-desktop .app-header input,
+      html.edutime-desktop .app-header [role="button"],
+      html.edutime-desktop .app-header .ant-btn,
+      html.edutime-desktop .app-header .ant-dropdown-trigger {
+        -webkit-app-region: no-drag;
+      }
+      html.edutime-desktop-maximized,
+      html.edutime-desktop-maximized body {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+        box-sizing: border-box !important;
+      }
     `);
 
-    mainWindow.webContents.executeJavaScript(`
-      window.__IS_EDUTIME_DESKTOP__ = true;
-      window.__IS_EDUTIME_LAB__ = true;
-      window.__EDUTIME_CLIENT_VERSION__ = '3.2.0';
-      try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready')); } catch(e) {}
-    `);
+    const syncWindowStateToDom = () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      const isMax = Boolean(mainWindow.isMaximized());
+      mainWindow.webContents.executeJavaScript(`
+        window.__IS_EDUTIME_DESKTOP__ = true;
+        window.__IS_EDUTIME_LAB__ = true;
+        window.__EDUTIME_CLIENT_VERSION__ = '3.2.0';
+        window.__EDUTIME_DESKTOP_MAXIMIZED__ = ${isMax};
+        if (document.documentElement) {
+          document.documentElement.classList.add('edutime-desktop');
+          document.documentElement.classList.toggle('edutime-desktop-maximized', ${isMax});
+        }
+        try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready')); } catch(e) {}
+      `).catch(() => {});
+    };
+    syncWindowStateToDom();
+  });
+
+  mainWindow.on('maximize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.executeJavaScript(
+      "document.documentElement && document.documentElement.classList.add('edutime-desktop-maximized');"
+    ).catch(() => {});
+  });
+  mainWindow.on('unmaximize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.executeJavaScript(
+      "document.documentElement && document.documentElement.classList.remove('edutime-desktop-maximized');"
+    ).catch(() => {});
   });
 
   // HARD-LOCK v3.1: ESC ilə tam ekrandan çıxmağın qarşısı

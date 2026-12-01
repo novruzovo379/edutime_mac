@@ -140,6 +140,7 @@ class LocalLabOrchestrator {
     this.activeDiskPath = '';
     this.activeOverlayPath = '';
     this.activeLabsDir = '';
+    this.activeBaseSlug = '';
     this.lastAccel = '';
     this.lastVmError = '';
     this.vmStartedAt = 0;
@@ -177,15 +178,23 @@ class LocalLabOrchestrator {
     const dirs = [
       this.getImagesDir(),
       path.join(this.getLocalEduTimeDir(), 'packs'),
+      path.join(this.getLocalEduTimeDir(), 'labs'),
       userDataDir ? path.join(String(userDataDir), 'images') : '',
       userDataDir ? path.join(String(userDataDir), 'packs') : '',
       userDataDir ? path.join(String(userDataDir), 'labs') : ''
     ];
-    if (userDataDir) {
-      const appDataRoot = path.dirname(String(userDataDir));
-      dirs.push(path.join(appDataRoot, 'EduTimeLab', 'packs'));
-      dirs.push(path.join(appDataRoot, 'EduTimeLab', 'labs'));
-      dirs.push(path.join(appDataRoot, 'EduTime', 'packs'));
+    const roots = [];
+    if (userDataDir) roots.push(path.dirname(String(userDataDir)));
+    if (process.env.APPDATA) roots.push(process.env.APPDATA);
+    if (process.env.LOCALAPPDATA) roots.push(process.env.LOCALAPPDATA);
+    for (const root of [...new Set(roots.filter(Boolean))]) {
+      dirs.push(path.join(root, 'EduTimeLab', 'packs'));
+      dirs.push(path.join(root, 'EduTimeLab', 'labs'));
+      dirs.push(path.join(root, 'EduTimeLab', 'images'));
+      dirs.push(path.join(root, 'EduTime', 'packs'));
+      dirs.push(path.join(root, 'EduTime', 'labs'));
+      dirs.push(path.join(root, 'EduTime', 'images'));
+      dirs.push(path.join(root, 'EduTime Demo', 'packs'));
     }
     try {
       const home = os.homedir();
@@ -197,28 +206,57 @@ class LocalLabOrchestrator {
     return [...new Set(dirs.filter(Boolean))];
   }
 
+  _getCandidateBaseNames(examId, meta) {
+    const names = [meta.slug, meta.id];
+    const norm = String(examId || '').toLowerCase().trim();
+    if (norm) names.push(norm);
+    if (meta.slug === 'exam-tasks-rhcsa') {
+      names.push('rhcsa-tasks', 'tasks-rhcsa', 'rhcsa-exam-tasks');
+    } else if (meta.slug === 'exam-tasks-k8s') {
+      names.push('k8s-tasks', 'tasks-k8s', 'cka-tasks', 'docker-tasks');
+    } else if (meta.slug && meta.slug.startsWith('rhcsa-exam')) {
+      names.push(meta.slug.replace('rhcsa-exam', 'rhcsa-'));
+    }
+    return [...new Set(names.filter(Boolean))];
+  }
+
   findInstalledBaseDisk(examId, userDataDir) {
     const meta = resolvePackMeta(examId);
+    const baseNames = this._getCandidateBaseNames(examId, meta);
     for (const dir of this._getAllSearchDirs(userDataDir)) {
-      const candidate = path.join(dir, `${meta.slug}.qcow2`);
-      try {
-        if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
-          return candidate;
+      for (const name of baseNames) {
+        for (const candidate of [
+          path.join(dir, `${name}.qcow2`),
+          path.join(dir, name, `${name}.qcow2`),
+          path.join(dir, name, 'disk.qcow2')
+        ]) {
+          try {
+            if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
+              return candidate;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
+      }
     }
     return '';
   }
 
   findLocalZstArchive(examId, userDataDir) {
     const meta = resolvePackMeta(examId);
+    const baseNames = this._getCandidateBaseNames(examId, meta);
     for (const dir of this._getAllSearchDirs(userDataDir)) {
-      const candidate = path.join(dir, `${meta.slug}.qcow2.zst`);
-      try {
-        if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
-          return candidate;
+      for (const name of baseNames) {
+        for (const candidate of [
+          path.join(dir, `${name}.qcow2.zst`),
+          path.join(dir, name, `${name}.qcow2.zst`)
+        ]) {
+          try {
+            if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
+              return candidate;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
+      }
     }
     return '';
   }
@@ -846,6 +884,22 @@ class LocalLabOrchestrator {
       throw new Error('QEMU mühərriki quraşdırıla bilmədi. İnternet bağlantısını yoxlayın.');
     }
 
+    // If same pack QEMU VM is already running, reuse it immediately
+    if (this.vmProcess && !this.vmProcess.killed && this.activeBaseSlug === meta.slug && !options.forceRestart) {
+      const isTasks = meta.slug.includes('exam-tasks') || Boolean(meta.practiceMode);
+      return {
+        started: true,
+        reused: true,
+        engine: `qemu-${this.lastAccel || 'whpx'}`,
+        accel: this.lastAccel || 'whpx',
+        sshPort: 2222,
+        webPort: isTasks ? 5055 : 9095,
+        webUrl: isTasks ? 'http://127.0.0.1:5055' : 'http://127.0.0.1:9095',
+        fallbackWebUrl: 'http://127.0.0.1:8088',
+        diskPath: this.activeDiskPath
+      };
+    }
+
     if (this.vmProcess) {
       await this.stopLab({ wipeFiles: true, sessionsDir: this.getSessionsDir(userDataDir) });
     }
@@ -894,6 +948,7 @@ class LocalLabOrchestrator {
       }
     }
     this.activeDiskPath = bootDiskPath;
+    this.activeBaseSlug = meta.slug;
 
     this.vmType = 'qemu';
     this.status = 'running';
@@ -984,6 +1039,7 @@ class LocalLabOrchestrator {
     this.activeOverlayPath = '';
     this.activeDiskPath = '';
     this.activeZstPath = '';
+    this.activeBaseSlug = '';
     return { wipedCount: targets.size };
   }
 

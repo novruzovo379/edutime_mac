@@ -57,7 +57,11 @@
       background: rgba(255, 255, 255, 0.05); color: #cbd5e1;
       border: 1px solid #2a3140; padding: 4px 10px; border-radius: 7px;
       font-size: 11.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
     }
+    .ico-svg { width: 14px; height: 14px; flex-shrink: 0; display: inline-block; vertical-align: middle; }
+    .ico-svg-lg { width: 22px; height: 22px; flex-shrink: 0; display: inline-block; vertical-align: middle; }
+    .ico-svg-xl { width: 38px; height: 38px; flex-shrink: 0; display: inline-block; vertical-align: middle; }
     .top-btn:hover { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.4); color: #fff; }
 
     .container { flex: 1; overflow-y: auto; padding: 20px 24px 36px; display: flex; flex-direction: column; gap: 18px; }
@@ -185,9 +189,9 @@
       <span id="sessionBadge" class="version-tag" style="display:none;color:#38bdf8;border-color:rgba(56,189,248,0.35);">Sessiya: --</span>
     </div>
     <div class="top-actions">
-      <span id="runtimeChipBtn" class="top-btn" onclick="manualCheckRuntime()">⚙️ Runtime: Yoxlanır...</span>
-      <span id="siteUserBadge" class="top-btn" onclick="toggleSiteLoginBox(true)">👤 Hesab: Giriş Et</span>
-      <button class="top-btn" onclick="openEduTimePortal()">← Sayta Qayıt</button>
+      <span id="runtimeChipBtn" class="top-btn" onclick="manualCheckRuntime()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Runtime: Yoxlanır...</span></span>
+      <span id="siteUserBadge" class="top-btn" onclick="toggleSiteLoginBox(true)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Hesab: Giriş Et</span></span>
+      <button class="top-btn" onclick="openEduTimePortal()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>Sayta Qayıt</span></button>
     </div>
   </div>
 
@@ -195,7 +199,7 @@
   <div id="runtimeModal" style="display:none;position:fixed;inset:0;z-index:950;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;">
     <div style="width:450px;background:#161b22;border:1px solid rgba(16,185,129,0.45);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong style="font-size:16px;">⚙️ Lab Mühərriki Endirilir (QEMU + zstd)</strong>
+        <strong style="font-size:16px;display:inline-flex;align-items:center;gap:8px;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Lab Mühərriki Endirilir (QEMU + zstd)</strong>
         <span id="rtPercent" style="color:#38bdf8;font-weight:800;font-size:14px;">0%</span>
       </div>
       <div style="font-size:12.5px;color:#94a3b8;line-height:1.5;">
@@ -213,8 +217,8 @@
   <div id="siteLoginModal" style="display:none;position:fixed;inset:0;z-index:900;background:rgba(0,0,0,0.8);align-items:center;justify-content:center;">
     <div style="width:390px;background:#161b22;border:1px solid #2a3140;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong style="font-size:15px;">🔐 EduTime Hesabına Giriş</strong>
-        <button onclick="toggleSiteLoginBox(false)" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button>
+        <strong style="font-size:15px;display:inline-flex;align-items:center;gap:8px;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>EduTime Hesabına Giriş</strong>
+        <button onclick="toggleSiteLoginBox(false)" style="background:none;border:none;color:#94a3b8;font-size:16px;cursor:pointer;display:inline-flex;align-items:center;"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <div style="font-size:12px;color:#94a3b8;line-height:1.45;">
         RHCSA Sınaq İmtahanlarını (1, 2, 3) açmaq üçün Admin Paneldə icazə verilmiş hesabınızla daxil olun. Exam Tasks labları girişsiz də açıqdır.
@@ -244,7 +248,7 @@
 
     <div id="dlCard" class="dl-card">
       <div class="dl-top">
-        <span id="dlPackName" style="font-weight:800;">📦 Paket Yüklənir...</span>
+        <span id="dlPackName" style="font-weight:800;display:inline-flex;align-items:center;gap:6px;">Paket Yüklənir...</span>
         <span id="dlPercent" style="color:#38bdf8;font-weight:800;">0%</span>
       </div>
       <div class="dl-track"><div id="dlFill" class="dl-fill"></div></div>
@@ -253,14 +257,14 @@
         <span id="dlSpeed">--</span>
       </div>
       <div style="display:flex;gap:8px;margin-top:4px;">
-        <button id="dlPauseBtn" class="btn btn-secondary" style="padding:6px 10px;font-size:11.5px;" disabled onclick="pauseBgDownload()">⏸️ Dayandır</button>
-        <button id="dlCancelBtn" class="btn btn-danger" style="padding:6px 10px;font-size:11.5px;" onclick="cancelBgDownload()">🗑️ Ləğv Et</button>
+        <button id="dlPauseBtn" class="btn btn-secondary" style="padding:6px 10px;font-size:11.5px;" disabled onclick="pauseBgDownload()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>Dayandır</button>
+        <button id="dlCancelBtn" class="btn btn-danger" style="padding:6px 10px;font-size:11.5px;" onclick="cancelBgDownload()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Ləğv Et</button>
       </div>
     </div>
 
     <div class="tabs-bar">
-      <button id="tabLabsBtn" class="tab-btn active" onclick="switchTab('labs')">🧪 Praktiki Laboratoriyalar (Exam Tasks)</button>
-      <button id="tabMocksBtn" class="tab-btn" onclick="switchTab('mocks')">🏆 RHCSA Sınaq İmtahanları (1, 2, 3)</button>
+      <button id="tabLabsBtn" class="tab-btn active" onclick="switchTab('labs')"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>Praktiki Laboratoriyalar (Exam Tasks)</button>
+      <button id="tabMocksBtn" class="tab-btn" onclick="switchTab('mocks')"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>RHCSA Sınaq İmtahanları (1, 2, 3)</button>
     </div>
 
     <div id="packsGrid" class="packs-grid">
@@ -272,23 +276,23 @@
   <div id="examWorkspace">
     <div class="exam-topbar">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span class="status-pill" id="liveStatusBadge">💻 Lokal QEMU Aktivdir</span>
+        <span class="status-pill" id="liveStatusBadge" style="display:inline-flex;align-items:center;gap:6px;">Lokal QEMU Aktivdir</span>
         <strong id="examEngineBadge" style="font-size:13px;">RHCSA VM</strong>
       </div>
       <div style="display:flex;align-items:center;gap:12px;">
         <div style="font-family:monospace;font-size:16px;font-weight:900;color:#38bdf8;" id="examTimer">03:00:00</div>
-        <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false)">✅ Bitir və Çıx</button>
+        <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>Bitir və Çıx</button>
       </div>
     </div>
     <div style="position:relative;flex:1;display:flex;flex-direction:column;overflow:hidden;">
       <div id="vmBootOverlay" style="position:absolute;inset:0;background:#000000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;padding:24px;text-align:center;">
-        <div style="font-size:38px;">🖥️</div>
+        <div style="color:#34d399;"><svg class="ico-svg-xl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
         <h3 id="vmBootTitle" style="font-size:18px;font-weight:800;">Virtual Maşın Başladılır...</h3>
         <p id="vmBootSub" style="font-size:13px;color:#94a3b8;max-width:540px;line-height:1.5;">
           QEMU virtual maşını işə salınır. Konsol hazır olan kimi avtomatik açılacaq.
         </p>
         <div id="vmBootElapsed" style="font-size:12px;color:#38bdf8;font-family:monospace;">Gözlənilir: 0s</div>
-        <button class="btn btn-danger" style="margin-top:6px;" onclick="finishExamAndUnlock(true)">✖️ Dayandır və Geri Qayıt</button>
+        <button class="btn btn-danger" style="margin-top:6px;" onclick="finishExamAndUnlock(true)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Dayandır və Geri Qayıt</button>
       </div>
       <iframe id="labWebFrame" style="width:100%;height:100%;border:none;background:#000;display:none;"></iframe>
     </div>
@@ -304,13 +308,29 @@
     let tokenParam = params.get('token') || '';
     let siteUrlParam = params.get('siteUrl') || params.get('siteBase') || '';
 
+    const SVG_ICONS = {
+      gear: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+      download: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+      check: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+      user: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+      lock: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+      play: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+      trash: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+      folder: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+      box: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+      terminal: '<svg class="ico-svg-lg" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+      cluster: '<svg class="ico-svg-lg" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+      container: '<svg class="ico-svg-lg" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+      award: '<svg class="ico-svg-lg" viewBox="0 0 24 24" fill="none" stroke="#d8b4fe" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>'
+    };
+
     const PACKS = [
-      { id: 'exam-tasks-rhcsa', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: '🐧', title: 'RHCSA Exam Tasks (1–17)', desc: 'Rocky Linux 9 · 17 Modul / 400 Sual · Avtomatik Yoxlama', size: '996 MB', url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst', practice: true },
-      { id: 'exam-tasks-k8s', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: '☸️', title: 'Kubernetes CKA Laboratoriyaları (1–17)', desc: 'Real K3s v1.30 Klaster & kubectl Sandbox · 17 Modul', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
-      { id: 'docker', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: '🐳', title: 'Docker Konteynerləşdirmə (1–3)', desc: 'Real Docker Engine CLI Sandbox · 3 Modul / 72 Sual', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
-      { id: 'rhcsa-1', category: 'mocks', badge: 'REAL EX200 SINAQ 1', badgeClass: 'badge-mock', icon: '🎯', title: 'RHCSA Real Sınaq İmtahanı 1', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.87 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst', practice: false },
-      { id: 'rhcsa-2', category: 'mocks', badge: 'REAL EX200 SINAQ 2', badgeClass: 'badge-mock', icon: '🎯', title: 'RHCSA Real Sınaq İmtahanı 2', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.94 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam2.qcow2.zst', practice: false },
-      { id: 'rhcsa-3', category: 'mocks', badge: 'REAL EX200 SINAQ 3', badgeClass: 'badge-mock', icon: '🎯', title: 'RHCSA Real Sınaq İmtahanı 3', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.26 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam3.qcow2.zst', practice: false }
+      { id: 'exam-tasks-rhcsa', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.terminal, title: 'RHCSA Exam Tasks (1–17)', desc: 'Rocky Linux 9 · 17 Modul / 400 Sual · Avtomatik Yoxlama', size: '996 MB', url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst', practice: true },
+      { id: 'exam-tasks-k8s', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.cluster, title: 'Kubernetes CKA Laboratoriyaları (1–17)', desc: 'Real K3s v1.30 Klaster & kubectl Sandbox · 17 Modul', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
+      { id: 'docker', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.container, title: 'Docker Konteynerləşdirmə (1–3)', desc: 'Real Docker Engine CLI Sandbox · 3 Modul / 72 Sual', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
+      { id: 'rhcsa-1', category: 'mocks', badge: 'REAL EX200 SINAQ 1', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 1', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.87 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst', practice: false },
+      { id: 'rhcsa-2', category: 'mocks', badge: 'REAL EX200 SINAQ 2', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 2', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.94 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam2.qcow2.zst', practice: false },
+      { id: 'rhcsa-3', category: 'mocks', badge: 'REAL EX200 SINAQ 3', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 3', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.26 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam3.qcow2.zst', practice: false }
     ];
 
     let currentTab = 'labs';
@@ -348,11 +368,11 @@
       const chip = document.getElementById('runtimeChipBtn');
       if (!chip) return;
       if (st && st.ready) {
-        chip.textContent = `⚙️ Runtime v${st.version || '1.0.0'} ✓`;
+        chip.innerHTML = `${SVG_ICONS.gear}<span>Runtime v${st.version || '1.0.0'}</span>`;
         chip.style.color = '#34d399';
         chip.style.borderColor = 'rgba(16,185,129,0.45)';
       } else {
-        chip.textContent = '⬇️ Lab Runtime (~48 MB)';
+        chip.innerHTML = `${SVG_ICONS.download}<span>Lab Runtime (~48 MB)</span>`;
         chip.style.color = '#fbbf24';
         chip.style.borderColor = 'rgba(245,158,11,0.45)';
       }
@@ -389,7 +409,7 @@
       if (res && res.ready) {
         showRuntimeModal(false);
         await refreshRuntimeStatus();
-        showToast('✅ QEMU + zstd mühərriki hazırdır!');
+        showToast('QEMU + zstd mühərriki hazırdır.');
         return true;
       }
       setTimeout(() => showRuntimeModal(false), 2200);
@@ -400,12 +420,12 @@
       try {
         const st = await refreshRuntimeStatus();
         if (st && st.ready) {
-          showToast(`✅ Lab Runtime hazırdır (${st.runtimeDir})`);
+          showToast(`Lab Runtime hazırdır (${st.runtimeDir})`);
           return;
         }
         await ensureRuntimeReady();
       } catch (err) {
-        showToast('❌ ' + (err.message || err));
+        showToast('Xəta: ' + (err.message || err));
       }
     }
 
@@ -421,11 +441,11 @@
       if (!b) return;
       if (tokenParam || (sess && sess.token) || accessState.isAuthenticated) {
         const label = accessState.userEmail || sess?.userName || sess?.userEmail || 'Qoşuludur';
-        b.textContent = `👤 ${label}`;
+        b.innerHTML = `${SVG_ICONS.user}<span>${label}</span>`;
         b.style.color = '#34d399';
         b.style.borderColor = 'rgba(16,185,129,0.45)';
       } else {
-        b.textContent = '👤 Hesab: Giriş Et';
+        b.innerHTML = `${SVG_ICONS.user}<span>Hesab: Giriş Et</span>`;
         b.style.color = '#cbd5e1';
       }
     }
@@ -488,7 +508,7 @@
           document.getElementById('statCpu').textContent = res.hardware.cpuCores ? `${res.hardware.cpuCores} Nüvə` : '--';
           document.getElementById('statRam').textContent = res.hardware.ramTotalGB ? `${res.hardware.ramTotalGB} GB` : '--';
           document.getElementById('statDisk').textContent = typeof res.hardware.diskFreeGB === 'number' ? `${res.hardware.diskFreeGB} GB` : '--';
-          document.getElementById('statVt').textContent = res.virtualization?.enabled ? 'Aktiv ✓' : 'TCG';
+          document.getElementById('statVt').textContent = res.virtualization?.enabled ? 'Aktiv' : 'TCG';
         }
       } catch (_) {}
     }
@@ -524,39 +544,39 @@
         const permitted = isPackPermitted(pack);
         const isHighlight = initialExamParam && pack.id === initialExamParam;
 
-        let statusText = '⬇️ Yüklənməyib';
+        let statusText = `${SVG_ICONS.download} Yüklənməyib`;
         let statusColor = '#94a3b8';
         if (!permitted) {
-          statusText = accessState.isAuthenticated ? '🔒 Admin İcazəsi Tələb Olunur' : '🔐 Giriş & Admin İcazəsi Tələb Olunur';
+          statusText = accessState.isAuthenticated ? `${SVG_ICONS.lock} Admin İcazəsi Tələb Olunur` : `${SVG_ICONS.lock} Giriş & Admin İcazəsi Tələb Olunur`;
           statusColor = '#fca5a5';
         } else if (isInstalled) {
-          statusText = '✅ Quraşdırılıb (Hazırdır)';
+          statusText = `${SVG_ICONS.check} Quraşdırılıb (Hazırdır)`;
           statusColor = '#34d399';
         } else if (hasLocalZst) {
-          statusText = '📦 Arxiv tapıldı (Quraşdırmağa hazır)';
+          statusText = `${SVG_ICONS.box} Arxiv tapıldı (Quraşdırmağa hazır)`;
           statusColor = '#fbbf24';
         }
 
         let actionsHtml = '';
         if (!permitted) {
           actionsHtml = `
-            <button class="btn btn-locked" onclick="${accessState.isAuthenticated ? "showToast('🔒 Hesabınıza Admin Paneldən bu sınaq üçün icazə verilməyib.')" : 'toggleSiteLoginBox(true)'}">
-              ${accessState.isAuthenticated ? '🔒 Admin İcazəsi Gözlənilir' : '🔐 Giriş Et (İcazə Yoxla)'}
+            <button class="btn btn-locked" onclick="${accessState.isAuthenticated ? "showToast('Hesabınıza Admin Paneldən bu sınaq üçün icazə verilməyib.')" : 'toggleSiteLoginBox(true)'}">
+              ${SVG_ICONS.lock} ${accessState.isAuthenticated ? 'Admin İcazəsi Gözlənilir' : 'Giriş Et (İcazə Yoxla)'}
             </button>
           `;
         } else if (isInstalled) {
           actionsHtml = `
-            <button class="btn btn-success" onclick="launchPack('${pack.id}')">🚀 ${pack.practice ? 'Laboratoriyanı Başlat' : 'İmtahanı Başlat'}</button>
-            <button class="btn btn-danger" onclick="deletePack('${pack.id}')" title="Sil">🗑️</button>
+            <button class="btn btn-success" onclick="launchPack('${pack.id}')">${SVG_ICONS.play} ${pack.practice ? 'Laboratoriyanı Başlat' : 'İmtahanı Başlat'}</button>
+            <button class="btn btn-danger" onclick="deletePack('${pack.id}')" title="Sil">${SVG_ICONS.trash}</button>
           `;
         } else {
           actionsHtml = `
             ${hasLocalZst ? `
-              <button class="btn btn-amber" onclick="installFoundZst('${pack.id}', '${encodeURIComponent(st.localZstPath)}')">📦 Tapılmış Fayldan Qur</button>
+              <button class="btn btn-amber" onclick="installFoundZst('${pack.id}', '${encodeURIComponent(st.localZstPath)}')">${SVG_ICONS.box} Tapılmış Fayldan Qur</button>
             ` : `
-              <button class="btn btn-primary" onclick="startPackDownload('${pack.id}', '${pack.url}')">⬇️ Paketi Yüklə (${pack.size})</button>
+              <button class="btn btn-primary" onclick="startPackDownload('${pack.id}', '${pack.url}')">${SVG_ICONS.download} Paketi Yüklə (${pack.size})</button>
             `}
-            <button class="btn btn-secondary" onclick="pickAndImport('${pack.id}')" title="Hazır .qcow2.zst faylı seç">📁</button>
+            <button class="btn btn-secondary" onclick="pickAndImport('${pack.id}')" title="Hazır .qcow2.zst faylı seç">${SVG_ICONS.folder}</button>
           `;
         }
 
@@ -589,21 +609,21 @@
     async function startPackDownload(packId, packUrl) {
       const pack = PACKS.find(p => p.id === packId);
       if (pack && !isPackPermitted(pack)) {
-        showToast('🔒 Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
+        showToast('Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
         return;
       }
-      if (isBusyOperation) { showToast('⏳ Aktiv yükləmə/açılma gedir.'); return; }
+      if (isBusyOperation) { showToast('Aktiv yükləmə/açılma gedir.'); return; }
       isBusyOperation = true;
 
       try {
         await ensureRuntimeReady();
       } catch (rtErr) {
         isBusyOperation = false;
-        showToast('❌ ' + (rtErr.message || rtErr));
+        showToast('Xəta: ' + (rtErr.message || rtErr));
         return;
       }
 
-      document.getElementById('dlPackName').textContent = `📦 ${pack?.title || packId}`;
+      document.getElementById('dlPackName').innerHTML = `${SVG_ICONS.box}<span>${pack?.title || packId}</span>`;
       document.getElementById('dlCard').style.display = 'flex';
       document.getElementById('dlFill').style.width = '0%';
       document.getElementById('dlPercent').textContent = '0%';
@@ -615,12 +635,12 @@
         const res = await window.eduTimeAPI.startLabDownload({ examId: packId, url: packUrl, threads: 12 });
         if (res && res.error) {
           isBusyOperation = false;
-          document.getElementById('dlStatus').textContent = '❌ Xəta: ' + res.error;
+          document.getElementById('dlStatus').textContent = 'Xəta: ' + res.error;
           document.getElementById('dlPauseBtn').disabled = true;
         }
       } catch (err) {
         isBusyOperation = false;
-        document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (err.message || err);
+        document.getElementById('dlStatus').textContent = 'Xəta: ' + (err.message || err);
         document.getElementById('dlPauseBtn').disabled = true;
       }
     }
@@ -628,20 +648,20 @@
     async function installFoundZst(packId, encodedPath) {
       const pack = PACKS.find(p => p.id === packId);
       if (pack && !isPackPermitted(pack)) {
-        showToast('🔒 Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
+        showToast('Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
         return;
       }
-      if (isBusyOperation) { showToast('⏳ Aktiv əməliyyat gedir.'); return; }
+      if (isBusyOperation) { showToast('Aktiv əməliyyat gedir.'); return; }
       isBusyOperation = true;
       try {
         await ensureRuntimeReady();
       } catch (rtErr) {
         isBusyOperation = false;
-        showToast('❌ ' + (rtErr.message || rtErr));
+        showToast('Xəta: ' + (rtErr.message || rtErr));
         return;
       }
       const filePath = decodeURIComponent(encodedPath);
-      document.getElementById('dlPackName').textContent = `📦 ${pack?.title || packId} — Arxiv Açılır`;
+      document.getElementById('dlPackName').innerHTML = `${SVG_ICONS.box}<span>${pack?.title || packId} — Arxiv Açılır</span>`;
       document.getElementById('dlCard').style.display = 'flex';
       document.getElementById('dlFill').style.width = '99%';
       document.getElementById('dlPercent').textContent = '99%';
@@ -654,20 +674,20 @@
         if (res && res.ok) {
           document.getElementById('dlFill').style.width = '100%';
           document.getElementById('dlPercent').textContent = '100%';
-          document.getElementById('dlStatus').textContent = '✅ Quraşdırıldı — Başlatmağa hazırdır!';
-          showToast('✅ Paket quraşdırıldı!');
+          document.getElementById('dlStatus').textContent = 'Quraşdırıldı — Başlatmağa hazırdır.';
+          showToast('Paket quraşdırıldı.');
           await refreshPackCards();
         } else {
-          document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (res?.error || 'Arxiv açılmadı');
+          document.getElementById('dlStatus').textContent = 'Xəta: ' + (res?.error || 'Arxiv açılmadı');
         }
       } catch (err) {
         isBusyOperation = false;
-        document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (err.message || err);
+        document.getElementById('dlStatus').textContent = 'Xəta: ' + (err.message || err);
       }
     }
 
     async function pickAndImport(packId) {
-      if (isBusyOperation) { showToast('⏳ Aktiv əməliyyat gedir.'); return; }
+      if (isBusyOperation) { showToast('Aktiv əməliyyat gedir.'); return; }
       const pick = await window.eduTimeAPI.pickLocalPackFile();
       if (!pick || pick.canceled || !pick.filePath) return;
       await installFoundZst(packId, encodeURIComponent(pick.filePath));
@@ -697,7 +717,7 @@
           document.getElementById('rtFill').style.width = rPct + '%';
           document.getElementById('rtPercent').textContent = rPct + '%';
           if (phase === 'runtime_error') {
-            document.getElementById('rtStatus').textContent = '❌ ' + (st.error || 'Runtime xətası');
+            document.getElementById('rtStatus').textContent = 'Xəta: ' + (st.error || 'Runtime xətası');
             document.getElementById('rtSpeed').textContent = '--';
           } else if (phase === 'verifying_runtime' || phase === 'extracting_runtime' || phase === 'runtime_ready') {
             document.getElementById('rtStatus').textContent = st.message || 'Quraşdırılır...';
@@ -732,24 +752,24 @@
         if (st.status === 'completed') {
           isBusyOperation = false;
           document.getElementById('dlPauseBtn').disabled = true;
-          document.getElementById('dlStatus').textContent = '✅ Quraşdırıldı — Başlatmağa hazırdır!';
+          document.getElementById('dlStatus').textContent = 'Quraşdırıldı — Başlatmağa hazırdır.';
           document.getElementById('dlSpeed').textContent = '100%';
-          showToast('✅ Paket uğurla quraşdırıldı!');
+          showToast('Paket uğurla quraşdırıldı.');
           refreshPackCards();
           return;
         }
         if (st.status === 'error') {
           isBusyOperation = false;
           document.getElementById('dlPauseBtn').disabled = true;
-          document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (st.error || 'Yükləmə uğursuz oldu');
+          document.getElementById('dlStatus').textContent = 'Xəta: ' + (st.error || 'Yükləmə uğursuz oldu');
           document.getElementById('dlSpeed').textContent = '--';
-          showToast('❌ ' + (st.error || 'Yükləmə xətası'));
+          showToast('Xəta: ' + (st.error || 'Yükləmə xətası'));
           return;
         }
         if (st.status === 'cancelled' || st.status === 'paused') {
           isBusyOperation = false;
           document.getElementById('dlPauseBtn').disabled = true;
-          document.getElementById('dlStatus').textContent = st.status === 'paused' ? '⏸️ Dayandırıldı' : 'Ləğv edildi';
+          document.getElementById('dlStatus').textContent = st.status === 'paused' ? 'Dayandırıldı' : 'Ləğv edildi';
           return;
         }
 
@@ -764,19 +784,19 @@
       if (!confirm(`"${packId}" paketini diskdən silmək istəyirsiniz?`)) return;
       await window.eduTimeAPI.deleteExamPack(packId);
       await refreshPackCards();
-      showToast('🗑️ Paket silindi');
+      showToast('Paket silindi');
     }
 
     async function launchPack(packId) {
       const pack = PACKS.find(p => p.id === packId);
       if (pack && !isPackPermitted(pack)) {
-        showToast('🔒 Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
+        showToast('Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
         return;
       }
       try {
         await ensureRuntimeReady();
       } catch (rtErr) {
-        showToast('❌ ' + (rtErr.message || rtErr));
+        showToast('Xəta: ' + (rtErr.message || rtErr));
         return;
       }
       currentExamId = packId;
@@ -791,7 +811,7 @@
       document.getElementById('launcherView').style.display = 'none';
       document.getElementById('examWorkspace').style.display = 'flex';
       document.getElementById('examEngineBadge').textContent = pack?.title || packId.toUpperCase();
-      document.getElementById('liveStatusBadge').textContent = isPractice ? '💻 Praktiki Lab' : '🏆 RHCSA Real İmtahan';
+      document.getElementById('liveStatusBadge').textContent = isPractice ? 'Praktiki Lab' : 'RHCSA Real İmtahan';
 
       startExamTimer();
 
@@ -877,7 +897,7 @@
       document.getElementById('launcherView').style.display = 'flex';
 
       if (syncRes && syncRes.ok && syncRes.score !== undefined) {
-        showToast(`✅ Nəticə sayta yazıldı: ${syncRes.score}%`);
+        showToast(`Nəticə sayta yazıldı: ${syncRes.score}%`);
       }
       await refreshPackCards();
     }

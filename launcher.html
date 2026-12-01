@@ -242,8 +242,27 @@
         <div class="diag-chip">CPU: <strong id="statCpu">--</strong></div>
         <div class="diag-chip">RAM: <strong id="statRam">--</strong></div>
         <div class="diag-chip">Boş Disk: <strong id="statDisk">--</strong></div>
-        <div class="diag-chip">VT-x: <strong id="statVt">--</strong></div>
+        <div class="diag-chip">WHPX / VT-x: <strong id="statVt">--</strong></div>
       </div>
+    </div>
+
+    <div id="whpxWarningBanner" style="display:none;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);border-radius:14px;padding:14px 18px;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+      <div style="flex:1;min-width:260px;">
+        <div style="color:#fbbf24;font-weight:800;font-size:13.5px;margin-bottom:4px;display:flex;align-items:center;gap:7px;">
+          <svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Hardware virtualizasiya (Windows Hypervisor Platform) aktiv deyil</span>
+        </div>
+        <div style="color:#e2e8f0;font-size:12.5px;line-height:1.5;">
+          VM yavaş emulyasiya rejimində işləyir. 10–15 saniyəyə açılması üçün aşağıdakı düymə ilə aktivləşdirib kompüteri 1 dəfə Restart edin.
+        </div>
+        <div id="whpxManualHint" style="color:#94a3b8;font-size:11.5px;margin-top:4px;">
+          Manual quraşdırma: Windows Axtarış -> <strong>Turn Windows features on or off</strong> -> <strong>Windows Hypervisor Platform</strong> işarələyin -> OK -> Restart.
+        </div>
+      </div>
+      <button id="whpxEnableBtn" class="btn btn-amber" style="flex:0 0 auto;padding:9px 15px;" onclick="enableWhpxFromUi()">
+        <svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>WHPX Aktiv Et (Admin)</span>
+      </button>
     </div>
 
     <div id="dlCard" class="dl-card">
@@ -508,9 +527,56 @@
           document.getElementById('statCpu').textContent = res.hardware.cpuCores ? `${res.hardware.cpuCores} Nüvə` : '--';
           document.getElementById('statRam').textContent = res.hardware.ramTotalGB ? `${res.hardware.ramTotalGB} GB` : '--';
           document.getElementById('statDisk').textContent = typeof res.hardware.diskFreeGB === 'number' ? `${res.hardware.diskFreeGB} GB` : '--';
-          document.getElementById('statVt').textContent = res.virtualization?.enabled ? 'Aktiv' : 'TCG';
+          const v = res.virtualization || {};
+          const vtEl = document.getElementById('statVt');
+          if (v.hypervisorPresent) {
+            vtEl.textContent = 'WHPX Aktiv';
+            vtEl.style.color = '#34d399';
+          } else if (v.whpxMissing || (v.enabled && v.hypervisorPresent === false)) {
+            vtEl.textContent = 'WHPX Deaktiv (TCG)';
+            vtEl.style.color = '#fbbf24';
+          } else {
+            vtEl.textContent = v.enabled ? 'VT-x Aktiv' : 'Deaktiv';
+            vtEl.style.color = v.enabled ? '#cbd5e1' : '#f87171';
+          }
+          const banner = document.getElementById('whpxWarningBanner');
+          if (banner) {
+            const needWhpx = Boolean(v.whpxMissing || v.hypervisorPresent === false);
+            banner.style.display = needWhpx ? 'flex' : 'none';
+          }
         }
       } catch (_) {}
+    }
+
+    async function enableWhpxFromUi() {
+      const btn = document.getElementById('whpxEnableBtn');
+      if (!window.eduTimeAPI?.enableWhpxFeature) {
+        showToast('Bu əməliyyat yalnız EduTime Desktop Windows tətbiqində aktivdir.');
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Admin icazəsi gözlənilir...';
+      }
+      try {
+        const res = await window.eduTimeAPI.enableWhpxFeature();
+        if (res && res.ok) {
+          showToast('WHPX aktivləşdirildi. Sürətli işləməsi üçün kompüteri 1 dəfə Restart edin.');
+          if (btn) btn.textContent = 'Aktivləşdirildi (Restart Tələb Olunur)';
+        } else {
+          showToast('Xəta: ' + (res?.error || 'Windows Hypervisor Platform aktivləşdirilə bilmədi'));
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'WHPX Aktiv Et (Admin)';
+          }
+        }
+      } catch (err) {
+        showToast('Xəta: ' + (err.message || err));
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'WHPX Aktiv Et (Admin)';
+        }
+      }
     }
 
     function switchTab(tab) {

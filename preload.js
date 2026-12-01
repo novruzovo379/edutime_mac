@@ -8,6 +8,7 @@ const api = {
   disableLockdown: (options) => ipcRenderer.invoke('STOP_EXAM_LOCKDOWN', options || {}),
   getEnvironmentStatus: (options) => ipcRenderer.invoke('CHECK_EXAM_ENVIRONMENT', options || {}),
   getSystemReadiness: (options) => ipcRenderer.invoke('CHECK_SYSTEM_READINESS', options || {}),
+  enableWhpxFeature: () => ipcRenderer.invoke('ENABLE_WHPX_FEATURE'),
   closeForbiddenApps: (options) => ipcRenderer.invoke('CLOSE_FORBIDDEN_APPS', options || {}),
   openPortal: (targetUrl) => ipcRenderer.invoke('OPEN_PORTAL_URL', targetUrl || 'https://edutime.az'),
   openLauncher: (options) => ipcRenderer.invoke('OPEN_LAUNCHER', options || {}),

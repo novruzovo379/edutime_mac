@@ -907,6 +907,10 @@ ipcMain.handle('CHECK_SYSTEM_READINESS', async (_event, options) => {
   return pcCheck.runPcCheck(screen, Object.assign({ labMode: true }, options || {}));
 });
 
+ipcMain.handle('ENABLE_WHPX_FEATURE', async () => {
+  return pcCheck.enableWindowsHypervisorPlatform();
+});
+
 ipcMain.handle('CLOSE_FORBIDDEN_APPS', async (_event, options) => {
   await killProhibitedApps(options || {});
   await new Promise((r) => setTimeout(r, 350));

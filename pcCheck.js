@@ -332,11 +332,15 @@ async function runPcCheck(screen, options = {}) {
     {
       id: 'virtualization',
       title: 'BIOS Virtuallaşdırma (VT-x / AMD-V)',
-      status: virtualizationEnabled === true ? 'pass' : (virtualizationEnabled === false ? 'fail' : 'warn'),
+      status: virtualizationEnabled === true
+        ? (hypervisorPresent ? 'pass' : 'warn')
+        : (virtualizationEnabled === false ? 'fail' : 'warn'),
       requiredForLockdown: false,
       requiredForLab: true,
       detail: virtualizationEnabled === true
-        ? (hypervisorPresent ? 'Aktivdir (Hyper-V / WHPX aktiv)' : 'BIOS VT-x / AMD-V aktivdir')
+        ? (hypervisorPresent
+            ? 'Aktivdir (Hyper-V / WHPX aktiv)'
+            : 'BIOS VT-x aktivdir, lakin Windows Hypervisor Platform (WHPX) deaktivdir (yavaş TCG rejimi)')
         : (virtualizationEnabled === false
             ? 'BIOS-da Virtualization (VT-x / AMD-V) bağlıdır — aktivləşdirin'
             : 'Yoxlanıla bilmədi')
@@ -387,6 +391,7 @@ async function runPcCheck(screen, options = {}) {
       enabled: virtualizationEnabled,
       firmwareEnabled,
       hypervisorPresent,
+      whpxMissing: process.platform === 'win32' && Boolean(wmi) && !hypervisorPresent,
       ...hypervisor
     },
     devices: {
@@ -399,10 +404,41 @@ async function runPcCheck(screen, options = {}) {
   };
 }
 
+function enableWindowsHypervisorPlatform() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') {
+      return resolve({ ok: false, error: 'Yalnız Windows əməliyyat sistemində dəstəklənir.' });
+    }
+    const innerCmd = 'Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart';
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-Command',
+        `Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command "${innerCmd}"'`
+      ],
+      { timeout: 180000, windowsHide: true },
+      (err, stdout, stderr) => {
+        if (err) {
+          const msg = String(stderr || err.message || 'İcazə verilmədi və ya xəta baş verdi');
+          return resolve({ ok: false, error: msg.trim() });
+        }
+        resolve({
+          ok: true,
+          restartRequired: true,
+          message: 'Windows Hypervisor Platform (WHPX) aktivləşdirildi. Tətbiqin sürətli işləməsi üçün kompüteri 1 dəfə Restart edin.'
+        });
+      }
+    );
+  });
+}
+
 module.exports = {
   ALWAYS_FORBIDDEN_APPS,
   NON_LAB_FORBIDDEN_VM_APPS,
   runPcCheck,
   detectVmFromWmi,
-  findLocalHypervisorPaths
+  findLocalHypervisorPaths,
+  enableWindowsHypervisorPlatform
 };

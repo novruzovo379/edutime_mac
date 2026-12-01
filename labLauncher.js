@@ -794,7 +794,7 @@ class LocalLabOrchestrator {
   _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode) {
     const accelArgs = accelMode === 'whpx'
       ? ['-accel', 'whpx,kernel-irqchip=off']
-      : ['-accel', 'tcg,thread=multi', '-cpu', 'max'];
+      : ['-accel', 'tcg,thread=multi', '-cpu', 'qemu64'];
 
     const args = [
       '-machine', 'pc',

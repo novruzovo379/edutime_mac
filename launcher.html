@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <title>EduTime — Lab &amp; RHCSA Sınaq Mərkəzi</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --header-bg: linear-gradient(180deg, #05140c 0%, #020805 100%);
+      --card: #161b22;
+      --border: #2a3140;
+      --green: #10b981;
+      --blue: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --text: #ffffff;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Native titleBarOverlay draggable header */
+    .titlebar {
+      height: 38px;
+      background: #050807;
+      border-bottom: 1px solid rgba(16, 185, 129, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 148px 0 16px;
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 13px; }
+    .brand-badge {
+      width: 22px; height: 22px; border-radius: 6px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900;
+    }
+    .version-tag {
+      font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 700;
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+    .top-btn {
+      background: rgba(255, 255, 255, 0.05); color: #cbd5e1;
+      border: 1px solid #2a3140; padding: 4px 10px; border-radius: 7px;
+      font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    .top-btn:hover { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.4); color: #fff; }
+
+    .container { flex: 1; overflow-y: auto; padding: 20px 24px 36px; display: flex; flex-direction: column; gap: 18px; }
+
+    /* Website-matching HeaderFrame */
+    .header-frame {
+      background: var(--header-bg);
+      border: 1px solid rgba(16, 185, 129, 0.22);
+      border-radius: 18px;
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .frame-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px; border-radius: 999px;
+      background: #1e2430; border: 1px solid #2a3140;
+      font-size: 10.5px; font-weight: 800; color: #34d399; text-transform: uppercase; margin-bottom: 6px;
+    }
+    .header-title h1 { font-size: 19px; font-weight: 800; margin-bottom: 3px; }
+    .header-title p { font-size: 12.5px; color: var(--muted); }
+    .diag-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .diag-chip {
+      background: rgba(6, 21, 13, 0.85); border: 1px solid rgba(16, 185, 129, 0.25);
+      padding: 6px 10px; border-radius: 9px; font-size: 11.5px; color: var(--muted);
+    }
+    .diag-chip strong { color: #f8fafc; }
+
+    /* Tabs matching website */
+    .tabs-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tab-btn {
+      background: #161b22; border: 1px solid #2a3140; color: var(--muted);
+      padding: 9px 15px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all 0.2s;
+    }
+    .tab-btn:hover { border-color: rgba(16, 185, 129, 0.45); color: #fff; }
+    .tab-btn.active {
+      background: rgba(16, 185, 129, 0.14); border-color: var(--green); color: #ffffff;
+    }
+
+    /* Progress Card */
+    .dl-card {
+      background: #161b22; border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px; padding: 14px 16px; display: none; flex-direction: column; gap: 8px;
+    }
+    .dl-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .dl-track { width: 100%; height: 9px; background: #0d1117; border-radius: 999px; overflow: hidden; }
+    .dl-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.25s ease; }
+    .dl-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); gap: 8px; flex-wrap: wrap; }
+
+    /* Website-matching GroupCard grid */
+    .packs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+    .pack-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+      transition: all 0.2s ease;
+    }
+    .pack-card:hover { border-color: #3b82f6; transform: translateY(-2px); }
+    .pack-card.installed { border-color: rgba(16, 185, 129, 0.5); }
+    .pack-card.highlighted { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+
+    .card-top { display: flex; align-items: flex-start; gap: 12px; }
+    .card-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex; align-items: center; justify-content: center; font-size: 21px; flex-shrink: 0;
+    }
+    .card-badge {
+      display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 8px;
+      border-radius: 6px; margin-bottom: 5px; letter-spacing: 0.3px;
+    }
+    .badge-lab { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .badge-mock { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; }
+    .card-title { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+    .card-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+    .card-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .card-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+    .btn {
+      border: none; border-radius: 9px; padding: 9px 13px; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; color: #fff; flex: 1; }
+    .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-success { background: #10b981; color: #fff; flex: 1; }
+    .btn-success:hover:not(:disabled) { background: #059669; }
+    .btn-amber { background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; flex: 1; }
+    .btn-secondary { background: rgba(255, 255, 255, 0.06); border: 1px solid #2a3140; color: #cbd5e1; }
+    .btn-danger { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn-locked { background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1; flex: 1; }
+
+    /* Workspace VM Screen */
+    #examWorkspace { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+    .exam-topbar {
+      height: 50px; background: #050807; border-bottom: 1px solid rgba(16, 185, 129, 0.25);
+      padding: 0 18px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    }
+    .status-pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    #toastMsg {
+      position: fixed; bottom: 18px; right: 18px; z-index: 9999;
+      background: #161b22; border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #fff; padding: 10px 15px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+      display: none; max-width: 420px;
+    }
+  </style>
+</head>
+<body>
+  <div class="titlebar">
+    <div class="brand">
+      <div class="brand-badge">ET</div>
+      <span>EduTime</span>
+      <span class="version-tag">v3.2.0</span>
+      <span id="sessionBadge" class="version-tag" style="display:none;color:#38bdf8;border-color:rgba(56,189,248,0.35);">Sessiya: --</span>
+    </div>
+    <div class="top-actions">
+      <span id="runtimeChipBtn" class="top-btn" onclick="manualCheckRuntime()">⚙️ Runtime: Yoxlanır...</span>
+      <span id="siteUserBadge" class="top-btn" onclick="toggleSiteLoginBox(true)">👤 Hesab: Giriş Et</span>
+      <button class="top-btn" onclick="openEduTimePortal()">← Sayta Qayıt</button>
+    </div>
+  </div>
+
+  <!-- On-Demand Runtime Download Modal (QEMU + zstd ~48 MB) -->
+  <div id="runtimeModal" style="display:none;position:fixed;inset:0;z-index:950;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;">
+    <div style="width:450px;background:#161b22;border:1px solid rgba(16,185,129,0.45);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:16px;">⚙️ Lab Mühərriki Endirilir (QEMU + zstd)</strong>
+        <span id="rtPercent" style="color:#38bdf8;font-weight:800;font-size:14px;">0%</span>
+      </div>
+      <div style="font-size:12.5px;color:#94a3b8;line-height:1.5;">
+        İlk dəfə Lab və ya Sınaq açıldığı üçün yüngül runtime paketi (~48 MB) endirilir, SHA-256 ilə yoxlanır və <code>%LOCALAPPDATA%\EduTime\runtime\</code> qovluğuna qurulur. Proqram yenilənəndə bir daha endirilməyəcək.
+      </div>
+      <div class="dl-track"><div id="rtFill" class="dl-fill"></div></div>
+      <div class="dl-meta">
+        <span id="rtStatus">Hazırlanır...</span>
+        <span id="rtSpeed">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login Modal (Admin Panel mail icazəsi üçün) -->
+  <div id="siteLoginModal" style="display:none;position:fixed;inset:0;z-index:900;background:rgba(0,0,0,0.8);align-items:center;justify-content:center;">
+    <div style="width:390px;background:#161b22;border:1px solid #2a3140;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:15px;">🔐 EduTime Hesabına Giriş</strong>
+        <button onclick="toggleSiteLoginBox(false)" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button>
+      </div>
+      <div style="font-size:12px;color:#94a3b8;line-height:1.45;">
+        RHCSA Sınaq İmtahanlarını (1, 2, 3) açmaq üçün Admin Paneldə icazə verilmiş hesabınızla daxil olun. Exam Tasks labları girişsiz də açıqdır.
+      </div>
+      <input id="loginEmailInput" type="email" placeholder="E-poçt ünvanı" style="background:#0d1117;border:1px solid #2a3140;border-radius:8px;padding:10px 12px;color:#fff;font-size:13px;" />
+      <input id="loginPassInput" type="password" placeholder="Şifrə" style="background:#0d1117;border:1px solid #2a3140;border-radius:8px;padding:10px 12px;color:#fff;font-size:13px;" />
+      <div id="loginStatusText" style="font-size:12px;color:#f87171;min-height:16px;"></div>
+      <button class="btn btn-success" onclick="submitSiteLogin()">Daxil Ol və İcazəni Yoxla</button>
+    </div>
+  </div>
+
+  <!-- MAIN LAUNCHER -->
+  <div id="launcherView" class="container">
+    <div class="header-frame">
+      <div class="header-title">
+        <div class="frame-badge">ON-DEMAND QEMU LAB MÜHİTİ</div>
+        <h1>EduTime — İmtahanlar və Laboratoriyalar</h1>
+        <p>Exam Tasks labları birbaşa açıqdır · RHCSA Sınaq İmtahanları (1, 2, 3) Admin Panel mail icazəsi ilə açılır.</p>
+      </div>
+      <div class="diag-chips">
+        <div class="diag-chip">CPU: <strong id="statCpu">--</strong></div>
+        <div class="diag-chip">RAM: <strong id="statRam">--</strong></div>
+        <div class="diag-chip">Boş Disk: <strong id="statDisk">--</strong></div>
+        <div class="diag-chip">VT-x: <strong id="statVt">--</strong></div>
+      </div>
+    </div>
+
+    <div id="dlCard" class="dl-card">
+      <div class="dl-top">
+        <span id="dlPackName" style="font-weight:800;">📦 Paket Yüklənir...</span>
+        <span id="dlPercent" style="color:#38bdf8;font-weight:800;">0%</span>
+      </div>
+      <div class="dl-track"><div id="dlFill" class="dl-fill"></div></div>
+      <div class="dl-meta">
+        <span id="dlStatus">Hazır gözləyir</span>
+        <span id="dlSpeed">--</span>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:4px;">
+        <button id="dlPauseBtn" class="btn btn-secondary" style="padding:6px 10px;font-size:11.5px;" disabled onclick="pauseBgDownload()">⏸️ Dayandır</button>
+        <button id="dlCancelBtn" class="btn btn-danger" style="padding:6px 10px;font-size:11.5px;" onclick="cancelBgDownload()">🗑️ Ləğv Et</button>
+      </div>
+    </div>
+
+    <div class="tabs-bar">
+      <button id="tabLabsBtn" class="tab-btn active" onclick="switchTab('labs')">🧪 Praktiki Laboratoriyalar (Exam Tasks)</button>
+      <button id="tabMocksBtn" class="tab-btn" onclick="switchTab('mocks')">🏆 RHCSA Sınaq İmtahanları (1, 2, 3)</button>
+    </div>
+
+    <div id="packsGrid" class="packs-grid">
+      <div style="color:var(--muted);padding:16px;">Paketlər yüklənir...</div>
+    </div>
+  </div>
+
+  <!-- ACTIVE VM WORKSPACE -->
+  <div id="examWorkspace">
+    <div class="exam-topbar">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="status-pill" id="liveStatusBadge">💻 Lokal QEMU Aktivdir</span>
+        <strong id="examEngineBadge" style="font-size:13px;">RHCSA VM</strong>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="font-family:monospace;font-size:16px;font-weight:900;color:#38bdf8;" id="examTimer">03:00:00</div>
+        <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false)">✅ Bitir və Çıx</button>
+      </div>
+    </div>
+    <div style="position:relative;flex:1;display:flex;flex-direction:column;overflow:hidden;">
+      <div id="vmBootOverlay" style="position:absolute;inset:0;background:#000000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;padding:24px;text-align:center;">
+        <div style="font-size:38px;">🖥️</div>
+        <h3 id="vmBootTitle" style="font-size:18px;font-weight:800;">Virtual Maşın Başladılır...</h3>
+        <p id="vmBootSub" style="font-size:13px;color:#94a3b8;max-width:540px;line-height:1.5;">
+          QEMU virtual maşını işə salınır. Konsol hazır olan kimi avtomatik açılacaq.
+        </p>
+        <div id="vmBootElapsed" style="font-size:12px;color:#38bdf8;font-family:monospace;">Gözlənilir: 0s</div>
+        <button class="btn btn-danger" style="margin-top:6px;" onclick="finishExamAndUnlock(true)">✖️ Dayandır və Geri Qayıt</button>
+      </div>
+      <iframe id="labWebFrame" style="width:100%;height:100%;border:none;background:#000;display:none;"></iframe>
+    </div>
+  </div>
+
+  <div id="toastMsg"></div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const initialExamParam = (params.get('examId') || '').toLowerCase();
+    const lessonParam = params.get('lesson') || '';
+    const sessionParam = params.get('session') || ('sess_' + Date.now().toString(36));
+    let tokenParam = params.get('token') || '';
+    let siteUrlParam = params.get('siteUrl') || params.get('siteBase') || '';
+
+    const PACKS = [
+      { id: 'exam-tasks-rhcsa', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: '🐧', title: 'RHCSA Exam Tasks (1–17)', desc: 'Rocky Linux 9 · 17 Modul / 400 Sual · Avtomatik Yoxlama', size: '996 MB', url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst', practice: true },
+      { id: 'exam-tasks-k8s', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: '☸️', title: 'Kubernetes CKA Laboratoriyaları (1–17)', desc: 'Real K3s v1.30 Klaster & kubectl Sandbox · 17 Modul', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
+      { id: 'docker', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: '🐳', title: 'Docker Konteynerləşdirmə (1–3)', desc: 'Real Docker Engine CLI Sandbox · 3 Modul / 72 Sual', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
+      { id: 'rhcsa-1', category: 'mocks', badge: 'REAL EX200 SINAQ 1', badgeClass: 'badge-mock', icon: '🎯', title: 'RHCSA Real Sınaq İmtahanı 1', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.87 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst', practice: false },
+      { id: 'rhcsa-2', category: 'mocks', badge: 'REAL EX200 SINAQ 2', badgeClass: 'badge-mock', icon: '🎯', title: 'RHCSA Real Sınaq İmtahanı 2', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.94 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam2.qcow2.zst', practice: false },
+      { id: 'rhcsa-3', category: 'mocks', badge: 'REAL EX200 SINAQ 3', badgeClass: 'badge-mock', icon: '🎯', title: 'RHCSA Real Sınaq İmtahanı 3', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.26 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam3.qcow2.zst', practice: false }
+    ];
+
+    let currentTab = 'labs';
+    let currentExamId = initialExamParam || 'exam-tasks-rhcsa';
+    let packStatusCache = {};
+    let accessState = { allowed: false, isAuthenticated: false, isAdmin: false, allowedMocks: [], userEmail: '' };
+    let isBusyOperation = false;
+    let examTimerInt = null;
+    let vmReadyPollInt = null;
+    let resultSyncInt = null;
+    let examStartedAtMs = Date.now();
+    let examSecondsLeft = 10800;
+
+    if (params.get('session')) {
+      const sb = document.getElementById('sessionBadge');
+      sb.textContent = `Sessiya: ${sessionParam.slice(0, 12)}`;
+      sb.style.display = 'inline-block';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastMsg');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => { if (el.textContent === msg) el.style.display = 'none'; }, 5500);
+    }
+
+    function openEduTimePortal() {
+      if (window.eduTimeAPI?.openPortal) {
+        window.eduTimeAPI.openPortal(siteUrlParam || 'https://edutime.az');
+      }
+    }
+
+    function updateRuntimeChip(st) {
+      const chip = document.getElementById('runtimeChipBtn');
+      if (!chip) return;
+      if (st && st.ready) {
+        chip.textContent = `⚙️ Runtime v${st.version || '1.0.0'} ✓`;
+        chip.style.color = '#34d399';
+        chip.style.borderColor = 'rgba(16,185,129,0.45)';
+      } else {
+        chip.textContent = '⬇️ Lab Runtime (~48 MB)';
+        chip.style.color = '#fbbf24';
+        chip.style.borderColor = 'rgba(245,158,11,0.45)';
+      }
+    }
+
+    function showRuntimeModal(show) {
+      const m = document.getElementById('runtimeModal');
+      if (m) m.style.display = show ? 'flex' : 'none';
+    }
+
+    async function refreshRuntimeStatus() {
+      if (!window.eduTimeAPI?.checkRuntimeStatus) return null;
+      try {
+        const st = await window.eduTimeAPI.checkRuntimeStatus();
+        updateRuntimeChip(st);
+        return st;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function ensureRuntimeReady() {
+      const st = await refreshRuntimeStatus();
+      if (st && st.ready) return true;
+      if (!window.eduTimeAPI?.ensureRuntime) return true;
+
+      showRuntimeModal(true);
+      document.getElementById('rtFill').style.width = '0%';
+      document.getElementById('rtPercent').textContent = '0%';
+      document.getElementById('rtStatus').textContent = 'Runtime paketi yoxlanır...';
+      document.getElementById('rtSpeed').textContent = '--';
+
+      const res = await window.eduTimeAPI.ensureRuntime();
+      if (res && res.ready) {
+        showRuntimeModal(false);
+        await refreshRuntimeStatus();
+        showToast('✅ QEMU + zstd mühərriki hazırdır!');
+        return true;
+      }
+      setTimeout(() => showRuntimeModal(false), 2200);
+      throw new Error(res?.error || 'Lab mühərriki (runtime) yüklənə bilmədi.');
+    }
+
+    async function manualCheckRuntime() {
+      try {
+        const st = await refreshRuntimeStatus();
+        if (st && st.ready) {
+          showToast(`✅ Lab Runtime hazırdır (${st.runtimeDir})`);
+          return;
+        }
+        await ensureRuntimeReady();
+      } catch (err) {
+        showToast('❌ ' + (err.message || err));
+      }
+    }
+
+    function toggleSiteLoginBox(forceShow) {
+      const m = document.getElementById('siteLoginModal');
+      if (!m) return;
+      const show = typeof forceShow === 'boolean' ? forceShow : m.style.display !== 'flex';
+      m.style.display = show ? 'flex' : 'none';
+    }
+
+    function refreshSiteUserBadge(sess) {
+      const b = document.getElementById('siteUserBadge');
+      if (!b) return;
+      if (tokenParam || (sess && sess.token) || accessState.isAuthenticated) {
+        const label = accessState.userEmail || sess?.userName || sess?.userEmail || 'Qoşuludur';
+        b.textContent = `👤 ${label}`;
+        b.style.color = '#34d399';
+        b.style.borderColor = 'rgba(16,185,129,0.45)';
+      } else {
+        b.textContent = '👤 Hesab: Giriş Et';
+        b.style.color = '#cbd5e1';
+      }
+    }
+
+    async function submitSiteLogin() {
+      const email = (document.getElementById('loginEmailInput')?.value || '').trim();
+      const password = (document.getElementById('loginPassInput')?.value || '');
+      const stEl = document.getElementById('loginStatusText');
+      if (!email || !password) {
+        stEl.textContent = 'Email və şifrəni daxil edin.';
+        return;
+      }
+      stEl.style.color = '#94a3b8';
+      stEl.textContent = 'Yoxlanılır...';
+      const r = await window.eduTimeAPI.siteLogin({ email, password, siteBase: siteUrlParam });
+      if (r && r.ok) {
+        tokenParam = r.token || tokenParam;
+        stEl.textContent = '';
+        toggleSiteLoginBox(false);
+        await refreshAccessState();
+        refreshSiteUserBadge(r);
+      } else {
+        stEl.style.color = '#f87171';
+        stEl.textContent = r?.error || 'Giriş alınmadı';
+      }
+    }
+
+    async function refreshAccessState() {
+      if (window.eduTimeAPI?.checkOfflineAccess) {
+        try {
+          const res = await window.eduTimeAPI.checkOfflineAccess({ token: tokenParam, siteBase: siteUrlParam });
+          accessState = {
+            allowed: Boolean(res?.allowed || res?.isAdmin),
+            isAuthenticated: Boolean(res?.isAuthenticated),
+            isAdmin: Boolean(res?.isAdmin),
+            allowedMocks: Array.isArray(res?.allowedMocks) ? res.allowedMocks : [],
+            userEmail: res?.userEmail || ''
+          };
+        } catch (_) {}
+      }
+      refreshSiteUserBadge(null);
+      renderPacks();
+    }
+
+    function isPackPermitted(pack) {
+      if (pack.practice) return true; // Exam Tasks icazəsiz açıqdır
+      if (accessState.isAdmin) return true;
+      if (!accessState.allowed) return false;
+      if (accessState.allowedMocks && accessState.allowedMocks.length > 0) {
+        return accessState.allowedMocks.includes(pack.id);
+      }
+      return true;
+    }
+
+    async function runDiagnostics() {
+      try {
+        if (!window.eduTimeAPI?.getSystemReadiness) return;
+        const res = await window.eduTimeAPI.getSystemReadiness({ labMode: true });
+        if (res && res.hardware) {
+          document.getElementById('statCpu').textContent = res.hardware.cpuCores ? `${res.hardware.cpuCores} Nüvə` : '--';
+          document.getElementById('statRam').textContent = res.hardware.ramTotalGB ? `${res.hardware.ramTotalGB} GB` : '--';
+          document.getElementById('statDisk').textContent = typeof res.hardware.diskFreeGB === 'number' ? `${res.hardware.diskFreeGB} GB` : '--';
+          document.getElementById('statVt').textContent = res.virtualization?.enabled ? 'Aktiv ✓' : 'TCG';
+        }
+      } catch (_) {}
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('tabLabsBtn').className = 'tab-btn' + (tab === 'labs' ? ' active' : '');
+      document.getElementById('tabMocksBtn').className = 'tab-btn' + (tab === 'mocks' ? ' active' : '');
+      renderPacks();
+    }
+
+    async function refreshPackCards() {
+      if (window.eduTimeAPI?.listExamPacks) {
+        try {
+          const list = await window.eduTimeAPI.listExamPacks();
+          packStatusCache = {};
+          for (const p of list) packStatusCache[p.id] = p;
+        } catch (_) {}
+      }
+      renderPacks();
+    }
+
+    function renderPacks() {
+      const grid = document.getElementById('packsGrid');
+      if (!grid) return;
+      const filtered = PACKS.filter(p => p.category === currentTab);
+      let html = '';
+
+      for (const pack of filtered) {
+        const st = packStatusCache[pack.id] || {};
+        const isInstalled = Boolean(st.installed);
+        const hasLocalZst = !isInstalled && Boolean(st.localZstPath);
+        const permitted = isPackPermitted(pack);
+        const isHighlight = initialExamParam && pack.id === initialExamParam;
+
+        let statusText = '⬇️ Yüklənməyib';
+        let statusColor = '#94a3b8';
+        if (!permitted) {
+          statusText = accessState.isAuthenticated ? '🔒 Admin İcazəsi Tələb Olunur' : '🔐 Giriş & Admin İcazəsi Tələb Olunur';
+          statusColor = '#fca5a5';
+        } else if (isInstalled) {
+          statusText = '✅ Quraşdırılıb (Hazırdır)';
+          statusColor = '#34d399';
+        } else if (hasLocalZst) {
+          statusText = '📦 Arxiv tapıldı (Quraşdırmağa hazır)';
+          statusColor = '#fbbf24';
+        }
+
+        let actionsHtml = '';
+        if (!permitted) {
+          actionsHtml = `
+            <button class="btn btn-locked" onclick="${accessState.isAuthenticated ? "showToast('🔒 Hesabınıza Admin Paneldən bu sınaq üçün icazə verilməyib.')" : 'toggleSiteLoginBox(true)'}">
+              ${accessState.isAuthenticated ? '🔒 Admin İcazəsi Gözlənilir' : '🔐 Giriş Et (İcazə Yoxla)'}
+            </button>
+          `;
+        } else if (isInstalled) {
+          actionsHtml = `
+            <button class="btn btn-success" onclick="launchPack('${pack.id}')">🚀 ${pack.practice ? 'Laboratoriyanı Başlat' : 'İmtahanı Başlat'}</button>
+            <button class="btn btn-danger" onclick="deletePack('${pack.id}')" title="Sil">🗑️</button>
+          `;
+        } else {
+          actionsHtml = `
+            ${hasLocalZst ? `
+              <button class="btn btn-amber" onclick="installFoundZst('${pack.id}', '${encodeURIComponent(st.localZstPath)}')">📦 Tapılmış Fayldan Qur</button>
+            ` : `
+              <button class="btn btn-primary" onclick="startPackDownload('${pack.id}', '${pack.url}')">⬇️ Paketi Yüklə (${pack.size})</button>
+            `}
+            <button class="btn btn-secondary" onclick="pickAndImport('${pack.id}')" title="Hazır .qcow2.zst faylı seç">📁</button>
+          `;
+        }
+
+        html += `
+          <div class="pack-card ${isInstalled ? 'installed' : ''} ${isHighlight ? 'highlighted' : ''}">
+            <div>
+              <div class="card-top">
+                <div class="card-icon">${pack.icon}</div>
+                <div>
+                  <span class="card-badge ${pack.badgeClass}">${pack.badge}</span>
+                  <div class="card-title">${pack.title}</div>
+                  <div class="card-desc">${pack.desc}</div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="card-meta">
+                <span style="color:${statusColor};font-weight:700;">${statusText}</span>
+                <span style="color:#94a3b8;font-weight:700;">${isInstalled && st.installedSizeGB ? st.installedSizeGB + ' GB' : pack.size}</span>
+              </div>
+              <div class="card-actions">${actionsHtml}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      grid.innerHTML = html;
+    }
+
+    async function startPackDownload(packId, packUrl) {
+      const pack = PACKS.find(p => p.id === packId);
+      if (pack && !isPackPermitted(pack)) {
+        showToast('🔒 Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
+        return;
+      }
+      if (isBusyOperation) { showToast('⏳ Aktiv yükləmə/açılma gedir.'); return; }
+      isBusyOperation = true;
+
+      try {
+        await ensureRuntimeReady();
+      } catch (rtErr) {
+        isBusyOperation = false;
+        showToast('❌ ' + (rtErr.message || rtErr));
+        return;
+      }
+
+      document.getElementById('dlPackName').textContent = `📦 ${pack?.title || packId}`;
+      document.getElementById('dlCard').style.display = 'flex';
+      document.getElementById('dlFill').style.width = '0%';
+      document.getElementById('dlPercent').textContent = '0%';
+      document.getElementById('dlStatus').textContent = 'Serverə qoşulur...';
+      document.getElementById('dlSpeed').textContent = '--';
+      document.getElementById('dlPauseBtn').disabled = false;
+
+      try {
+        const res = await window.eduTimeAPI.startLabDownload({ examId: packId, url: packUrl, threads: 12 });
+        if (res && res.error) {
+          isBusyOperation = false;
+          document.getElementById('dlStatus').textContent = '❌ Xəta: ' + res.error;
+          document.getElementById('dlPauseBtn').disabled = true;
+        }
+      } catch (err) {
+        isBusyOperation = false;
+        document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (err.message || err);
+        document.getElementById('dlPauseBtn').disabled = true;
+      }
+    }
+
+    async function installFoundZst(packId, encodedPath) {
+      const pack = PACKS.find(p => p.id === packId);
+      if (pack && !isPackPermitted(pack)) {
+        showToast('🔒 Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
+        return;
+      }
+      if (isBusyOperation) { showToast('⏳ Aktiv əməliyyat gedir.'); return; }
+      isBusyOperation = true;
+      try {
+        await ensureRuntimeReady();
+      } catch (rtErr) {
+        isBusyOperation = false;
+        showToast('❌ ' + (rtErr.message || rtErr));
+        return;
+      }
+      const filePath = decodeURIComponent(encodedPath);
+      document.getElementById('dlPackName').textContent = `📦 ${pack?.title || packId} — Arxiv Açılır`;
+      document.getElementById('dlCard').style.display = 'flex';
+      document.getElementById('dlFill').style.width = '99%';
+      document.getElementById('dlPercent').textContent = '99%';
+      document.getElementById('dlStatus').textContent = 'Arxiv açılır...';
+      document.getElementById('dlPauseBtn').disabled = true;
+
+      try {
+        const res = await window.eduTimeAPI.importLocalPack({ examId: packId, filePath });
+        isBusyOperation = false;
+        if (res && res.ok) {
+          document.getElementById('dlFill').style.width = '100%';
+          document.getElementById('dlPercent').textContent = '100%';
+          document.getElementById('dlStatus').textContent = '✅ Quraşdırıldı — Başlatmağa hazırdır!';
+          showToast('✅ Paket quraşdırıldı!');
+          await refreshPackCards();
+        } else {
+          document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (res?.error || 'Arxiv açılmadı');
+        }
+      } catch (err) {
+        isBusyOperation = false;
+        document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (err.message || err);
+      }
+    }
+
+    async function pickAndImport(packId) {
+      if (isBusyOperation) { showToast('⏳ Aktiv əməliyyat gedir.'); return; }
+      const pick = await window.eduTimeAPI.pickLocalPackFile();
+      if (!pick || pick.canceled || !pick.filePath) return;
+      await installFoundZst(packId, encodeURIComponent(pick.filePath));
+    }
+
+    async function pauseBgDownload() {
+      if (window.eduTimeAPI?.pauseLabDownload) await window.eduTimeAPI.pauseLabDownload();
+      document.getElementById('dlPauseBtn').disabled = true;
+      isBusyOperation = false;
+    }
+
+    async function cancelBgDownload() {
+      if (window.eduTimeAPI?.cancelLabDownload) await window.eduTimeAPI.cancelLabDownload();
+      document.getElementById('dlCard').style.display = 'none';
+      document.getElementById('dlPauseBtn').disabled = true;
+      isBusyOperation = false;
+      await refreshPackCards();
+    }
+
+    if (window.eduTimeAPI?.onDownloadProgress) {
+      window.eduTimeAPI.onDownloadProgress((st) => {
+        const mb = (b) => ((b || 0) / (1024 * 1024)).toFixed(1);
+        const phase = String(st.phase || '');
+        if (phase === 'downloading_runtime' || phase === 'verifying_runtime' || phase === 'extracting_runtime' || phase === 'runtime_ready' || phase === 'runtime_error') {
+          showRuntimeModal(phase !== 'runtime_ready');
+          const rPct = st.percent || 0;
+          document.getElementById('rtFill').style.width = rPct + '%';
+          document.getElementById('rtPercent').textContent = rPct + '%';
+          if (phase === 'runtime_error') {
+            document.getElementById('rtStatus').textContent = '❌ ' + (st.error || 'Runtime xətası');
+            document.getElementById('rtSpeed').textContent = '--';
+          } else if (phase === 'verifying_runtime' || phase === 'extracting_runtime' || phase === 'runtime_ready') {
+            document.getElementById('rtStatus').textContent = st.message || 'Quraşdırılır...';
+            document.getElementById('rtSpeed').textContent = phase === 'verifying_runtime' ? 'SHA-256' : 'Diskə açılır';
+          } else {
+            document.getElementById('rtStatus').textContent = st.totalBytes > 0
+              ? `${mb(st.downloadedBytes)} / ${mb(st.totalBytes)} MB (.part Range)`
+              : (st.message || 'Bağlantı yoxlanır...');
+            document.getElementById('rtSpeed').textContent = st.speedMBps > 0
+              ? `${st.speedMBps} MB/s · ${st.etaSeconds ?? '--'}s`
+              : '--';
+          }
+          return;
+        }
+
+        const dlCard = document.getElementById('dlCard');
+        if (dlCard) dlCard.style.display = 'flex';
+
+        if (st.status === 'unpacking' || st.phase === 'unpacking') {
+          document.getElementById('dlFill').style.width = '99%';
+          document.getElementById('dlPercent').textContent = '99%';
+          document.getElementById('dlStatus').textContent = st.message || 'Arxiv açılır...';
+          document.getElementById('dlSpeed').textContent = 'Diskə yazılır';
+          document.getElementById('dlPauseBtn').disabled = true;
+          return;
+        }
+
+        const pct = st.percent || 0;
+        document.getElementById('dlFill').style.width = pct + '%';
+        document.getElementById('dlPercent').textContent = pct + '%';
+
+        if (st.status === 'completed') {
+          isBusyOperation = false;
+          document.getElementById('dlPauseBtn').disabled = true;
+          document.getElementById('dlStatus').textContent = '✅ Quraşdırıldı — Başlatmağa hazırdır!';
+          document.getElementById('dlSpeed').textContent = '100%';
+          showToast('✅ Paket uğurla quraşdırıldı!');
+          refreshPackCards();
+          return;
+        }
+        if (st.status === 'error') {
+          isBusyOperation = false;
+          document.getElementById('dlPauseBtn').disabled = true;
+          document.getElementById('dlStatus').textContent = '❌ Xəta: ' + (st.error || 'Yükləmə uğursuz oldu');
+          document.getElementById('dlSpeed').textContent = '--';
+          showToast('❌ ' + (st.error || 'Yükləmə xətası'));
+          return;
+        }
+        if (st.status === 'cancelled' || st.status === 'paused') {
+          isBusyOperation = false;
+          document.getElementById('dlPauseBtn').disabled = true;
+          document.getElementById('dlStatus').textContent = st.status === 'paused' ? '⏸️ Dayandırıldı' : 'Ləğv edildi';
+          return;
+        }
+
+        document.getElementById('dlStatus').textContent =
+          st.status === 'probing' ? 'Bağlantı yoxlanılır...' : `${mb(st.downloadedBytes)} / ${mb(st.totalBytes)} MB (${st.activeThreads || 0} axın)`;
+        document.getElementById('dlSpeed').textContent =
+          st.speedMBps > 0 ? `${st.speedMBps} MB/s · ${st.etaSeconds ?? '--'}s` : '--';
+      });
+    }
+
+    async function deletePack(packId) {
+      if (!confirm(`"${packId}" paketini diskdən silmək istəyirsiniz?`)) return;
+      await window.eduTimeAPI.deleteExamPack(packId);
+      await refreshPackCards();
+      showToast('🗑️ Paket silindi');
+    }
+
+    async function launchPack(packId) {
+      const pack = PACKS.find(p => p.id === packId);
+      if (pack && !isPackPermitted(pack)) {
+        showToast('🔒 Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
+        return;
+      }
+      try {
+        await ensureRuntimeReady();
+      } catch (rtErr) {
+        showToast('❌ ' + (rtErr.message || rtErr));
+        return;
+      }
+      currentExamId = packId;
+      const isPractice = Boolean(pack ? pack.practice : (packId.startsWith('exam-tasks') || packId === 'docker'));
+
+      document.getElementById('vmBootOverlay').style.display = 'flex';
+      document.getElementById('labWebFrame').style.display = 'none';
+      document.getElementById('vmBootTitle').textContent = `${pack?.title || packId} Başladılır...`;
+      document.getElementById('vmBootSub').textContent = 'QEMU virtual maşını açılır. Konsol hazır olan kimi avtomatik görünəcək.';
+      document.getElementById('vmBootElapsed').textContent = 'Gözlənilir: 0s';
+
+      document.getElementById('launcherView').style.display = 'none';
+      document.getElementById('examWorkspace').style.display = 'flex';
+      document.getElementById('examEngineBadge').textContent = pack?.title || packId.toUpperCase();
+      document.getElementById('liveStatusBadge').textContent = isPractice ? '💻 Praktiki Lab' : '🏆 RHCSA Real İmtahan';
+
+      startExamTimer();
+
+      try {
+        examStartedAtMs = Date.now();
+        const res = await window.eduTimeAPI.startLocalLabExam({
+          examId: packId,
+          practiceMode: isPractice,
+          exitPin: '123456'
+        });
+        if (!res || !res.success) {
+          throw new Error(res?.error || 'Virtual maşın başladıla bilmədi');
+        }
+
+        clearInterval(resultSyncInt);
+        resultSyncInt = setInterval(() => { syncResultsNow(); }, 25000);
+
+        clearInterval(vmReadyPollInt);
+        const expectedPorts = isPractice ? [5055] : [9095, 8088];
+        vmReadyPollInt = setInterval(async () => {
+          const sec = Math.floor((Date.now() - examStartedAtMs) / 1000);
+          document.getElementById('vmBootElapsed').textContent = `QEMU (${res.lab?.accel || 'qemu'}) · Gözlənilir: ${sec}s`;
+
+          const probe = await window.eduTimeAPI.checkLabWebReady({ ports: expectedPorts });
+          if (probe && probe.crashed) {
+            clearInterval(vmReadyPollInt);
+            vmReadyPollInt = null;
+            alert('QEMU xətası: ' + (probe.error || 'Virtual maşın dayandı. BIOS VT-x və boş RAM-ı yoxlayın.'));
+            await finishExamAndUnlock(true);
+            return;
+          }
+          if (probe && probe.ready && probe.url) {
+            clearInterval(vmReadyPollInt);
+            vmReadyPollInt = null;
+            let finalUrl = probe.url;
+            if (isPractice && lessonParam) {
+              finalUrl += `/?lesson=${encodeURIComponent(lessonParam)}&sid=${encodeURIComponent(sessionParam)}`;
+            }
+            const frameEl = document.getElementById('labWebFrame');
+            frameEl.src = finalUrl;
+            frameEl.style.display = 'block';
+            document.getElementById('vmBootOverlay').style.display = 'none';
+          }
+        }, 2500);
+      } catch (err) {
+        alert('Başlatma xətası: ' + (err.message || err));
+        await finishExamAndUnlock(true);
+      }
+    }
+
+    async function syncResultsNow(extraOpts = {}) {
+      if (!window.eduTimeAPI?.syncLabResultToSite) return null;
+      try {
+        return await window.eduTimeAPI.syncLabResultToSite({
+          labId: currentExamId,
+          sessionKey: sessionParam,
+          authToken: tokenParam,
+          siteBase: siteUrlParam,
+          startedAt: examStartedAtMs,
+          terminatedByProctor: false,
+          ...extraOpts
+        });
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function finishExamAndUnlock(forced = false) {
+      if (!forced && !confirm('Laboratoriyanı / İmtahanı bitirmək istədiyinizə əminsiniz?')) return;
+      clearInterval(examTimerInt);
+      clearInterval(vmReadyPollInt);
+      clearInterval(resultSyncInt);
+
+      const isMock = !PACKS.find(p => p.id === currentExamId)?.practice;
+      const syncRes = !forced ? await syncResultsNow(isMock ? { autoGradeIfMissing: true } : {}) : null;
+
+      const frameEl = document.getElementById('labWebFrame');
+      if (frameEl) frameEl.src = 'about:blank';
+
+      await window.eduTimeAPI.stopLocalLabExam({ wipeFiles: true });
+
+      document.getElementById('examWorkspace').style.display = 'none';
+      document.getElementById('launcherView').style.display = 'flex';
+
+      if (syncRes && syncRes.ok && syncRes.score !== undefined) {
+        showToast(`✅ Nəticə sayta yazıldı: ${syncRes.score}%`);
+      }
+      await refreshPackCards();
+    }
+
+    function startExamTimer() {
+      clearInterval(examTimerInt);
+      examSecondsLeft = 10800;
+      examTimerInt = setInterval(() => {
+        examSecondsLeft = Math.max(0, examSecondsLeft - 1);
+        const h = String(Math.floor(examSecondsLeft / 3600)).padStart(2, '0');
+        const m = String(Math.floor((examSecondsLeft % 3600) / 60)).padStart(2, '0');
+        const s = String(examSecondsLeft % 60).padStart(2, '0');
+        document.getElementById('examTimer').textContent = `${h}:${m}:${s}`;
+      }, 1000);
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (window.eduTimeAPI?.getDesktopConfig) {
+        try {
+          const cfg = await window.eduTimeAPI.getDesktopConfig();
+          if (!siteUrlParam) siteUrlParam = cfg?.defaultSiteUrl || 'https://edutime.az';
+          if (cfg?.channel === 'demo') {
+            document.title = 'EduTime Demo — Lab & RHCSA Sınaq Mərkəzi';
+            const tagEl = document.querySelector('.brand .version-tag');
+            if (tagEl) tagEl.textContent = 'DEMO v3.2.0';
+          }
+        } catch (_) {}
+      }
+      if (!siteUrlParam) siteUrlParam = 'https://edutime.az';
+      if (initialExamParam) {
+        const p = PACKS.find(x => x.id === initialExamParam);
+        if (p) switchTab(p.category);
+      }
+      if (window.eduTimeAPI?.getSavedSiteSession) {
+        const s = await window.eduTimeAPI.getSavedSiteSession().catch(() => null);
+        refreshSiteUserBadge(s);
+      }
+      await refreshRuntimeStatus();
+      await refreshAccessState();
+      await refreshPackCards();
+      runDiagnostics();
+    });
+  </script>
+</body>
+</html>

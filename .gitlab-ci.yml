@@ -1,0 +1,37 @@
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages:
+  - build
+
+# dev branch -> Demo Installer (EduTime-Demo-Setup.exe -> demo.edutime.az)
+build-demo:
+  stage: build
+  image: node:20-bookworm-slim
+  script:
+    - chmod +x ci-build.sh
+    - bash ci-build.sh demo
+  artifacts:
+    name: "EduTime-Demo-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/
+    expire_in: 7 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+
+# main branch -> Prod Installer (EduTime-Setup.exe -> edutime.az)
+build-prod:
+  stage: build
+  image: node:20-bookworm-slim
+  script:
+    - chmod +x ci-build.sh
+    - bash ci-build.sh prod
+  artifacts:
+    name: "EduTime-Prod-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - dist/
+    expire_in: 30 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'

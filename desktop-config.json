@@ -1,0 +1,7 @@
+{
+  "channel": "demo",
+  "appName": "EduTime Demo",
+  "defaultSiteUrl": "https://demo.edutime.az",
+  "feedUrl": "https://cdn.edutime.az/demo",
+  "protocols": ["edutime-demo", "edutime-lab"]
+}

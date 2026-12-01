@@ -1,0 +1,1812 @@
+const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard, powerMonitor, Menu, dialog } = require('electron');
+const { exec, execSync, spawn } = require('child_process');
+const { setupAutoUpdater } = require('./autoUpdateHelper');
+
+// Google OAuth "This browser or app may not be secure" xətası verməsin deyə
+// Electron nişanı olmayan təmiz Chrome User-Agent istifadə edirik.
+try {
+  app.userAgentFallback =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+} catch (e) {}
+const path = require('path');
+const os = require('os');
+const fs = require('fs');
+const pcCheck = require('./pcCheck');
+const labDownloader = require('./labDownloader');
+const aiProctor = require('./aiProctor');
+const labLauncher = require('./labLauncher');
+const siteSync = require('./siteSync');
+
+let DESKTOP_CFG = {
+  channel: 'prod',
+  appName: 'EduTime',
+  defaultSiteUrl: 'https://edutime.az',
+  feedUrl: 'https://cdn.edutime.az',
+  protocols: ['edutime', 'edutime-lab']
+};
+try {
+  const cfgFile = path.join(__dirname, 'desktop-config.json');
+  if (fs.existsSync(cfgFile)) {
+    DESKTOP_CFG = Object.assign(DESKTOP_CFG, JSON.parse(fs.readFileSync(cfgFile, 'utf8')));
+  }
+} catch (_) {}
+
+try {
+  app.setName(DESKTOP_CFG.appName || 'EduTime');
+} catch (e) {}
+
+const logFile = path.join(os.tmpdir(), DESKTOP_CFG.channel === 'demo' ? 'edutime-demo-debug.log' : 'edutime-debug.log');
+function logDebug(...args) {
+  const line = `[${new Date().toISOString()}] ${args.join(' ')}\n`;
+  try { fs.appendFileSync(logFile, line); } catch (e) {}
+  console.log(...args);
+}
+logDebug(`${DESKTOP_CFG.appName} v3.2.0 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
+
+let mainWindow = null;
+let splashWindow = null;
+let pinModalWindow = null;
+let secondaryBlockWindows = [];
+let watchdogInterval = null;
+let keyboardHookProcess = null;
+let isLockdownActive = false;
+let isLabExamMode = false;
+let activeExitPin = '';
+let lockdownStartTime = 0;
+let activeExamUrl = '';
+let canUnlockByNavigation = false;
+
+// HARD-LOCK v3: yalnız "İmtahanı Bitir" (serverə uğurlu submit) ilə açılır.
+let hookWatchdogInterval = null;
+let submissionSeenAt = 0;
+let pinAttempts = 0;
+const MAX_PIN_ATTEMPTS = 5;
+const SUBMISSION_UNLOCK_WINDOW_MS = 120000;
+const HOOK_HEARTBEAT_PATH = path.join(os.tmpdir(), 'edutime-hook.heartbeat');
+// HARD-LOCK v3.1: hook handshake faylları
+const HOOK_READY_PATH = path.join(os.tmpdir(), 'edutime-hook.ready');
+const HOOK_ERROR_PATH = path.join(os.tmpdir(), 'edutime-hook.error');
+const HOOK_STALE_MS = 4000;
+const HOOK_READY_TIMEOUT_MS = 4000;
+
+// Single instance lock
+const gotTheLock = app.requestSingleInstanceLock();
+logDebug('gotTheLock result:', gotTheLock);
+if (!gotTheLock) {
+  logDebug('SingleInstanceLock failed! Quitting second instance.');
+  app.quit();
+  process.exit(0);
+}
+
+// ---------------------------------------------------------------------------
+// SCRIPT PATH RESOLVER (Supports app.asar virtual and physical filesystem)
+// ---------------------------------------------------------------------------
+function getScriptPath(scriptName) {
+  const localPath = path.join(__dirname, scriptName);
+  if (localPath.includes('app.asar')) {
+    const unpacked = localPath.replace('app.asar', 'app.asar.unpacked');
+    if (fs.existsSync(unpacked)) return unpacked;
+  }
+  if (fs.existsSync(localPath)) return localPath;
+
+  try {
+    const tempFile = path.join(os.tmpdir(), `edutime-${scriptName}`);
+    const content = fs.readFileSync(localPath);
+    fs.writeFileSync(tempFile, content);
+    return tempFile;
+  } catch (e) {
+    return localPath;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// QAT 2: UNIFIED DEEP LINK PARSER (edutime:// AND edutime-lab://)
+// ---------------------------------------------------------------------------
+function parseEduTimeDeepLink(rawUrl) {
+  const defaultBase = DESKTOP_CFG.defaultSiteUrl || 'https://edutime.az';
+  try {
+    if (!rawUrl || typeof rawUrl !== 'string') return defaultBase;
+    const cleaned = rawUrl.trim().replace(/^"+|"+$/g, '');
+
+    if (
+      cleaned.startsWith('edutime-lab://') ||
+      cleaned.startsWith('edutime://lab') ||
+      cleaned.startsWith('edutime-demo://lab')
+    ) {
+      const dummyUrl = cleaned
+        .replace(/^edutime-lab:\/\//, 'http://localhost/')
+        .replace(/^edutime-demo:\/\//, 'http://localhost/')
+        .replace(/^edutime:\/\//, 'http://localhost/');
+      const parsed = new URL(dummyUrl);
+
+      const examId = parsed.searchParams.get('examId') || parsed.searchParams.get('exam') || 'rhcsa-1';
+      const sessionId = parsed.searchParams.get('session') || parsed.searchParams.get('sessionId') || '';
+      const token = parsed.searchParams.get('authToken') || parsed.searchParams.get('token') || '';
+      const lesson = parsed.searchParams.get('lesson') || '';
+      const downloadUrl = parsed.searchParams.get('downloadUrl') || '';
+      const aiEndpoint = parsed.searchParams.get('aiEndpoint') || '';
+      const rawSiteUrl = parsed.searchParams.get('siteUrl') || parsed.searchParams.get('siteBase') || '';
+      const cleanSiteBase = rawSiteUrl ? siteSync.sanitizeSiteBase(rawSiteUrl) : defaultBase;
+
+      if (token) {
+        try {
+          const prev = siteSync.loadSavedSession(app.getPath('userData')) || {};
+          siteSync.saveSession(app.getPath('userData'), {
+            ...prev,
+            token,
+            siteBase: cleanSiteBase || prev.siteBase || defaultBase,
+            savedAt: Date.now()
+          });
+        } catch (_) {}
+      }
+
+      const q = new URLSearchParams({ examId });
+      if (sessionId) q.set('session', sessionId);
+      if (token) q.set('token', token);
+      if (lesson) q.set('lesson', lesson);
+      if (downloadUrl) q.set('downloadUrl', downloadUrl);
+      if (aiEndpoint) q.set('aiEndpoint', aiEndpoint);
+      if (cleanSiteBase) q.set('siteUrl', cleanSiteBase);
+      const result = `launcher://lab?${q.toString()}`;
+      logDebug('[DeepLink] Parsed Lab target:', result);
+      return result;
+    }
+
+    if (!cleaned.startsWith('edutime://') && !cleaned.startsWith('edutime-demo://')) return defaultBase;
+
+    const dummyUrl = cleaned
+      .replace(/^edutime-demo:\/\//, 'http://localhost/')
+      .replace(/^edutime:\/\//, 'http://localhost/');
+    const parsed = new URL(dummyUrl);
+    const rawSiteUrl = parsed.searchParams.get('siteUrl') || parsed.searchParams.get('siteBase') || '';
+    const baseSite = rawSiteUrl ? siteSync.sanitizeSiteBase(rawSiteUrl) : defaultBase;
+
+    let examId = parsed.searchParams.get('examId') || parsed.searchParams.get('testId') || parsed.searchParams.get('id');
+    const token = parsed.searchParams.get('authToken') || parsed.searchParams.get('token');
+
+    if (!examId) {
+      const parts = parsed.pathname.split('/').map((p) => p.trim()).filter(Boolean);
+      for (const p of parts) {
+        const lower = p.toLowerCase();
+        if (lower !== 'exam' && lower !== 'app' && lower !== 'teacher-test' && lower !== 'test' && lower !== 'sinaq' && p.length > 5) {
+          examId = p;
+          break;
+        }
+      }
+    }
+
+    if (!examId) return `${baseSite}/app/teacher-tests`;
+
+    examId = examId.replace(/^[/?&]+/, '').split('&')[0].split('?')[0].trim();
+    let targetUrl = `${baseSite}/app/teacher-test/${examId}`;
+    if (token) {
+      targetUrl += `?authToken=${encodeURIComponent(token)}`;
+    }
+    logDebug('[DeepLink] Parsed Portal target URL:', targetUrl);
+    return targetUrl;
+  } catch (err) {
+    logDebug('[DeepLink] Error parsing deep link:', err);
+    return `${defaultBase}/app/dashboard`;
+  }
+}
+
+function getInitialTargetUrl(argv) {
+  for (const arg of argv) {
+    if (!arg) continue;
+    for (const scheme of ['edutime-lab://', 'edutime-demo://', 'edutime://']) {
+      if (arg.includes(scheme)) {
+        const startIdx = arg.indexOf(scheme);
+        const urlPart = arg.substring(startIdx).split(' ')[0];
+        return parseEduTimeDeepLink(urlPart);
+      }
+    }
+  }
+  return DESKTOP_CFG.defaultSiteUrl || 'https://edutime.az';
+}
+
+function loadTarget(win, target) {
+  if (!win || win.isDestroyed()) return;
+  if (!target || target.startsWith('launcher://')) {
+    const query = {};
+    try {
+      const u = new URL(target || 'launcher://home');
+      u.searchParams.forEach((v, k) => { query[k] = v; });
+    } catch (e) {}
+    win.loadFile(path.join(__dirname, 'launcher.html'), { query });
+    return;
+  }
+  win.loadURL(target);
+}
+
+// ---------------------------------------------------------------------------
+// QAT 4: WIN32 TASKBAR HIDE / SHOW API (NEVER KILL EXPLORER.EXE!)
+// ---------------------------------------------------------------------------
+function setTaskbarVisibility(visible) {
+  const taskbarScript = getScriptPath('taskbar.ps1');
+  const action = visible ? 'show' : 'hide';
+  exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${taskbarScript}" -Action ${action}`, (err) => {
+    if (err) console.warn('[Lockdown] setTaskbarVisibility error:', err.message);
+    else logDebug(`[Lockdown] Taskbar visibility set to: ${action}`);
+  });
+}
+
+function ensureExplorerRunning() {
+  exec('tasklist /FI "IMAGENAME eq explorer.exe" /NH', (_err, stdout) => {
+    if (!stdout || !stdout.toLowerCase().includes('explorer.exe')) {
+      try {
+        spawn('cmd.exe', ['/c', 'start', 'explorer.exe'], { detached: true, stdio: 'ignore' }).unref();
+        logDebug('[Lockdown] Explorer shell started via failsafe');
+      } catch (e) {}
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// QAT 5: TASK MANAGER & KEYBOARD HOOK SYSTEM PROTECTIONS
+// ---------------------------------------------------------------------------
+function disableTaskManager() {
+  // HARD-LOCK v3.1: DUAL registry policy (HKCU + HKLM). HKLM admin tələb edir -> uğursuzluq səssiz keçilir.
+  try {
+    const hives = [
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System',
+      'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System'
+    ];
+    for (const hive of hives) {
+      const regCmd = 'reg add "' + hive + '" /v DisableTaskMgr /t REG_DWORD /d 1 /f';
+      exec(regCmd, (err) => {
+        if (err) console.warn('[Lockdown] DisableTaskMgr error:', err.message);
+        else logDebug('[Lockdown] Task Manager disabled in Registry:', hive.split('\\')[0]);
+      });
+    }
+    exec('taskkill /F /IM taskmgr.exe', () => {});
+  } catch (e) {
+    console.error('[Lockdown] disableTaskManager failed:', e);
+  }
+}
+
+function enableTaskManager() {
+  // HARD-LOCK v3.1: hər iki hive-dən silinir (boot + stopExamLockdown)
+  try {
+    const hives = [
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System',
+      'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System'
+    ];
+    for (const hive of hives) {
+      exec('reg delete "' + hive + '" /v DisableTaskMgr /f', () => {});
+    }
+    logDebug('[Lockdown] Task Manager re-enabled in Registry (HKCU + HKLM)');
+  } catch (e) {
+    console.error('[Lockdown] enableTaskManager failed:', e);
+  }
+}
+
+function setHookLockdownState(enabled, labMode = false) {
+  const flagPath = path.join(os.tmpdir(), 'edutime-lockdown.flag');
+  const labFlagPath = path.join(os.tmpdir(), 'edutime-labmode.flag');
+  try {
+    if (enabled) {
+      fs.writeFileSync(flagPath, '1');
+    } else {
+      if (fs.existsSync(flagPath)) fs.unlinkSync(flagPath);
+    }
+    if (enabled && labMode) {
+      fs.writeFileSync(labFlagPath, '1');
+    } else {
+      if (fs.existsSync(labFlagPath)) fs.unlinkSync(labFlagPath);
+    }
+  } catch (e) {}
+
+  if (keyboardHookProcess && keyboardHookProcess.stdin && !keyboardHookProcess.stdin.destroyed) {
+    try {
+      keyboardHookProcess.stdin.write(enabled ? "LOCKDOWN_ON\r\n" : "LOCKDOWN_OFF\r\n");
+      keyboardHookProcess.stdin.write((enabled && labMode) ? "LABMODE_ON\r\n" : "LABMODE_OFF\r\n");
+    } catch (e) {}
+  }
+}
+
+function startKeyboardHook() {
+  if (keyboardHookProcess && keyboardHookProcess.exitCode === null && !keyboardHookProcess.killed) return;
+  keyboardHookProcess = null;
+  try {
+    try { if (fs.existsSync(HOOK_HEARTBEAT_PATH)) fs.unlinkSync(HOOK_HEARTBEAT_PATH); } catch (e) {}
+    try { if (fs.existsSync(HOOK_READY_PATH)) fs.unlinkSync(HOOK_READY_PATH); } catch (e2) {}
+    try { if (fs.existsSync(HOOK_ERROR_PATH)) fs.unlinkSync(HOOK_ERROR_PATH); } catch (e2) {}
+    const hookScriptPath = getScriptPath('hook.ps1');
+    keyboardHookProcess = spawn('powershell.exe', [
+      '-NoProfile',
+      '-ExecutionPolicy', 'Bypass',
+      '-WindowStyle', 'Hidden',
+      '-File', hookScriptPath
+    ], {
+      windowsHide: true,
+      detached: false,
+      stdio: ['pipe', 'ignore', 'ignore']
+    });
+
+    keyboardHookProcess.on('error', (err) => {
+      console.warn('[Lockdown] Keyboard hook error:', err);
+    });
+
+    // HARD-LOCK v3: hook prosesi ölsə, dərhal yenidən qaldır (əvvəl heç vaxt bərpa olunmurdu)
+    keyboardHookProcess.on('exit', (code, signal) => {
+      logDebug('[Lockdown] Keyboard hook process exited. code:', code, 'signal:', signal);
+      keyboardHookProcess = null;
+      if (isLockdownActive) {
+        setTimeout(() => { if (isLockdownActive) startKeyboardHook(); }, 250);
+      }
+    });
+
+    logDebug('[Lockdown] Low-level keyboard hook spawned, PID:', keyboardHookProcess.pid);
+  } catch (err) {
+    console.error('[Lockdown] Failed to start keyboard hook:', err);
+    if (isLockdownActive) setTimeout(() => { if (isLockdownActive) startKeyboardHook(); }, 500);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HARD-LOCK v3: HOOK WATCHDOG (heartbeat yoxlaması + avtomatik re-arm)
+// ---------------------------------------------------------------------------
+function isHookHealthy() {
+  try {
+    if (!fs.existsSync(HOOK_HEARTBEAT_PATH)) return false;
+    const st = fs.statSync(HOOK_HEARTBEAT_PATH);
+    return (Date.now() - st.mtimeMs) < HOOK_STALE_MS;
+  } catch (e) {
+    return false;
+  }
+}
+
+function startHookWatchdog() {
+  if (hookWatchdogInterval) clearInterval(hookWatchdogInterval);
+  hookWatchdogInterval = setInterval(() => {
+    if (!isLockdownActive) return;
+    const alive = keyboardHookProcess && keyboardHookProcess.exitCode === null && !keyboardHookProcess.killed;
+    if (!alive) {
+      logDebug('[Lockdown] Watchdog: hook process not alive -> restarting');
+      startKeyboardHook();
+      setHookLockdownState(true);
+      return;
+    }
+    if (!isHookHealthy()) {
+      logDebug('[Lockdown] Watchdog: hook heartbeat stale -> restarting hook');
+      try { exec(`taskkill /PID ${keyboardHookProcess.pid} /T /F`, () => {}); } catch (e) {}
+      keyboardHookProcess = null;
+      setTimeout(() => {
+        if (!isLockdownActive) return;
+        startKeyboardHook();
+        setHookLockdownState(true);
+      }, 200);
+    }
+  }, 1500);
+}
+
+function stopHookWatchdog() {
+  if (hookWatchdogInterval) {
+    clearInterval(hookWatchdogInterval);
+    hookWatchdogInterval = null;
+  }
+}
+
+function stopKeyboardHook() {
+  const flagPath = path.join(os.tmpdir(), 'edutime-lockdown.flag');
+  try {
+    if (fs.existsSync(flagPath)) fs.unlinkSync(flagPath);
+  } catch (e) {}
+
+  if (keyboardHookProcess && keyboardHookProcess.pid) {
+    try {
+      exec(`taskkill /PID ${keyboardHookProcess.pid} /T /F`, () => {});
+    } catch (e) {}
+    keyboardHookProcess = null;
+    logDebug('[Lockdown] Low-level keyboard hook terminated');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// BLACKLISTED APPLICATIONS WATCHDOG
+// ---------------------------------------------------------------------------
+function killProhibitedApps(options = {}) {
+  return new Promise((resolve) => {
+    const useLabMode = typeof options.labMode === 'boolean' ? options.labMode : isLabExamMode;
+    const list = useLabMode
+      ? pcCheck.ALWAYS_FORBIDDEN_APPS
+      : pcCheck.ALWAYS_FORBIDDEN_APPS.concat(pcCheck.NON_LAB_FORBIDDEN_VM_APPS);
+    const names = list.join(',');
+    exec(
+      `powershell -NoProfile -WindowStyle Hidden -Command "Get-Process -Name ${names} -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"`,
+      () => resolve()
+    );
+  });
+}
+
+// ---------------------------------------------------------------------------
+// PANIC SHORTCUT (Ctrl + Shift + K) & MODAL
+// ---------------------------------------------------------------------------
+const LOCKED_SHORTCUTS = [
+  'Alt+Tab',
+  'Alt+Shift+Tab',
+  'Alt+Space',
+  'Alt+F4',
+  'Alt+Escape',
+  'CommandOrControl+Escape',
+  'CommandOrControl+Shift+Escape',
+  'F1',
+  'F3',
+  'F5',
+  'F11',
+  'F12',
+  'CommandOrControl+R',
+  'CommandOrControl+Shift+R',
+  'CommandOrControl+Shift+I',
+  'CommandOrControl+Shift+J',
+  'CommandOrControl+Shift+C',
+  'CommandOrControl+N',
+  'CommandOrControl+T',
+  'CommandOrControl+W',
+  'CommandOrControl+P',
+  'CommandOrControl+S',
+  'CommandOrControl+U'
+];
+
+function showPanicPinDialog() {
+  if (!isLockdownActive) return;
+  if (pinModalWindow && !pinModalWindow.isDestroyed()) {
+    pinModalWindow.focus();
+    return;
+  }
+
+  logDebug('[Lockdown] Panic key pressed! Opening PIN unlock modal dialog...');
+
+  const parentWin = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : null;
+
+  pinModalWindow = new BrowserWindow({
+    width: 440,
+    height: 350,
+    center: true,
+    parent: parentWin,
+    modal: true,
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    backgroundColor: '#0b1120',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload_pin.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      devTools: false
+    }
+  });
+
+  pinModalWindow.setAlwaysOnTop(true, 'screen-saver');
+  pinModalWindow.loadFile(path.join(__dirname, 'pin_prompt.html'));
+
+  pinModalWindow.on('closed', () => {
+    pinModalWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed() && isLockdownActive) {
+      mainWindow.focus();
+    }
+  });
+}
+
+function registerLockdownShortcuts() {
+  // HARD-LOCK v3.1: OS tərəfindən rədd edilən sistem qısayolları görünən olsun
+  LOCKED_SHORTCUTS.forEach((s) => {
+    try {
+      const ok = globalShortcut.register(s, () => {});
+      if (!ok) logDebug('[Lockdown] Shortcut OS tərəfindən rədd edildi (hook qatına güvənirik):', s);
+    } catch (e) {
+      logDebug('[Lockdown] Shortcut register xətası:', s, e.message);
+    }
+  });
+
+  try {
+    const okK = globalShortcut.register('CommandOrControl+Shift+K', showPanicPinDialog);
+    const okF12 = globalShortcut.register('CommandOrControl+F12', showPanicPinDialog);
+    logDebug('[Lockdown] Panic shortcuts: Ctrl+Shift+K=' + okK + ' Ctrl+F12=' + okF12);
+  } catch (e) {
+    console.error('[Lockdown] Failed to register panic shortcuts:', e);
+  }
+}
+
+function unregisterLockdownShortcuts() {
+  LOCKED_SHORTCUTS.forEach((s) => {
+    try {
+      globalShortcut.unregister(s);
+    } catch (e) {}
+  });
+  try {
+    globalShortcut.unregister('CommandOrControl+Shift+K');
+    globalShortcut.unregister('CommandOrControl+F12');
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------------------
+// QAT 7: CRASH & STARTUP SELF-HEALING RECOVERY
+// ---------------------------------------------------------------------------
+function restoreSystemDefaults() {
+  stopHookWatchdog();
+  applyRegistryHardening(false);
+  enableTaskManager();
+  setTaskbarVisibility(true);
+  ensureExplorerRunning();
+  setHookLockdownState(false, false);
+  stopKeyboardHook();
+  unregisterLockdownShortcuts();
+  try { labLauncher.stopLab(); } catch (e) {}
+}
+
+// ---------------------------------------------------------------------------
+// HARD-LOCK v3: OS SƏVİYYƏLİ KLAVİATURA SƏRTLƏŞDİRMƏSİ
+//   NoWinKeys=1        -> Windows düyməsi tamamilə söndürülür (Start menyusu yox)
+//   LowLevelHooksTimeout=2000 -> Windows hook-u tez "atmasın"
+// ---------------------------------------------------------------------------
+function applyRegistryHardening(enable) {
+  try {
+    if (enable) {
+      exec('reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer" /v NoWinKeys /t REG_DWORD /d 1 /f', () => {});
+      exec('reg add "HKCU\\Control Panel\\Desktop" /v LowLevelHooksTimeout /t REG_DWORD /d 2000 /f', () => {});
+      logDebug('[Lockdown] Registry hardening applied (NoWinKeys=1, LowLevelHooksTimeout=2000)');
+    } else {
+      exec('reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer" /v NoWinKeys /f', () => {});
+      logDebug('[Lockdown] Registry hardening removed');
+    }
+  } catch (e) {
+    console.error('[Lockdown] Registry hardening error:', e);
+  }
+}
+
+app.on('will-quit', restoreSystemDefaults);
+app.on('before-quit', restoreSystemDefaults);
+process.on('exit', restoreSystemDefaults);
+process.on('SIGINT', () => { restoreSystemDefaults(); process.exit(); });
+process.on('SIGTERM', () => { restoreSystemDefaults(); process.exit(); });
+process.on('uncaughtException', (err) => {
+  console.error('[Lockdown] Uncaught Exception:', err);
+  restoreSystemDefaults();
+});
+process.on('unhandledRejection', (reason, promise) => {
+  console.warn('[Lockdown] Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
+app.whenReady().then(() => {
+  if (powerMonitor) {
+    powerMonitor.on('resume', () => {
+      logDebug('[PowerMonitor] System resumed from sleep/standby');
+      if (isLockdownActive && mainWindow && !mainWindow.isDestroyed()) {
+        setTaskbarVisibility(false);
+        disableTaskManager();
+        mainWindow.setKiosk(true);
+        mainWindow.setFullScreen(true);
+        mainWindow.setAlwaysOnTop(true, 'screen-saver');
+        mainWindow.focus();
+      }
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// HARD-LOCK v3.1: HOOK HANDSHAKE DOĞRULAMASI
+//   hook.ps1 SetWindowsHookEx uğurlu olduqda %TEMP%\edutime-hook.ready yazır,
+//   uğursuz olduqda %TEMP%\edutime-hook.error. Burada 4 saniyə ərzində yoxlanılır.
+// ---------------------------------------------------------------------------
+function verifyKeyboardHook() {
+  const startedAt = Date.now();
+  let finished = false;
+
+  const readSafe = (p) => {
+    try { return fs.readFileSync(p, 'utf8').trim(); } catch (e) { return ''; }
+  };
+
+  const check = () => {
+    if (finished || !isLockdownActive) return;
+
+    if (fs.existsSync(HOOK_READY_PATH)) {
+      finished = true;
+      logDebug('[Lockdown] WH_KEYBOARD_LL hook verified and active |', readSafe(HOOK_READY_PATH));
+      return;
+    }
+    if (fs.existsSync(HOOK_ERROR_PATH)) {
+      finished = true;
+      logDebug('[Lockdown] HOOK ERROR: hook quraşdırılmadı ->', readSafe(HOOK_ERROR_PATH));
+      return;
+    }
+    if (Date.now() - startedAt > HOOK_READY_TIMEOUT_MS) {
+      finished = true;
+      logDebug('[Lockdown] HOOK WARNING: ready handshake ' + HOOK_READY_TIMEOUT_MS + 'ms ərzində gəlmədi');
+      return;
+    }
+    setTimeout(check, 100);
+  };
+  setTimeout(check, 100);
+}
+
+// ---------------------------------------------------------------------------
+// QAT 3: FRAMELESS ZERO-FLICKER HARD KIOSK (START_EXAM_LOCKDOWN)
+// ---------------------------------------------------------------------------
+function startExamLockdown(config = {}) {
+  if (isLockdownActive) return { success: true };
+  isLockdownActive = true;
+  isLabExamMode = Boolean(config?.labMode);
+  canUnlockByNavigation = false;
+  submissionSeenAt = 0;
+  pinAttempts = 0;
+  lockdownStartTime = Date.now();
+  activeExitPin = String(config?.exitPin || '').trim();
+  activeExamUrl = config?.targetUrl || config?.examUrl || (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '');
+
+  logDebug('[Lockdown] START_EXAM_LOCKDOWN initiating seamless hard kiosk...');
+
+  // 0a. HARD-LOCK v3.3: konfiqurasiya (clipboard və s.)
+  try {
+    const _cfg = loadLockConfig();
+    global.__eduTimeBlockClipboard = (_cfg.blockClipboard === true);
+    logDebug('[Lockdown] config: blockClipboard=' + global.__eduTimeBlockClipboard);
+  } catch (e) {}
+
+  // 0. HARD-LOCK v3.1: RACE CONDITION SIFIRLAMA — flag faylı ən əvvəl yazılır.
+  //    Hook poller 50ms-dir, ona görə pəncərə ~50ms-ə düşür.
+  setHookLockdownState(true, isLabExamMode);
+
+  // 1. Clear clipboard
+  try { clipboard.clear(); } catch (e) {}
+
+  // 2. Kill prohibited apps
+  killProhibitedApps();
+
+  // 3. Hide Taskbar via Win32 SW_HIDE (No explorer kill!)
+  setTaskbarVisibility(false);
+
+  // 4. Disable Task Manager in Registry
+  disableTaskManager();
+
+  // 5. Spawn low-level keyboard hook and register shortcuts
+  applyRegistryHardening(true);
+  startKeyboardHook();
+  setHookLockdownState(true, isLabExamMode);
+  startHookWatchdog();
+  registerLockdownShortcuts();
+  verifyKeyboardHook();
+
+  // 6. Transition mainWindow into Born-Frameless Hard Kiosk
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const { x, y, width, height } = primaryDisplay.bounds;
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setContentProtection(true); // Screen capture is 100% black
+    mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    mainWindow.setKiosk(true);
+    mainWindow.setFullScreen(true);
+    mainWindow.setBounds({ x, y, width, height });
+    try {
+      if (typeof mainWindow.setTitleBarOverlay === 'function') {
+        mainWindow.setTitleBarOverlay({ height: 0 });
+      }
+    } catch (e) {}
+    mainWindow.focus();
+
+    // If an external targetUrl was explicitly provided and differs, navigate
+    const targetUrl = config?.targetUrl || config?.examUrl;
+    if (targetUrl && typeof targetUrl === 'string' && targetUrl.startsWith('http')) {
+      const currentUrl = mainWindow.webContents.getURL();
+      if (currentUrl !== targetUrl) {
+        logDebug('[Lockdown] Navigating mainWindow to targetUrl:', targetUrl);
+        mainWindow.loadURL(targetUrl);
+      }
+    }
+
+    try {
+      mainWindow.webContents.send('edutime:state-changed', { isLockdown: true });
+    } catch (e) {}
+  }
+
+  // 7. Secondary display blocking
+  secondaryBlockWindows = [];
+  const displays = screen.getAllDisplays();
+  for (const display of displays) {
+    if (display.id !== primaryDisplay.id) {
+      try {
+        const blocker = new BrowserWindow({
+          x: display.bounds.x,
+          y: display.bounds.y,
+          width: display.bounds.width,
+          height: display.bounds.height,
+          frame: false,
+          fullscreen: true,
+          kiosk: true,
+          alwaysOnTop: true,
+          skipTaskbar: true,
+          resizable: false,
+          movable: false,
+          minimizable: false,
+          closable: false,
+          backgroundColor: '#020617',
+          webPreferences: { devTools: false }
+        });
+        blocker.setAlwaysOnTop(true, 'screen-saver');
+        blocker.setContentProtection(true);
+        blocker.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`
+          <!DOCTYPE html>
+          <html><body style="background:#020617;color:#ef4444;font-family:sans-serif;height:100vh;display:flex;align-items:center;justify-content:center;margin:0;">
+            <div style="text-align:center;">
+              <h1 style="font-size:32px;margin-bottom:10px;">⚠️ İkinci Monitor Bloklanıb</h1>
+              <p style="color:#94a3b8;font-size:18px;">İmtahan zamanı əlavə ekranların istifadəsi qadağandır.</p>
+            </div>
+          </body></html>
+        `));
+        secondaryBlockWindows.push(blocker);
+      } catch (e) {}
+    }
+  }
+
+  // 8. Start High-Frequency Watchdog Scanner (800ms) - CKA / PSI Bridge Level
+  let watchdogTick = 0;
+  if (watchdogInterval) clearInterval(watchdogInterval);
+  watchdogInterval = setInterval(() => {
+    if (!isLockdownActive) return;
+    watchdogTick++;
+
+    // HARD-LOCK v3.3: performans üçün hər 3-cü tick-də (~2.4s) TƏK çağırış
+    // (taskmgr + recorder + RemoteDesk hamısı bir PowerShell əmrində)
+    if (watchdogTick % 3 === 0) killProhibitedApps();
+
+    // Clipboard təmizliyi YALNIZ konfiqurasiyada blockClipboard=true olanda
+    if (global.__eduTimeBlockClipboard === true) {
+      try { clipboard.clear(); } catch (e) {}
+    }
+
+    // Re-assert taskbar suppression periodically
+    if (watchdogTick % 4 === 0) {
+      setTaskbarVisibility(false);
+    }
+
+    // Check multiple monitors
+    if (screen.getAllDisplays().length > 1) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('edutime:violation-detected', {
+          type: 'MULTIPLE_MONITORS',
+          details: 'İkinci monitor qoşulduğu aşkarlandı'
+        });
+      }
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      mainWindow.setKiosk(true);
+      if (!mainWindow.isFocused() && (!pinModalWindow || pinModalWindow.isDestroyed())) {
+        mainWindow.focus();
+      }
+    }
+  }, 800);
+
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// QAT 6: STOP EXAM LOCKDOWN (MULTI-TRIGGER AUTO-RESTORE)
+// ---------------------------------------------------------------------------
+function stopExamLockdown(redirectUrl = null) {
+  if (!isLockdownActive) return { success: true };
+  logDebug('[Lockdown] stopExamLockdown initiated. RedirectUrl:', redirectUrl);
+  isLockdownActive = false;
+  isLabExamMode = false;
+  canUnlockByNavigation = false;
+  activeExamUrl = '';
+  activeExitPin = '';
+  pinAttempts = 0;
+
+  // 0. Hook watchdog-u dayandır, OS sərtləşdirməsini götür
+  stopHookWatchdog();
+  applyRegistryHardening(false);
+
+  // 1. Clear watchdog scanner
+  if (watchdogInterval) {
+    clearInterval(watchdogInterval);
+    watchdogInterval = null;
+  }
+
+  // 2. Disengage hard lockdown in keyboard hook and unregister shortcuts
+  setHookLockdownState(false);
+  unregisterLockdownShortcuts();
+
+  // 3. Re-enable Task Manager in Registry
+  enableTaskManager();
+
+  // 4. Restore Taskbar via Win32 SW_SHOW
+  setTaskbarVisibility(true);
+
+  // 5. Ensure explorer shell is running
+  ensureExplorerRunning();
+
+  // 6. Close secondary blocking windows
+  if (secondaryBlockWindows && secondaryBlockWindows.length) {
+    for (const b of secondaryBlockWindows) {
+      try {
+        if (!b.isDestroyed()) b.destroy();
+      } catch (e) {}
+    }
+    secondaryBlockWindows = [];
+  }
+
+  // 7. Close panic PIN dialog if open
+  if (pinModalWindow && !pinModalWindow.isDestroyed()) {
+    try { pinModalWindow.close(); } catch (e) {}
+    pinModalWindow = null;
+  }
+
+  // 8. Safely Restore regular mainWindow (1280x820 with window controls)
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setContentProtection(false);
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setKiosk(false);
+      mainWindow.setFullScreen(false);
+      try {
+        if (typeof mainWindow.setTitleBarOverlay === 'function') {
+          mainWindow.setTitleBarOverlay({ height: 36, color: '#0b1120', symbolColor: '#94a3b8' });
+        }
+      } catch (e) {}
+
+      const primaryDisplay = screen.getPrimaryDisplay();
+      const normalWidth = 1280;
+      const normalHeight = 820;
+      const normalX = Math.round((primaryDisplay.bounds.width - normalWidth) / 2);
+      const normalY = Math.round((primaryDisplay.bounds.height - normalHeight) / 2);
+      mainWindow.setBounds({ x: normalX, y: normalY, width: normalWidth, height: normalHeight });
+      mainWindow.focus();
+
+      if (redirectUrl && typeof redirectUrl === 'string' && redirectUrl.startsWith('http') && !redirectUrl.includes('404')) {
+        mainWindow.loadURL(redirectUrl);
+      }
+      mainWindow.webContents.send('edutime:state-changed', { isLockdown: false });
+    } catch (e) {
+      console.warn('Error restoring mainWindow:', e);
+    }
+  }
+
+  logDebug('[Lockdown] stopExamLockdown complete. Normal desktop restored.');
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// IPC HANDLERS
+// ---------------------------------------------------------------------------
+ipcMain.handle('START_EXAM_LOCKDOWN', async (_event, config) => {
+  return startExamLockdown(config);
+});
+
+ipcMain.handle('STOP_EXAM_LOCKDOWN', async (_event, options) => {
+  const opts = (options && typeof options === 'object') ? options : {};
+  const elapsed = Date.now() - lockdownStartTime;
+  if (isLockdownActive && elapsed < 3000) {
+    logDebug(`[Lockdown] Spurious STOP_EXAM_LOCKDOWN ignored (${elapsed}ms < 3000ms cooldown)`);
+    return { success: false, ignored: true };
+  }
+
+  // HARD-LOCK v3: kilid YALNIZ imtahan serverə təqdim edildikdən sonra açılır.
+  if (isLockdownActive) {
+    const examCompleted = opts.examCompleted === true;
+    const recentSubmission = submissionSeenAt > 0 && (Date.now() - submissionSeenAt) < SUBMISSION_UNLOCK_WINDOW_MS;
+    if (!examCompleted && !recentSubmission) {
+      logDebug('[Lockdown] STOP refused — imtahan hələ bitirilməyib (examCompleted:', examCompleted, ', recentSubmission:', recentSubmission, ')');
+      return { success: false, refused: true, reason: 'EXAM_NOT_COMPLETED' };
+    }
+  }
+
+  canUnlockByNavigation = true;
+  const redirect = (typeof options === 'string') ? options : (opts.targetUrl || null);
+  return stopExamLockdown(redirect);
+});
+
+ipcMain.handle('CHECK_EXAM_ENVIRONMENT', async (_event, options) => {
+  return pcCheck.runPcCheck(screen, options || {});
+});
+
+ipcMain.handle('CHECK_SYSTEM_READINESS', async (_event, options) => {
+  return pcCheck.runPcCheck(screen, Object.assign({ labMode: true }, options || {}));
+});
+
+ipcMain.handle('CLOSE_FORBIDDEN_APPS', async (_event, options) => {
+  await killProhibitedApps(options || {});
+  await new Promise((r) => setTimeout(r, 350));
+  return { success: true };
+});
+
+ipcMain.handle('GET_DESKTOP_CONFIG', async () => {
+  return DESKTOP_CFG;
+});
+
+ipcMain.handle('OPEN_PORTAL_URL', async (_event, targetUrl) => {
+  try {
+    const u = new URL(String(targetUrl || DESKTOP_CFG.defaultSiteUrl || 'https://edutime.az'));
+    const host = (u.hostname || '').toLowerCase();
+    const allowed = ['edutime.az', 'www.edutime.az', 'demo.edutime.az', 'tehsil.az', 'www.tehsil.az', 'edutime.edu.az', 'tehsil.edu.az', '92.5.43.76'].includes(host);
+    if (!allowed) return { success: false, error: 'Host blocked' };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.loadURL(u.toString());
+    }
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+});
+
+ipcMain.handle('OPEN_LAUNCHER', async (_event, options) => {
+  if (isLockdownActive) return { success: false, refused: true };
+  if (options && options.examId) {
+    const q = new URLSearchParams({ examId: String(options.examId) });
+    if (options.lesson) q.set('lesson', String(options.lesson));
+    if (options.siteUrl) q.set('siteUrl', String(options.siteUrl));
+    loadTarget(mainWindow, `launcher://lab?${q.toString()}`);
+  } else {
+    loadTarget(mainWindow, 'launcher://home');
+  }
+  return { success: true };
+});
+
+ipcMain.handle('CHECK_RUNTIME_STATUS', async () => {
+  return labLauncher.getRuntimeStatus();
+});
+
+ipcMain.handle('ENSURE_RUNTIME', async () => {
+  try {
+    const res = await labLauncher.ensureRuntimeInstalled((st) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('edutime:download-progress', Object.assign({ status: st.status || 'downloading', phase: st.phase }, st));
+      }
+    });
+    return { ok: true, ...res };
+  } catch (err) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('edutime:download-progress', {
+        status: 'error',
+        phase: 'runtime_error',
+        error: err?.message || 'Runtime endirilə bilmədi'
+      });
+    }
+    return { ok: false, ready: false, error: err?.message || 'Runtime endirilə bilmədi' };
+  }
+});
+
+ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
+  const userDataDir = app.getPath('userData');
+  const meta = labLauncher.resolvePackMeta(options?.examId || 'rhcsa-1');
+  const imagesDir = labLauncher.getImagesDir();
+  fs.mkdirSync(imagesDir, { recursive: true });
+  const destPath = options?.destPath || path.join(imagesDir, `${meta.slug}.qcow2.zst`);
+  const url = options?.url || meta.url;
+  const sendProgress = (payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('edutime:download-progress', payload);
+    }
+  };
+  labDownloader.start({ url, destPath, threads: options?.threads || 12 }, (progress) => {
+    if (progress && progress.status === 'completed') {
+      sendProgress({
+        ...progress,
+        status: 'unpacking',
+        phase: 'unpacking',
+        percent: 99,
+        message: 'Arxiv açılır və lokal paket kimi qurulur...'
+      });
+      return;
+    }
+    sendProgress(progress);
+  }).then(async (finalState) => {
+    if (finalState && finalState.status === 'completed') {
+      try {
+        const unpacked = await labLauncher.unpackZstToPack({
+          zstPath: destPath,
+          examId: meta.id,
+          userDataDir,
+          onProgress: (p) => sendProgress(p)
+        });
+        sendProgress({
+          ...finalState,
+          status: 'completed',
+          phase: 'installed',
+          percent: 100,
+          diskPath: unpacked.diskPath
+        });
+      } catch (unpackErr) {
+        sendProgress({
+          ...finalState,
+          status: 'error',
+          error: unpackErr?.message || 'Arxiv açılma xətası'
+        });
+      }
+    }
+  }).catch((startErr) => {
+    sendProgress({
+      status: 'error',
+      error: startErr?.message || 'Yükləmə başladıla bilmədi'
+    });
+  });
+  return { started: true, destPath, url, packId: meta.id };
+});
+
+ipcMain.handle('PAUSE_LAB_DOWNLOAD', async () => {
+  return labDownloader.pause();
+});
+
+ipcMain.handle('CANCEL_LAB_DOWNLOAD', async () => {
+  return labDownloader.cancelAndWipe();
+});
+
+ipcMain.handle('GET_LAB_DOWNLOAD_STATE', async () => {
+  return labDownloader.getState();
+});
+
+ipcMain.handle('AI_VERIFY_PROCTORING', async (_event, payload) => {
+  return aiProctor.analyzeProctoringFrames(payload || {});
+});
+
+ipcMain.handle('MONITOR_PROCTOR_FRAME', async (_event, payload) => {
+  return aiProctor.monitorContinuousFrame(payload || {});
+});
+
+ipcMain.handle('ENSURE_QEMU_ENGINE', async () => {
+  return labLauncher.ensureQemuInstalled(app.getPath('userData'), (st) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('edutime:download-progress', Object.assign({ status: 'downloading', phase: st.phase }, st));
+    }
+  });
+});
+
+ipcMain.handle('CHECK_LAB_WEB_READY', async (_event, options) => {
+  const ports = Array.isArray(options?.ports) ? options.ports : [9095, 5055, 8088];
+  return labLauncher.checkWebReady(ports);
+});
+
+ipcMain.handle('EDUTIME_SITE_LOGIN', async (_event, payload) => {
+  return siteSync.loginToSite({ ...(payload || {}), userDataDir: app.getPath('userData') });
+});
+
+ipcMain.handle('GET_SAVED_SITE_SESSION', async () => {
+  return siteSync.loadSavedSession(app.getPath('userData'));
+});
+
+ipcMain.handle('SYNC_LAB_RESULT_TO_SITE', async (_event, payload) => {
+  return siteSync.syncLabResultToSite({ ...(payload || {}), userDataDir: app.getPath('userData') });
+});
+
+ipcMain.handle('LIST_EXAM_PACKS', async () => {
+  return labLauncher.listPacksStatus(app.getPath('userData'));
+});
+
+ipcMain.handle('DELETE_EXAM_PACK', async (_event, examId) => {
+  return labLauncher.deletePack(examId, app.getPath('userData'));
+});
+
+ipcMain.handle('UNPACK_EXAM_PACK', async (_event, options) => {
+  return labLauncher.unpackZstToPack({
+    ...(options || {}),
+    userDataDir: app.getPath('userData'),
+    onProgress: (p) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('edutime:download-progress', p);
+      }
+    }
+  });
+});
+
+ipcMain.handle('PICK_LOCAL_PACK_FILE', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Hazır RHCSA / Lab Disk Faylını Seçin (.qcow2.zst və ya .qcow2)',
+    properties: ['openFile'],
+    filters: [
+      { name: 'VM Disk və Arxivlər', extensions: ['zst', 'qcow2', 'raw'] },
+      { name: 'Bütün Fayllar', extensions: ['*'] }
+    ]
+  });
+  if (res.canceled || !res.filePaths || !res.filePaths.length) {
+    return { canceled: true };
+  }
+  return { canceled: false, filePath: res.filePaths[0] };
+});
+
+ipcMain.handle('IMPORT_LOCAL_PACK', async (_event, options) => {
+  try {
+    const res = await labLauncher.importLocalPack({
+      filePath: options?.filePath,
+      examId: options?.examId || 'rhcsa-1',
+      userDataDir: app.getPath('userData'),
+      onProgress: (p) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('edutime:download-progress', p);
+        }
+      }
+    });
+    return { ok: true, ...res };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Lokal fayl quraşdırıla bilmədi' };
+  }
+});
+
+ipcMain.handle('GET_VM_STATUS', async () => {
+  return labLauncher.getVmStatus();
+});
+
+ipcMain.handle('CHECK_OFFLINE_ACCESS', async (_event, options) => {
+  return siteSync.checkOfflineAccess({ ...(options || {}), userDataDir: app.getPath('userData') });
+});
+
+ipcMain.handle('WIPE_LAB_ARTIFACTS', async () => {
+  return labLauncher.wipeLabArtifacts(labLauncher.getSessionsDir(app.getPath('userData')));
+});
+
+ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
+  try {
+    const opts = Object.assign({
+      userDataDir: app.getPath('userData'),
+      onProgress: (p) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('edutime:download-progress', p);
+        }
+      }
+    }, options || {});
+    const labInfo = await labLauncher.prepareAndStartLab(opts);
+    if (!opts.practiceMode) {
+      startExamLockdown({
+        labMode: true,
+        exitPin: opts.exitPin || '123456'
+      });
+    }
+    return { success: true, lab: labInfo };
+  } catch (err) {
+    return { success: false, error: err.message || 'Lab başlatma xətası' };
+  }
+});
+
+ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
+  const wipeRes = await labLauncher.stopLab({
+    wipeFiles: options?.wipeFiles !== false,
+    sessionsDir: labLauncher.getSessionsDir(app.getPath('userData'))
+  });
+  canUnlockByNavigation = true;
+  stopExamLockdown();
+  return { success: true, ...wipeRes };
+});
+
+ipcMain.handle('QUIT_APP', () => {
+  if (isLockdownActive) {
+    logDebug('[Lockdown] QUIT_APP refused — imtahan aktivdir');
+    return { success: false, refused: true };
+  }
+  stopExamLockdown();
+  setTimeout(() => {
+    restoreSystemDefaults();
+    app.quit();
+  }, 300);
+});
+
+ipcMain.handle('VERIFY_PANIC_PIN', async (_event, enteredPin) => {
+  const pin = String(enteredPin || '').trim();
+  if (!pin) return { success: false, message: 'PIN daxil edin.' };
+
+  if (pinAttempts >= MAX_PIN_ATTEMPTS) {
+    logDebug('[Lockdown] PANIC PIN locked: too many attempts =', pinAttempts);
+    return { success: false, locked: true, message: 'Çox sayda yanlış cəhd. Çıxış kilidləndi.' };
+  }
+
+  // HARD-LOCK v3: master PIN / fallback PIN YOXDUR. Yalnız serverin verdiyi exitPin.
+  const target = String(activeExitPin || '').trim();
+  if (!target) {
+    pinAttempts++;
+    logDebug('[Lockdown] PANIC PIN rejected: no exitPin configured for this exam');
+    return { success: false, message: 'Bu imtahanda fövqəladə çıxış kodu təyin edilməyib.' };
+  }
+
+  if (pin === target) {
+    logDebug('[Lockdown] Correct PIN entered! Unlocking system...');
+    pinAttempts = 0;
+    if (pinModalWindow && !pinModalWindow.isDestroyed()) {
+      pinModalWindow.close();
+      pinModalWindow = null;
+    }
+    canUnlockByNavigation = true;
+    stopExamLockdown('https://edutime.az/app/dashboard');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('edutime:panic-unlocked');
+    }
+    return { success: true };
+  }
+
+  pinAttempts++;
+  logDebug('[Lockdown] Wrong PIN. attempts =', pinAttempts);
+  return {
+    success: false,
+    attemptsLeft: Math.max(0, MAX_PIN_ATTEMPTS - pinAttempts),
+    message: 'Yanlış PIN kod! Zəhmət olmasa müəllimdən aldığınız 6 rəqəmli kodu daxil edin.'
+  };
+});
+
+ipcMain.handle('CLOSE_PANIC_PIN_MODAL', async () => {
+  if (pinModalWindow && !pinModalWindow.isDestroyed()) {
+    pinModalWindow.close();
+    pinModalWindow = null;
+  }
+  if (mainWindow && !mainWindow.isDestroyed() && isLockdownActive) {
+    mainWindow.focus();
+  }
+  return { success: true };
+});
+
+// ---------------------------------------------------------------------------
+// UNIFIED PROTOCOL REGISTRATION
+// ---------------------------------------------------------------------------
+for (const proto of (Array.isArray(DESKTOP_CFG.protocols) ? DESKTOP_CFG.protocols : ['edutime', 'edutime-lab'])) {
+  try { app.setAsDefaultProtocolClient(proto); } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// QAT 1: NORMAL MAINWINDOW & LAZY LOCKDOWN ENTRYPOINT
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// HARD-LOCK v3.1: URL AUTO-LOCKDOWN (sayt IPC göndərməsə belə ehtiyat qoruma)
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// HARD-LOCK v3.3: OPT-IN AUTO-LOCKDOWN
+//   Adi imtahan səhifəsi KİLİDLƏNMİR. Kilid yalnız bu hallarda başlayır:
+//     1) URL-də ?lockdown=1 (və ya #lockdown) varsa
+//     2) İmtahan ID-si %APPDATA%\EduTime\lockdown.json içindəki siyahıdadırsa
+//     3) URL konfiqurasiyadakı autoLockPattern-ə uyğundursa
+//   Konfiqurasiya nümunəsi:
+//     { "autoLockUrlParam": "lockdown",
+//       "autoLockExamIds": ["6ae46b61da1ce438cc142a35"],
+//       "autoLockPattern": "" }
+// ---------------------------------------------------------------------------
+function loadLockConfig() {
+  const defaults = { autoLockUrlParam: 'lockdown', autoLockExamIds: [], autoLockPattern: '' };
+  try {
+    const cfgPath = path.join(app.getPath('userData'), 'lockdown.json');
+    if (!global.__eduTimeCfgLogged) { global.__eduTimeCfgLogged = true; logDebug('[AutoLock] config path:', cfgPath); }
+    if (fs.existsSync(cfgPath)) {
+      return Object.assign(defaults, JSON.parse(fs.readFileSync(cfgPath, 'utf8')));
+    }
+  } catch (e) {}
+  return defaults;
+}
+
+function maybeAutoLockExam(url) {
+  if (isLockdownActive || !url) return false;
+  try {
+    const u = new URL(url);
+    const p = (u.pathname || '').toLowerCase();
+    const cfg = loadLockConfig();
+
+    const idMatch = p.match(/\/app\/teacher-test\/([a-z0-9-]+)/);
+    const examId = idMatch ? idMatch[1] : '';
+    const isExamPage = !!examId || /\/(taking|take|attempt|session)(\/|$)/.test(p);
+    if (!isExamPage) return false;
+
+    const param = String(cfg.autoLockUrlParam || 'lockdown').toLowerCase();
+    const hasParam = u.searchParams.get(param) === '1' || (u.hash || '').toLowerCase().includes(param);
+    const idListed = !!examId && Array.isArray(cfg.autoLockExamIds) && cfg.autoLockExamIds.indexOf(examId) !== -1;
+    let patternHit = false;
+    if (cfg.autoLockPattern) {
+      try { patternHit = new RegExp(cfg.autoLockPattern, 'i').test(url); } catch (e) {}
+    }
+
+    if (hasParam || idListed || patternHit) {
+      logDebug('[AutoLock] KILID TIPLI SINAV -> lockdown baslayir | examId=' + examId +
+               ' param=' + hasParam + ' listed=' + idListed + ' pattern=' + patternHit);
+      startExamLockdown({ targetUrl: url });
+      return true;
+    }
+    logDebug('[AutoLock] imtahan sehifesi, amma kilid tipi deyil -> KILID YOX | examId=' + examId);
+  } catch (e) {}
+  return false;
+}
+
+function createSplashWindow() {
+  logDebug('createSplashWindow: creating splash...');
+  splashWindow = new BrowserWindow({
+    width: 480,
+    height: 360,
+    center: true,
+    frame: false,
+    resizable: false,
+    show: true,
+    alwaysOnTop: true,
+    skipTaskbar: false,
+    backgroundColor: '#0b1120',
+    webPreferences: {
+      devTools: false,
+      nodeIntegration: false
+    }
+  });
+
+  const splashPath = path.join(__dirname, 'splash.html');
+  splashWindow.loadFile(splashPath);
+  splashWindow.focus();
+}
+
+function createWindow() {
+  logDebug('createWindow: start');
+  try { Menu.setApplicationMenu(null); } catch (e) {}
+  restoreSystemDefaults();
+  startKeyboardHook();
+  setHookLockdownState(false);
+
+  createSplashWindow();
+
+  const initialUrl = getInitialTargetUrl(process.argv);
+  logDebug('createWindow: initialUrl is', initialUrl);
+  const splashStartTime = Date.now();
+  let hasMainWindowShown = false;
+
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    details.requestHeaders['User-Agent'] =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.0';
+    callback({ cancel: false, requestHeaders: details.requestHeaders });
+  });
+
+  // HARD-LOCK v3: imtahan təqdimatını (submit) şəbəkə səviyyəsində tut.
+  // Yalnız bundan sonra kilid açıla bilər.
+  session.defaultSession.webRequest.onCompleted({ urls: ['*://*/*'] }, (details) => {
+    try {
+      const u = String(details.url || '').toLowerCase();
+      const method = String(details.method || '').toUpperCase();
+      const status = Number(details.statusCode || 0);
+      if (
+        method === 'POST' &&
+        /\/teachertests\/[a-z0-9]+\/submissions/.test(u) &&
+        status >= 200 && status < 300
+      ) {
+        submissionSeenAt = Date.now();
+        const lockAgeMs = Date.now() - lockdownStartTime;
+        logDebug('[Lockdown] Exam submission detected (network):', details.url, status,
+                 '| lockdownAge=' + Math.round(lockAgeMs / 1000) + 's');
+        // HARD-LOCK v3.3: ilk 30 saniyədəki POST = avtomatik yadda saxlama (saymırıq).
+        // Sonrakı POST = real təhvil -> dərhal kilidi aç.
+        if (isLockdownActive && lockAgeMs > 30000) {
+          logDebug('[Lockdown] Real submission -> kilid acilir');
+          setTimeout(() => {
+            if (isLockdownActive) stopExamLockdown('https://edutime.az/app/teacher-tests');
+          }, 800);
+        }
+        // QEYD: sayt imtahan açılan kimi də /submissions-a POST edir (avtomatik yadda saxlama).
+        // Ona görə burada kilid AÇILMIR — yalnız /results və ya /completed səhifəsinə
+        // keçid (handlePageNavigation) kilidi açır.
+      }
+    } catch (e) {}
+  });
+
+  // FRAMELESS ARCHITECTURE (Native Window Controls Overlay)
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 960,
+    minHeight: 640,
+    center: true,
+    frame: false,               // Born with 0 OS frame, 100% immune to Windows Taskbar frame bug
+    titleBarStyle: 'hidden',    // Embeds native minimize, maximize, close controls
+    titleBarOverlay: {
+      color: '#0b1120',
+      symbolColor: '#94a3b8',
+      height: 36
+    },
+    title: DESKTOP_CFG.channel === 'demo' ? 'EduTime Demo (test)' : 'EduTime Desktop',
+    fullscreen: false,
+    kiosk: false,
+    alwaysOnTop: false,
+    skipTaskbar: false,
+    movable: true,
+    resizable: true,
+    minimizable: true,
+    closable: true,
+    autoHideMenuBar: true,
+    show: false,
+    backgroundColor: '#0b0f19',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      devTools: false,
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  });
+
+  logDebug('createWindow: loading target', initialUrl);
+  loadTarget(mainWindow, initialUrl);
+
+  const transitionToMainWindow = () => {
+    if (hasMainWindowShown || !mainWindow || mainWindow.isDestroyed()) return;
+    hasMainWindowShown = true;
+    logDebug('transitionToMainWindow: switching from splash to main normal window');
+
+    const elapsed = Date.now() - splashStartTime;
+    const minSplashDuration = 1200;
+    const delay = Math.max(0, minSplashDuration - elapsed);
+
+    setTimeout(() => {
+      if (splashWindow && !splashWindow.isDestroyed()) {
+        try { splashWindow.close(); } catch (e) {}
+        splashWindow = null;
+      }
+
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+        logDebug('transitionToMainWindow: normal desktop window displayed and focused');
+      }
+    }, delay);
+  };
+
+  mainWindow.webContents.once('dom-ready', () => {
+    logDebug('mainWindow: dom-ready fired');
+    transitionToMainWindow();
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    logDebug('mainWindow: ready-to-show fired');
+    transitionToMainWindow();
+  });
+
+  setTimeout(() => {
+    if (!hasMainWindowShown) {
+      logDebug('mainWindow: failsafe timer triggered after 3s');
+      transitionToMainWindow();
+    }
+  }, 3000);
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    logDebug('mainWindow: did-finish-load fired');
+
+    // QA: canlı lockdown testi (yalnız --edutime-qa-lockdown arqumenti ilə)
+    const qaFlag = process.argv.find((a) => a.startsWith('--edutime-qa-lockdown'));
+    if (qaFlag && !global.__eduTimeQaStarted) {
+      global.__eduTimeQaStarted = true;
+      const qaArg = process.argv.find((a) => a.startsWith('--edutime-qa-lockdown-seconds='));
+      const qaSeconds = qaArg ? parseInt(qaArg.split('=')[1], 10) : 90;
+      setTimeout(() => {
+        logDebug('[QA] Live lockdown test starting; auto-stop in', qaSeconds, 's');
+        startExamLockdown({ exitPin: '123456', targetUrl: 'https://edutime.az' });
+        setTimeout(() => {
+          if (isLockdownActive) {
+            logDebug('[QA] Live lockdown test stopping');
+            stopExamLockdown('https://edutime.az');
+          }
+        }, (Number.isFinite(qaSeconds) ? qaSeconds : 90) * 1000);
+      }, 5000);
+    }
+    transitionToMainWindow();
+
+    mainWindow.webContents.insertCSS(`
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+      ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 4px; }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+    `);
+
+    mainWindow.webContents.executeJavaScript(`
+      window.__IS_EDUTIME_DESKTOP__ = true;
+      window.__IS_EDUTIME_LAB__ = true;
+      window.__EDUTIME_CLIENT_VERSION__ = '3.2.0';
+      try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready')); } catch(e) {}
+    `);
+  });
+
+  // HARD-LOCK v3.1: ESC ilə tam ekrandan çıxmağın qarşısı
+  //   Chromium ESC düyməsini "fullscreen-dən çıx" kimi emal edir -> kiosk qaçış deşiyi.
+  // HARD-LOCK v3.2: HTML5 fullscreen izləmə (səhifə özü requestFullscreen edəndə
+  // Electron isFullScreen() false qaytarır -> ESC qoruması işə düşmürdü)
+  let htmlFullscreen = false;
+  mainWindow.on('enter-html-full-screen', () => {
+    htmlFullscreen = true;
+    logDebug('[Lockdown] enter-html-full-screen | lockdown=' + isLockdownActive);
+    if (isLockdownActive && mainWindow && !mainWindow.isDestroyed()) {
+      // HTML5 fullscreen ESC ilə çıxarıla bilir -> native kiosk-a çevir
+      mainWindow.webContents.executeJavaScript(
+        'document.exitFullscreen && document.exitFullscreen().catch(function(){})'
+      ).catch(function () {});
+      try {
+        mainWindow.setKiosk(true);
+        mainWindow.setFullScreen(true);
+        mainWindow.setAlwaysOnTop(true, 'screen-saver');
+        mainWindow.focus();
+        logDebug('[Lockdown] HTML5 fullscreen -> native kiosk cevrildi');
+      } catch (e) {}
+    }
+  });
+  mainWindow.on('leave-html-full-screen', () => {
+    htmlFullscreen = false;
+    logDebug('[Lockdown] leave-html-full-screen | lockdown=' + isLockdownActive);
+  });
+
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    // HARD-LOCK v3.2: kilid/tam ekran (HTML5 daxil) rejimində ESC + F1-F12 bloklanır
+    const kioskLike = isLockdownActive || mainWindow.isKiosk() || mainWindow.isFullScreen() || htmlFullscreen;
+    if (!kioskLike) return;
+    const k = String(input.key || '');
+    const isFn = /^F([1-9]|1[0-2])$/.test(k);
+    const isEsc = (k === 'Escape' || k === 'Esc');
+    if ((isEsc && !isLabExamMode) || isFn) {
+      logDebug('[Lockdown] Tus bloklandi:', k, '| lockdown=' + isLockdownActive +
+               ' kiosk=' + mainWindow.isKiosk() + ' fullscreen=' + mainWindow.isFullScreen() +
+               ' htmlFull=' + htmlFullscreen);
+      event.preventDefault();
+    }
+  });
+
+  // HARD-LOCK v3.1: Alt+F4 / pəncərə bağlanması imtahan zamanı bloklanır
+  mainWindow.on('close', (e) => {
+    if (isLockdownActive) {
+      logDebug('[Lockdown] close cehdi bloklandi (Alt+F4)');
+      e.preventDefault();
+    }
+  });
+
+  mainWindow.on('leave-full-screen', () => {
+    if (!isLockdownActive) return;
+    logDebug('[Lockdown] leave-full-screen askarlandi -> kiosk berpa olunur');
+    try {
+      mainWindow.setKiosk(true);
+      mainWindow.setFullScreen(true);
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      mainWindow.focus();
+    } catch (e) {}
+  });
+
+  mainWindow.on('minimize', (e) => {
+    if (!isLockdownActive) return;
+    logDebug('[Lockdown] minimize cehdi bloklandi');
+    try { e.preventDefault(); } catch (er) {}
+    setTimeout(() => { try { mainWindow.restore(); mainWindow.focus(); } catch (er) {} }, 100);
+  });
+
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
+    logDebug('mainWindow: did-fail-load', errorCode, errorDescription);
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed() && !hasMainWindowShown) {
+        loadTarget(mainWindow, initialUrl);
+      }
+    }, 2000);
+  });
+
+  // Focus trap during lockdown
+  mainWindow.on('blur', () => {
+    if (isLockdownActive && mainWindow && !mainWindow.isDestroyed()) {
+      if (pinModalWindow && !pinModalWindow.isDestroyed()) {
+        return; // Do not steal focus from Panic PIN prompt!
+      }
+      mainWindow.setKiosk(true);
+      mainWindow.setFullScreen(true);
+      mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      mainWindow.moveTop();
+      mainWindow.focus();
+    }
+  });
+
+  // Handle in-app deep links (edutime-lab:// or edutime://) and strict exam sandbox
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isLockdownActive && url && (url.startsWith('edutime-lab://') || url.startsWith('edutime://') || url.startsWith('edutime-demo://'))) {
+      event.preventDefault();
+      loadTarget(mainWindow, parseEduTimeDeepLink(url));
+      return;
+    }
+    if (!isLockdownActive) return;
+    if (url && url.startsWith('file://') && url.includes('launcher.html')) return;
+    let parsed = null;
+    try { parsed = new URL(url); } catch (e) { event.preventDefault(); return; }
+    const host = (parsed.hostname || '').toLowerCase();
+    const isLocalLabHost = isLabExamMode && (host === '127.0.0.1' || host === 'localhost');
+    const allowedHost = isLocalLabHost || ['edutime.az', 'www.edutime.az', 'demo.edutime.az', 'tehsil.az', 'www.tehsil.az', 'edutime.edu.az', 'tehsil.edu.az'].includes(host);
+    if (!allowedHost) {
+      logDebug('[Lockdown] Blocked external navigation:', url);
+      event.preventDefault();
+      return;
+    }
+    const pathname = (parsed.pathname || '').toLowerCase();
+    const isAllowedResult = pathname.includes('/results') || pathname.includes('/result') || pathname.includes('/completed');
+    const isExamTaking = pathname.includes('/teacher-test/') || pathname.includes('/taking') || pathname.includes('/simulator/') || pathname.includes('/cert-exam');
+
+    if (!canUnlockByNavigation && !isAllowedResult && !isExamTaking) {
+      logDebug('[Lockdown] Blocked will-navigate attempt away from active exam to:', url);
+      event.preventDefault();
+    }
+  });
+
+  // Block Mouse Hardware Navigation (Browser Back/Forward thumb buttons 4 & 5)
+  mainWindow.webContents.on('app-command', (e, cmd) => {
+    if (isLockdownActive && (cmd === 'browser-backward' || cmd === 'browser-forward')) {
+      logDebug('[Lockdown] Blocked mouse hardware back/forward button:', cmd);
+      e.preventDefault();
+    }
+  });
+
+  // Automatic Navigation Handler (ONLY genuine Exam Submission / Results can unlock)
+  const handlePageNavigation = (url) => {
+    if (!isLockdownActive) return;
+    if (url && url.startsWith('file://') && url.includes('launcher.html')) return;
+    const elapsed = Date.now() - lockdownStartTime;
+    if (elapsed < 3000) return; // Cooldown: ignore initial navigation
+
+    let parsed = null;
+    try { parsed = new URL(url); } catch (e) { return; }
+    const host = (parsed.hostname || '').toLowerCase();
+    const isLocalLabHost = isLabExamMode && (host === '127.0.0.1' || host === 'localhost');
+    const allowedHost = isLocalLabHost || ['edutime.az', 'www.edutime.az', 'demo.edutime.az', 'tehsil.az', 'www.tehsil.az', 'edutime.edu.az', 'tehsil.edu.az'].includes(host);
+    const pathname = (parsed.pathname || '').toLowerCase();
+
+    const isResultOrFinish = pathname.includes('/results') || pathname.includes('/result') || pathname.includes('/completed');
+    const isExamTaking = pathname.includes('/teacher-test/') || pathname.includes('/taking') || pathname.includes('/simulator/') || pathname.includes('/cert-exam');
+    const submissionRecent = submissionSeenAt > 0 && (Date.now() - submissionSeenAt) < SUBMISSION_UNLOCK_WINDOW_MS;
+
+    if (!allowedHost) {
+      logDebug('[Lockdown] External host navigation detected. Forcing back to exam:', url);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.clearHistory();
+        if (activeExamUrl) mainWindow.loadURL(activeExamUrl);
+      }
+      return;
+    }
+
+    if (canUnlockByNavigation || (isResultOrFinish && submissionRecent)) {
+      logDebug('[Lockdown] Auto-Unlock triggered by Exam Completion (Results URL):', url);
+      stopExamLockdown(url);
+    } else if (!isExamTaking) {
+      logDebug('[Lockdown] SPA navigation escaped exam! Clearing history and forcing back to exam:', url);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.clearHistory();
+        if (activeExamUrl) {
+          mainWindow.loadURL(activeExamUrl);
+        }
+      }
+    }
+  };
+
+  mainWindow.webContents.on('did-navigate', (_event, url) => { handlePageNavigation(url); });
+  mainWindow.webContents.on('did-navigate-in-page', (_event, url) => { handlePageNavigation(url); });
+
+  // Disable Right-Click Context Menu during Exam Lockdown
+  mainWindow.webContents.on('context-menu', (e) => {
+    if (isLockdownActive) {
+      e.preventDefault();
+    }
+  });
+
+  // Chromium-level key interceptor (F12, F5, F11, Ctrl+R, Ctrl+W, Ctrl+N, Ctrl+T, Ctrl+P, Ctrl+S, etc.)
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (!isLockdownActive) return;
+    const key = (input.key || '').toLowerCase();
+    const isCtrl = input.control || input.meta;
+    const isShift = input.shift;
+    const isAlt = input.alt;
+
+    // Allow Panic PIN shortcut: Ctrl + Shift + K
+    if (isCtrl && isShift && key === 'k') return;
+
+    // Block Browser Navigation keys (Back/Forward, Alt+Left, Alt+Right)
+    if (['browserback', 'browserforward'].includes(key) || (isAlt && ['arrowleft', 'arrowright'].includes(key))) {
+      event.preventDefault();
+      return;
+    }
+
+    // Block all Function keys F1 - F12
+    if (/^f(1[0-2]|[1-9])$/.test(key)) {
+      event.preventDefault();
+      return;
+    }
+
+    // Block Alt combinations
+    if (isAlt) {
+      event.preventDefault();
+      return;
+    }
+
+    // Block browser manipulation, reload & cheat shortcuts (Copy, Paste, Cut, Select All, etc.)
+    if (isCtrl) {
+      if (['r', 'w', 'n', 't', 'p', 's', 'u', 'h', 'j', 'f', 'c', 'v', 'x', 'o', 'a', 'insert'].includes(key)) {
+        event.preventDefault();
+        return;
+      }
+      if (isShift && ['i', 'j', 'c'].includes(key)) {
+        event.preventDefault();
+        return;
+      }
+    }
+  });
+
+  // Popup & New Window Handler (Handle edutime-lab:// internally, deny during exam lockdown)
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isLockdownActive) {
+      logDebug('[Lockdown] Blocked popup/window.open attempt during exam to:', url);
+      return { action: 'deny' };
+    }
+    if (url && (url.startsWith('edutime-lab://') || url.startsWith('edutime://') || url.startsWith('edutime-demo://'))) {
+      loadTarget(mainWindow, parseEduTimeDeepLink(url));
+      return { action: 'deny' };
+    }
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        frame: true,
+        autoHideMenuBar: true,
+        modal: false,
+        alwaysOnTop: true,
+        width: 600,
+        height: 700,
+        webPreferences: {
+          devTools: false,
+          nodeIntegration: false,
+          contextIsolation: true
+        }
+      }
+    };
+  });
+}
+
+// Second instance handler (handle deep links clicked while app running)
+app.on('second-instance', (event, commandLine) => {
+  if (isLockdownActive) {
+    logDebug('[Lockdown] Second instance ignored: Exam lockdown is active!');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.focus();
+    }
+    return;
+  }
+
+  const target = getInitialTargetUrl(commandLine);
+  logDebug('second-instance event received! Target URL:', target);
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (target) loadTarget(mainWindow, target);
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
+function cleanupBeforeQuitSync() {
+  isLockdownActive = false;
+  try { restoreSystemDefaults(); } catch (_) {}
+  try {
+    const flagPath = path.join(os.tmpdir(), 'edutime-lockdown.flag');
+    if (fs.existsSync(flagPath)) fs.unlinkSync(flagPath);
+  } catch (_) {}
+  if (keyboardHookProcess && keyboardHookProcess.pid) {
+    try { execSync(`taskkill /PID ${keyboardHookProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 }); } catch (_) {}
+    keyboardHookProcess = null;
+  }
+  if (labLauncher && labLauncher.vmProcess && labLauncher.vmProcess.pid) {
+    try { execSync(`taskkill /PID ${labLauncher.vmProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 }); } catch (_) {}
+    labLauncher.vmProcess = null;
+  }
+  if (process.platform === 'win32') {
+    try {
+      execSync('powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'powershell.exe\'\\" | Where-Object { $_.CommandLine -match \'hook\\.ps1|taskbar\\.ps1\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"', { windowsHide: true, timeout: 3000 });
+    } catch (_) {}
+  }
+}
+
+app.whenReady().then(() => {
+  logDebug('app.whenReady triggered!');
+  restoreSystemDefaults();
+  createWindow();
+  setupAutoUpdater({
+    feedUrl: DESKTOP_CFG.feedUrl || 'https://cdn.edutime.az',
+    logDebug,
+    isLockdownFn: () => isLockdownActive,
+    beforeInstallSync: cleanupBeforeQuitSync
+  });
+});
+
+app.on('before-quit', () => {
+  if (!isLockdownActive) cleanupBeforeQuitSync();
+});
+
+app.on('will-quit', () => {
+  cleanupBeforeQuitSync();
+});
+
+app.on('window-all-closed', async () => {
+  try {
+    await labLauncher.stopLab({ wipeFiles: true, sessionsDir: labLauncher.getSessionsDir() });
+  } catch (e) {}
+  cleanupBeforeQuitSync();
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

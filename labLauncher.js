@@ -110,7 +110,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.0', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.1', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -865,6 +865,7 @@ class LocalLabOrchestrator {
     return {
       status: this.status,
       vmType: this.vmType,
+      activeBaseSlug: this.activeBaseSlug || '',
       alive: Boolean(this.vmProcess && !this.vmProcess.killed),
       accel: this.lastAccel,
       uptimeSec: this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0,
@@ -1005,13 +1006,20 @@ class LocalLabOrchestrator {
           req.on('error', () => res(false));
         });
         if (ok) {
-          return resolve({ ready: true, port, url: `http://127.0.0.1:${port}`, accel: this.lastAccel });
+          return resolve({
+            ready: true,
+            port,
+            url: `http://127.0.0.1:${port}`,
+            accel: this.lastAccel,
+            activeBaseSlug: this.activeBaseSlug || ''
+          });
         }
       }
       resolve({
         ready: false,
         crashed: false,
         accel: this.lastAccel,
+        activeBaseSlug: this.activeBaseSlug || '',
         uptimeSec: this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0,
         url: ''
       });

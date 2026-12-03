@@ -185,7 +185,7 @@
     <div class="brand">
       <div class="brand-badge">ET</div>
       <span>EduTime</span>
-      <span class="version-tag">v3.2.0</span>
+      <span class="version-tag">v3.2.1</span>
       <span id="sessionBadge" class="version-tag" style="display:none;color:#38bdf8;border-color:rgba(56,189,248,0.35);">Sessiya: --</span>
     </div>
     <div class="top-actions">
@@ -319,6 +319,18 @@
 
   <div id="toastMsg"></div>
 
+  <!-- Non-blocking In-Page Modal (lockdown-safe alternative to alert/confirm) -->
+  <div id="uiDialogModal" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,0.82);align-items:center;justify-content:center;">
+    <div style="width:420px;max-width:92vw;background:#161b22;border:1px solid #2a3140;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 60px rgba(0,0,0,0.75);">
+      <strong id="uiDialogTitle" style="font-size:15.5px;color:#f8fafc;">Bildiriş</strong>
+      <div id="uiDialogMessage" style="font-size:13px;color:#cbd5e1;line-height:1.55;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px;">
+        <button id="uiDialogCancelBtn" class="btn btn-secondary" style="padding:8px 14px;">Ləğv et</button>
+        <button id="uiDialogConfirmBtn" class="btn btn-success" style="flex:0 0 auto;padding:8px 18px;">Təsdiqlə</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const params = new URLSearchParams(window.location.search);
     const initialExamParam = (params.get('examId') || '').toLowerCase();
@@ -344,9 +356,9 @@
     };
 
     const PACKS = [
-      { id: 'exam-tasks-rhcsa', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.terminal, title: 'RHCSA Exam Tasks (1–17)', desc: 'Rocky Linux 9 · 17 Modul / 400 Sual · Avtomatik Yoxlama', size: '996 MB', url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst', practice: true },
-      { id: 'exam-tasks-k8s', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.cluster, title: 'Kubernetes CKA Laboratoriyaları (1–17)', desc: 'Real K3s v1.30 Klaster & kubectl Sandbox · 17 Modul', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
-      { id: 'docker', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.container, title: 'Docker Konteynerləşdirmə (1–3)', desc: 'Real Docker Engine CLI Sandbox · 3 Modul / 72 Sual', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true },
+      { id: 'exam-tasks-rhcsa', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.terminal, title: 'RHCSA Exam Tasks (1–17)', desc: 'Rocky Linux 9 · 17 Modul / 400 Sual · Avtomatik Yoxlama', size: '996 MB', url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst', practice: true, defaultLesson: 'rhcsa-1' },
+      { id: 'exam-tasks-k8s', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.cluster, title: 'Kubernetes CKA Laboratoriyaları (1–17)', desc: 'Real K3s v1.30 Klaster & kubectl Sandbox · 17 Modul', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true, defaultLesson: 'cka-1' },
+      { id: 'docker', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.container, title: 'Docker Konteynerləşdirmə (1–3)', desc: 'Real Docker Engine CLI Sandbox · 3 Modul / 72 Sual', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true, defaultLesson: 'docker-1' },
       { id: 'rhcsa-1', category: 'mocks', badge: 'REAL EX200 SINAQ 1', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 1', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.87 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst', practice: false },
       { id: 'rhcsa-2', category: 'mocks', badge: 'REAL EX200 SINAQ 2', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 2', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.94 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam2.qcow2.zst', practice: false },
       { id: 'rhcsa-3', category: 'mocks', badge: 'REAL EX200 SINAQ 3', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 3', desc: 'node1 + node2 Klasteri · 3 Saat · Admin İcazəli', size: '2.26 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam3.qcow2.zst', practice: false }
@@ -367,6 +379,38 @@
       const sb = document.getElementById('sessionBadge');
       sb.textContent = `Sessiya: ${sessionParam.slice(0, 12)}`;
       sb.style.display = 'inline-block';
+    }
+
+    function showLauncherDialog({ title = 'Bildiriş', message = '', confirmText = 'Tamam', cancelText = 'Ləğv et', showCancel = false, danger = false } = {}) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('uiDialogModal');
+        const titleEl = document.getElementById('uiDialogTitle');
+        const msgEl = document.getElementById('uiDialogMessage');
+        const cancelBtn = document.getElementById('uiDialogCancelBtn');
+        const confirmBtn = document.getElementById('uiDialogConfirmBtn');
+        if (!modal || !titleEl || !msgEl || !cancelBtn || !confirmBtn) {
+          resolve(true);
+          return;
+        }
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        cancelBtn.style.display = showCancel ? 'inline-flex' : 'none';
+        cancelBtn.textContent = cancelText;
+        confirmBtn.textContent = confirmText;
+        confirmBtn.className = danger ? 'btn btn-danger' : 'btn btn-success';
+        confirmBtn.style.flex = '0 0 auto';
+        confirmBtn.style.padding = '8px 18px';
+
+        const cleanup = (val) => {
+          modal.style.display = 'none';
+          cancelBtn.onclick = null;
+          confirmBtn.onclick = null;
+          resolve(val);
+        };
+        cancelBtn.onclick = () => cleanup(false);
+        confirmBtn.onclick = () => cleanup(true);
+        modal.style.display = 'flex';
+      });
     }
 
     function showToast(msg) {
@@ -847,7 +891,15 @@
     }
 
     async function deletePack(packId) {
-      if (!confirm(`"${packId}" paketini diskdən silmək istəyirsiniz?`)) return;
+      const ok = await showLauncherDialog({
+        title: 'Paketi Sil',
+        message: `"${packId}" paketini diskdən silmək istəyirsiniz?`,
+        confirmText: 'Sil',
+        cancelText: 'Ləğv et',
+        showCancel: true,
+        danger: true
+      });
+      if (!ok) return;
       await window.eduTimeAPI.deleteExamPack(packId);
       await refreshPackCards();
       showToast('Paket silindi');
@@ -905,16 +957,22 @@
           if (probe && probe.crashed) {
             clearInterval(vmReadyPollInt);
             vmReadyPollInt = null;
-            alert('QEMU xətası: ' + (probe.error || 'Virtual maşın dayandı. BIOS VT-x və boş RAM-ı yoxlayın.'));
             await finishExamAndUnlock(true);
+            await showLauncherDialog({
+              title: 'QEMU Xətası',
+              message: probe.error || 'Virtual maşın dayandı. BIOS VT-x və boş RAM-ı yoxlayın.',
+              confirmText: 'Bağla',
+              danger: true
+            });
             return;
           }
           if (probe && probe.ready && probe.url) {
             clearInterval(vmReadyPollInt);
             vmReadyPollInt = null;
             let finalUrl = probe.url;
-            if (isPractice && lessonParam) {
-              finalUrl += `/?lesson=${encodeURIComponent(lessonParam)}&sid=${encodeURIComponent(sessionParam)}`;
+            const effectiveLesson = lessonParam || pack?.defaultLesson || '';
+            if (isPractice && effectiveLesson) {
+              finalUrl += `/?lesson=${encodeURIComponent(effectiveLesson)}&sid=${encodeURIComponent(sessionParam)}`;
             }
             const frameEl = document.getElementById('labWebFrame');
             frameEl.src = finalUrl;
@@ -923,8 +981,13 @@
           }
         }, 2500);
       } catch (err) {
-        alert('Başlatma xətası: ' + (err.message || err));
         await finishExamAndUnlock(true);
+        await showLauncherDialog({
+          title: 'Başlatma Xətası',
+          message: err.message || String(err),
+          confirmText: 'Bağla',
+          danger: true
+        });
       }
     }
 
@@ -946,7 +1009,17 @@
     }
 
     async function finishExamAndUnlock(forced = false) {
-      if (!forced && !confirm('Laboratoriyanı / İmtahanı bitirmək istədiyinizə əminsiniz?')) return;
+      if (!forced) {
+        const ok = await showLauncherDialog({
+          title: 'Laboratoriyanı Bitir',
+          message: 'Laboratoriyanı / İmtahanı bitirmək istədiyinizə əminsiniz?',
+          confirmText: 'Bitir və Çıx',
+          cancelText: 'Davam Et',
+          showCancel: true,
+          danger: true
+        });
+        if (!ok) return;
+      }
       clearInterval(examTimerInt);
       clearInterval(vmReadyPollInt);
       clearInterval(resultSyncInt);
@@ -988,7 +1061,7 @@
           if (cfg?.channel === 'demo') {
             document.title = 'EduTime Demo — Lab & RHCSA Sınaq Mərkəzi';
             const tagEl = document.querySelector('.brand .version-tag');
-            if (tagEl) tagEl.textContent = 'DEMO v3.2.0';
+            if (tagEl) tagEl.textContent = 'DEMO v3.2.1';
           }
         } catch (_) {}
       }

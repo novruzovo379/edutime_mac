@@ -4,12 +4,26 @@ const http = require('http');
 const https = require('https');
 const { URL } = require('url');
 
-const DEFAULT_SITE_BASE = 'https://demo.edutime.az';
+let DEFAULT_SITE_BASE = 'https://edutime.az';
+try {
+  const cfgPath = path.join(__dirname, 'desktop-config.json');
+  if (fs.existsSync(cfgPath)) {
+    const parsedCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    if (parsedCfg && parsedCfg.defaultSiteUrl) {
+      DEFAULT_SITE_BASE = String(parsedCfg.defaultSiteUrl).replace(/\/+$/, '');
+    }
+  }
+} catch (_) {}
+
 const ALLOWED_SITE_BASES = [
-  'https://demo.edutime.az',
-  'http://demo.edutime.az',
   'https://edutime.az',
   'https://www.edutime.az',
+  'https://demo.edutime.az',
+  'http://demo.edutime.az',
+  'https://tehsil.az',
+  'https://www.tehsil.az',
+  'https://edutime.edu.az',
+  'https://tehsil.edu.az',
   'http://92.5.43.76',
   'https://92.5.43.76'
 ];
@@ -85,6 +99,39 @@ function saveSession(userDataDir, sessionObj) {
       fs.writeFileSync(p, JSON.stringify(sessionObj, null, 2), 'utf8');
     }
   } catch (_) {}
+}
+
+function clearSession(userDataDir) {
+  try {
+    const p = getSessionFile(userDataDir);
+    if (p && fs.existsSync(p)) {
+      fs.unlinkSync(p);
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'clear failed' };
+  }
+}
+
+function saveSessionFromClient({ userDataDir, token, user, siteBase }) {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) {
+    return clearSession(userDataDir);
+  }
+  const prev = loadSavedSession(userDataDir) || {};
+  const u = (user && typeof user === 'object') ? user : {};
+  const next = {
+    ...prev,
+    token: cleanToken,
+    userId: String(u._id || u.id || prev.userId || ''),
+    userEmail: String(u.email || prev.userEmail || ''),
+    userName: String(u.name || u.username || prev.userName || ''),
+    userRole: String(u.role || prev.userRole || ''),
+    siteBase: sanitizeSiteBase(siteBase || prev.siteBase || DEFAULT_SITE_BASE),
+    savedAt: Date.now()
+  };
+  saveSession(userDataDir, next);
+  return { ok: true, session: next };
 }
 
 async function loginToSite({ email, password, siteBase = DEFAULT_SITE_BASE, userDataDir = '' }) {
@@ -399,9 +446,13 @@ async function syncLabResultToSite(options = {}) {
 }
 
 module.exports = {
+  DEFAULT_SITE_BASE,
+  ALLOWED_SITE_BASES,
   sanitizeSiteBase,
   loadSavedSession,
   saveSession,
+  clearSession,
+  saveSessionFromClient,
   loginToSite,
   checkOfflineAccess,
   triggerMockExamGradeAndWait,

@@ -208,7 +208,7 @@ async function checkOfflineAccess({ token = '', siteBase = '', userDataDir = '' 
   };
 }
 
-async function triggerMockExamGradeAndWait(examNum, maxWaitMs = 45000) {
+async function triggerMockExamGradeAndWait(examNum, maxWaitMs = 110000) {
   try {
     const existing = await requestJson(`http://127.0.0.1:9095/api/results?exam=${examNum}`, 'GET', null, {}, 3000);
     if (existing.data && existing.data.vm1_done && existing.data.vm2_done) {
@@ -227,7 +227,7 @@ async function triggerMockExamGradeAndWait(examNum, maxWaitMs = 45000) {
     await requestJson(
       pollUrl,
       'POST',
-      '42["run_all_checks",{"vmIds":["vm1","vm2"]}]',
+      '42["run_all_checks",{"backendUrl":"http://127.0.0.1:9095","vmIds":["vm1","vm2"]}]',
       { 'Content-Type': 'text/plain;charset=UTF-8' },
       5000
     );
@@ -246,6 +246,16 @@ async function triggerMockExamGradeAndWait(examNum, maxWaitMs = 45000) {
         if (res.data && res.data.vm1_done && res.data.vm2_done) {
           return { graded: true, sid };
         }
+        const globalRes = await requestJson(
+          `http://127.0.0.1:9095/api/results?exam=${examNum}`,
+          'GET',
+          null,
+          {},
+          3000
+        ).catch(() => null);
+        if (globalRes && globalRes.data && globalRes.data.vm1_done && globalRes.data.vm2_done) {
+          return { graded: true, sid: globalRes.data.sid || sid };
+        }
       } catch (_) {}
     }
     return { graded: false, sid, reason: 'Grading timeout' };
@@ -254,14 +264,32 @@ async function triggerMockExamGradeAndWait(examNum, maxWaitMs = 45000) {
   }
 }
 
-async function fetchMockExamResults(labId, examNum) {
+async function fetchMockExamResults(labId, examNum, opts = {}) {
+  const { sid = '', requireBothDone = true } = opts || {};
   try {
-    const res = await requestJson(`http://127.0.0.1:9095/api/results?exam=${examNum}`, 'GET', null, {}, 4000);
-    const d = res.data || {};
+    const primaryUrl = sid
+      ? `http://127.0.0.1:9095/api/results?exam=${examNum}&sid=${encodeURIComponent(sid)}`
+      : `http://127.0.0.1:9095/api/results?exam=${examNum}`;
+    let res = await requestJson(primaryUrl, 'GET', null, {}, 4000);
+    let d = res.data || {};
+    if (sid && !d.vm1?.length && !d.vm2?.length) {
+      const fallbackRes = await requestJson(`http://127.0.0.1:9095/api/results?exam=${examNum}`, 'GET', null, {}, 4000).catch(() => null);
+      if (fallbackRes && fallbackRes.data) d = fallbackRes.data;
+    }
+    const vm1Done = Boolean(d.vm1_done);
+    const vm2Done = Boolean(d.vm2_done);
     const vm1Arr = Array.isArray(d.vm1) ? d.vm1 : [];
     const vm2Arr = Array.isArray(d.vm2) ? d.vm2 : [];
+    if (requireBothDone && !(vm1Done && vm2Done)) {
+      return {
+        hasResults: false,
+        partial: Boolean(vm1Arr.length || vm2Arr.length),
+        vm1Done,
+        vm2Done
+      };
+    }
     if (!vm1Arr.length && !vm2Arr.length) {
-      return { hasResults: false };
+      return { hasResults: false, vm1Done, vm2Done };
     }
 
     let taskDefs = {};
@@ -356,6 +384,8 @@ async function syncLabResultToSite(options = {}) {
     proctoring = null,
     terminatedByProctor = false,
     autoGradeIfMissing = false,
+    allowPartial = false,
+    maxGradeWaitMs = 110000,
     siteBase = ''
   } = options;
 
@@ -392,10 +422,15 @@ async function syncLabResultToSite(options = {}) {
     };
   } else {
     const examNum = labId.includes('2') ? 2 : (labId.includes('3') ? 3 : 1);
+    let gradeSid = '';
     if (autoGradeIfMissing) {
-      await triggerMockExamGradeAndWait(examNum, 40000);
+      const gRes = await triggerMockExamGradeAndWait(examNum, maxGradeWaitMs);
+      gradeSid = (gRes && gRes.sid) ? gRes.sid : '';
     }
-    const mRes = await fetchMockExamResults(labId, examNum);
+    const mRes = await fetchMockExamResults(labId, examNum, {
+      sid: gradeSid,
+      requireBothDone: !(allowPartial || terminatedByProctor)
+    });
     if (!mRes.hasResults && !terminatedByProctor) {
       return { ok: false, skipped: true, reason: 'Exam not graded yet' };
     }

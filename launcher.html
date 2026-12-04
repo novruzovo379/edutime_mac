@@ -186,7 +186,7 @@
     <div class="brand">
       <div class="brand-badge">ET</div>
       <span>EduTime</span>
-      <span class="version-tag">v3.2.4</span>
+      <span class="version-tag">v3.2.5</span>
       <span id="sessionBadge" class="version-tag" style="display:none;color:#38bdf8;border-color:rgba(56,189,248,0.35);">Sessiya: --</span>
     </div>
     <div class="top-actions">
@@ -1007,7 +1007,7 @@
           } finally {
             pollInFlight = false;
           }
-        }, 1800);
+        }, 1200);
       } catch (err) {
         await finishExamAndUnlock(true);
         await showLauncherDialog({
@@ -1036,33 +1036,56 @@
       }
     }
 
+    let isFinishingExam = false;
     async function finishExamAndUnlock(forced = false) {
-      clearInterval(examTimerInt);
-      clearInterval(vmReadyPollInt);
-      clearInterval(resultSyncInt);
-
-      const syncMeta = (!forced && currentExamId)
-        ? {
-            labId: currentExamId,
-            sessionKey: sessionParam,
-            authToken: tokenParam,
-            siteBase: siteUrlParam,
-            startedAt: examStartedAtMs,
-            terminatedByProctor: false
-          }
-        : null;
-
-      const frameEl = document.getElementById('labWebFrame');
-      if (frameEl) frameEl.src = 'about:blank';
-
-      document.body.classList.remove('exam-active');
-      document.getElementById('examWorkspace').style.display = 'none';
-      document.getElementById('launcherView').style.display = 'flex';
-
+      if (isFinishingExam) return;
+      isFinishingExam = true;
       try {
-        await window.eduTimeAPI.stopLocalLabExam({ wipeFiles: true, syncMeta });
-      } catch (_) {}
-      await refreshPackCards();
+        clearInterval(examTimerInt);
+        clearInterval(vmReadyPollInt);
+        clearInterval(resultSyncInt);
+
+        const overlay = document.getElementById('vmBootOverlay');
+        const syncMeta = (!forced && currentExamId && (!overlay || overlay.style.display === 'none'))
+          ? {
+              labId: currentExamId,
+              sessionKey: sessionParam,
+              authToken: tokenParam,
+              siteBase: siteUrlParam,
+              startedAt: examStartedAtMs,
+              terminatedByProctor: false
+            }
+          : null;
+
+        if (syncMeta) {
+          if (overlay) overlay.style.display = 'flex';
+          const titleEl = document.getElementById('vmBootTitle');
+          const subEl = document.getElementById('vmBootSub');
+          const elapEl = document.getElementById('vmBootElapsed');
+          if (titleEl) titleEl.textContent = 'Nəticələr hesablanır...';
+          if (subEl) subEl.textContent = 'node1 və node2 tapşırıqları yoxlanılır və sayta yazılır. Zəhmət olmasa gözləyin.';
+          if (elapEl) elapEl.textContent = '';
+        }
+
+        const frameEl = document.getElementById('labWebFrame');
+        if (frameEl) frameEl.src = 'about:blank';
+
+        let stopRes = null;
+        try {
+          stopRes = await window.eduTimeAPI.stopLocalLabExam({ wipeFiles: true, syncMeta });
+        } catch (_) {}
+
+        document.body.classList.remove('exam-active');
+        document.getElementById('examWorkspace').style.display = 'none';
+        document.getElementById('launcherView').style.display = 'flex';
+
+        if (stopRes?.syncResult?.ok && stopRes.syncResult.score !== undefined) {
+          showToast(`İmtahan nəticəsi sayta yazıldı: ${stopRes.syncResult.score}%`);
+        }
+        await refreshPackCards();
+      } finally {
+        isFinishingExam = false;
+      }
     }
 
     function startExamTimer() {
@@ -1085,7 +1108,7 @@
           if (cfg?.channel === 'demo') {
             document.title = 'EduTime Demo — Lab & RHCSA Sınaq Mərkəzi';
             const tagEl = document.querySelector('.brand .version-tag');
-            if (tagEl) tagEl.textContent = 'DEMO v3.2.4';
+            if (tagEl) tagEl.textContent = 'DEMO v3.2.5';
           }
         } catch (_) {}
       }

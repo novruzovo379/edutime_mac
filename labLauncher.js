@@ -111,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.4', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.5', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -149,6 +149,8 @@ class LocalLabOrchestrator {
     this._proxyServer = null;
     this._proxyPort = 0;
     this._proxyTargetPort = 0;
+    this._envProbeInFlight = false;
+    this._envReadyState = null;
   }
 
   /**
@@ -911,6 +913,8 @@ class LocalLabOrchestrator {
     if (this.vmProcess) {
       await this.stopLab({ wipeFiles: true, sessionsDir: this.getSessionsDir(userDataDir) });
     }
+    this._envProbeInFlight = false;
+    this._envReadyState = null;
 
     let imagePath = String(options.imagePath || '');
     if (!imagePath || !fs.existsSync(imagePath)) {
@@ -989,6 +993,8 @@ class LocalLabOrchestrator {
     }
     this._proxyPort = 0;
     this._proxyTargetPort = 0;
+    this._envProbeInFlight = false;
+    this._envReadyState = null;
   }
 
   _patchSimulatorHtml(html) {
@@ -1102,6 +1108,47 @@ class LocalLabOrchestrator {
     });
   }
 
+  _startBackgroundEnvProbe(port) {
+    if (this._envProbeInFlight) return;
+    if (this._envReadyState && this._envReadyState.port === port && this._envReadyState.ready) return;
+    this._envProbeInFlight = true;
+    let settled = false;
+    const finish = (state) => {
+      if (settled) return;
+      settled = true;
+      this._envProbeInFlight = false;
+      this._envReadyState = state;
+    };
+    const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 25000 }, (envRes) => {
+      let envBody = '';
+      envRes.on('data', (c) => { envBody += c.toString('utf8'); });
+      envRes.on('end', () => {
+        if (envRes.statusCode === 404) {
+          return finish({ port, ready: true, statusText: '' });
+        }
+        if (envRes.statusCode === 200) {
+          try {
+            const ej = JSON.parse(envBody);
+            if (ej && (ej.ready === false || ej.ready === 0 || ej.envReady === false)) {
+              return finish({ port, ready: false, statusText: 'VM açıldı, node1/node2 SSH mühiti hazırlanır...' });
+            }
+            return finish({ port, ready: true, statusText: '' });
+          } catch (_) {
+            return finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+          }
+        }
+        return finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+      });
+    });
+    envReq.on('timeout', () => {
+      envReq.destroy();
+      finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+    });
+    envReq.on('error', () => {
+      finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+    });
+  }
+
   _probeSinglePort(port) {
     return new Promise((resolve) => {
       const probePath = port === 5055 ? '/health' : '/';
@@ -1114,54 +1161,31 @@ class LocalLabOrchestrator {
           if (port === 5055) {
             try {
               const j = JSON.parse(body);
-              return resolve({ port, ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)) });
+              return resolve({ port, ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)), statusText: j?.k8sReady === false ? 'Kubernetes klasteri hazırlanır...' : '' });
             } catch (_) {
-              return resolve({ port, ok: false });
+              return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
             }
           }
           const htmlOk = resp.statusCode >= 200 && resp.statusCode < 400 && (body.includes('<html') || body.includes('<!DOCTYPE') || body.length > 50);
           if (!htmlOk) {
-            return resolve({ port, ok: false });
+            return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
           }
-          // Verify mock exam SSH/cluster readiness via /api/env/ready (tolerate only 404 on older images)
-          let settled = false;
-          const finish = (payload) => {
-            if (settled) return;
-            settled = true;
-            resolve(payload);
-          };
-          const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 25000 }, (envRes) => {
-            let envBody = '';
-            envRes.on('data', (c) => { envBody += c.toString('utf8'); });
-            envRes.on('end', () => {
-              if (envRes.statusCode === 404) {
-                return finish({ port, ok: true });
-              }
-              if (envRes.statusCode === 200) {
-                try {
-                  const ej = JSON.parse(envBody);
-                  if (ej && (ej.ready === false || ej.ready === 0 || ej.envReady === false)) {
-                    return finish({ port, ok: false, statusText: 'VM açıldı, node1/node2 SSH mühiti hazırlanır...' });
-                  }
-                  return finish({ port, ok: true });
-                } catch (_) {
-                  return finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
-                }
-              }
-              return finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
-            });
-          });
-          envReq.on('timeout', () => {
-            envReq.destroy();
-            finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
-          });
-          envReq.on('error', () => {
-            finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
+          if (this._envReadyState && this._envReadyState.port === port && this._envReadyState.ready) {
+            return resolve({ port, ok: true });
+          }
+          // Non-blocking background /api/env/ready probe so IPC never stalls for 18s+
+          this._startBackgroundEnvProbe(port);
+          return resolve({
+            port,
+            ok: false,
+            statusText: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.statusText)
+              ? this._envReadyState.statusText
+              : 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...'
           });
         });
       });
-      req.on('timeout', () => { req.destroy(); resolve({ port, ok: false }); });
-      req.on('error', () => resolve({ port, ok: false }));
+      req.on('timeout', () => { req.destroy(); resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' }); });
+      req.on('error', () => resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' }));
     });
   }
 
@@ -1192,7 +1216,8 @@ class LocalLabOrchestrator {
           });
         }
       }
-      const statusHit = results.find((r) => r.statusText);
+      const statusHit = results.find((r) => r.statusText && r.statusText.includes('hazırlanır'))
+        || results.find((r) => r.statusText);
       resolve({
         ready: false,
         crashed: false,
@@ -1237,6 +1262,8 @@ class LocalLabOrchestrator {
     this._stoppingPromise = (async () => {
       this.status = 'stopped';
       this.vmStartedAt = 0;
+      this._envProbeInFlight = false;
+      this._envReadyState = null;
       this._closeSanitizerProxy();
       const shouldWipe = options.wipeFiles !== false;
 

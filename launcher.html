@@ -186,7 +186,7 @@
     <div class="brand">
       <div class="brand-badge">ET</div>
       <span>EduTime</span>
-      <span class="version-tag">v3.2.2</span>
+      <span class="version-tag">v3.2.3</span>
       <span id="sessionBadge" class="version-tag" style="display:none;color:#38bdf8;border-color:rgba(56,189,248,0.35);">Sessiya: --</span>
     </div>
     <div class="top-actions">
@@ -955,51 +955,57 @@
 
         clearInterval(vmReadyPollInt);
         const expectedPorts = isPractice ? [5055] : [9095, 8088];
+        let pollInFlight = false;
         vmReadyPollInt = setInterval(async () => {
-          const sec = Math.floor((Date.now() - examStartedAtMs) / 1000);
-          const probe = await window.eduTimeAPI.checkLabWebReady({ ports: expectedPorts });
-          if (probe && probe.statusText) {
-            document.getElementById('vmBootElapsed').textContent = `${probe.statusText} (${sec}s)`;
-          } else {
-            document.getElementById('vmBootElapsed').textContent = `QEMU (${res.lab?.accel || 'qemu'}) · Gözlənilir: ${sec}s`;
-          }
-
-          if (probe && probe.crashed) {
-            clearInterval(vmReadyPollInt);
-            vmReadyPollInt = null;
-            await finishExamAndUnlock(true);
-            await showLauncherDialog({
-              title: 'QEMU Xətası',
-              message: probe.error || 'Virtual maşın dayandı. BIOS VT-x və boş RAM-ı yoxlayın.',
-              confirmText: 'Bağla',
-              danger: true
-            });
-            return;
-          }
-          if (probe && probe.ready && probe.url) {
-            clearInterval(vmReadyPollInt);
-            vmReadyPollInt = null;
-            let finalUrl = probe.url;
-            const effectiveLesson = lessonParam || pack?.defaultLesson || '';
-            if (isPractice && effectiveLesson) {
-              finalUrl += `/?lesson=${encodeURIComponent(effectiveLesson)}&sid=${encodeURIComponent(sessionParam)}`;
-            } else if (!isPractice) {
-              const examNum = packId.includes('2') ? 2 : (packId.includes('3') ? 3 : 1);
-              finalUrl += `/?exam=${examNum}`;
+          if (pollInFlight) return;
+          pollInFlight = true;
+          try {
+            const sec = Math.floor((Date.now() - examStartedAtMs) / 1000);
+            const probe = await window.eduTimeAPI.checkLabWebReady({ ports: expectedPorts });
+            if (probe && probe.statusText) {
+              document.getElementById('vmBootElapsed').textContent = `${probe.statusText} (${sec}s)`;
+            } else {
+              document.getElementById('vmBootElapsed').textContent = `QEMU (${res.lab?.accel || 'qemu'}) · Gözlənilir: ${sec}s`;
             }
-            const frameEl = document.getElementById('labWebFrame');
-            let timerStarted = false;
-            const beginCountdownOnce = () => {
-              if (timerStarted) return;
-              timerStarted = true;
-              examStartedAtMs = Date.now();
-              startExamTimer();
-            };
-            frameEl.onload = beginCountdownOnce;
-            setTimeout(beginCountdownOnce, 2000);
-            frameEl.src = finalUrl;
-            frameEl.style.display = 'block';
-            document.getElementById('vmBootOverlay').style.display = 'none';
+
+            if (probe && probe.crashed) {
+              clearInterval(vmReadyPollInt);
+              vmReadyPollInt = null;
+              await finishExamAndUnlock(true);
+              await showLauncherDialog({
+                title: 'QEMU Xətası',
+                message: probe.error || 'Virtual maşın dayandı. BIOS VT-x və boş RAM-ı yoxlayın.',
+                confirmText: 'Bağla',
+                danger: true
+              });
+              return;
+            }
+            if (probe && probe.ready && probe.url) {
+              clearInterval(vmReadyPollInt);
+              vmReadyPollInt = null;
+              let finalUrl = probe.url;
+              const effectiveLesson = lessonParam || pack?.defaultLesson || '';
+              if (isPractice && effectiveLesson) {
+                finalUrl += `/?lesson=${encodeURIComponent(effectiveLesson)}&sid=${encodeURIComponent(sessionParam)}`;
+              } else if (!isPractice) {
+                const examNum = packId.includes('2') ? 2 : (packId.includes('3') ? 3 : 1);
+                finalUrl += `/?exam=${examNum}`;
+              }
+              const frameEl = document.getElementById('labWebFrame');
+              let timerStarted = false;
+              const beginCountdownOnce = () => {
+                if (timerStarted) return;
+                timerStarted = true;
+                examStartedAtMs = Date.now();
+                startExamTimer();
+              };
+              frameEl.onload = beginCountdownOnce;
+              frameEl.src = finalUrl;
+              frameEl.style.display = 'block';
+              document.getElementById('vmBootOverlay').style.display = 'none';
+            }
+          } finally {
+            pollInFlight = false;
           }
         }, 1800);
       } catch (err) {
@@ -1031,36 +1037,31 @@
     }
 
     async function finishExamAndUnlock(forced = false) {
-      if (!forced) {
-        const ok = await showLauncherDialog({
-          title: 'Laboratoriyanı Bitir',
-          message: 'Laboratoriyanı / İmtahanı bitirmək istədiyinizə əminsiniz?',
-          confirmText: 'Bitir və Çıx',
-          cancelText: 'Davam Et',
-          showCancel: true,
-          danger: true
-        });
-        if (!ok) return;
-      }
       clearInterval(examTimerInt);
       clearInterval(vmReadyPollInt);
       clearInterval(resultSyncInt);
 
-      const isMock = !PACKS.find(p => p.id === currentExamId)?.practice;
-      const syncRes = !forced ? await syncResultsNow(isMock ? { autoGradeIfMissing: true } : {}) : null;
+      const syncMeta = (!forced && currentExamId)
+        ? {
+            labId: currentExamId,
+            sessionKey: sessionParam,
+            authToken: tokenParam,
+            siteBase: siteUrlParam,
+            startedAt: examStartedAtMs,
+            terminatedByProctor: false
+          }
+        : null;
 
       const frameEl = document.getElementById('labWebFrame');
       if (frameEl) frameEl.src = 'about:blank';
-
-      await window.eduTimeAPI.stopLocalLabExam({ wipeFiles: true });
 
       document.body.classList.remove('exam-active');
       document.getElementById('examWorkspace').style.display = 'none';
       document.getElementById('launcherView').style.display = 'flex';
 
-      if (syncRes && syncRes.ok && syncRes.score !== undefined) {
-        showToast(`Nəticə sayta yazıldı: ${syncRes.score}%`);
-      }
+      try {
+        await window.eduTimeAPI.stopLocalLabExam({ wipeFiles: true, syncMeta });
+      } catch (_) {}
       await refreshPackCards();
     }
 
@@ -1084,7 +1085,7 @@
           if (cfg?.channel === 'demo') {
             document.title = 'EduTime Demo — Lab & RHCSA Sınaq Mərkəzi';
             const tagEl = document.querySelector('.brand .version-tag');
-            if (tagEl) tagEl.textContent = 'DEMO v3.2.2';
+            if (tagEl) tagEl.textContent = 'DEMO v3.2.3';
           }
         } catch (_) {}
       }

@@ -111,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.2', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.3', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -878,6 +878,9 @@ class LocalLabOrchestrator {
   }
 
   async prepareAndStartLab(options = {}) {
+    if (this._stoppingPromise) {
+      try { await this._stoppingPromise; } catch (_) {}
+    }
     const userDataDir = String(options.userDataDir || '');
     const examId = String(options.examId || 'rhcsa-1');
     const meta = resolvePackMeta(examId);
@@ -1120,24 +1123,41 @@ class LocalLabOrchestrator {
           if (!htmlOk) {
             return resolve({ port, ok: false });
           }
-          // Verify mock exam SSH/cluster readiness via /api/env/ready (tolerate 404 on older images)
-          const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 900 }, (envRes) => {
+          // Verify mock exam SSH/cluster readiness via /api/env/ready (tolerate only 404 on older images)
+          let settled = false;
+          const finish = (payload) => {
+            if (settled) return;
+            settled = true;
+            resolve(payload);
+          };
+          const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 2800 }, (envRes) => {
             let envBody = '';
             envRes.on('data', (c) => { envBody += c.toString('utf8'); });
             envRes.on('end', () => {
+              if (envRes.statusCode === 404) {
+                return finish({ port, ok: true });
+              }
               if (envRes.statusCode === 200) {
                 try {
                   const ej = JSON.parse(envBody);
                   if (ej && (ej.ready === false || ej.ready === 0 || ej.envReady === false)) {
-                    return resolve({ port, ok: false, statusText: 'VM açıldı, node1/node2 SSH mühiti hazırlanır...' });
+                    return finish({ port, ok: false, statusText: 'VM açıldı, node1/node2 SSH mühiti hazırlanır...' });
                   }
-                } catch (_) {}
+                  return finish({ port, ok: true });
+                } catch (_) {
+                  return finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
+                }
               }
-              return resolve({ port, ok: true });
+              return finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
             });
           });
-          envReq.on('timeout', () => { envReq.destroy(); resolve({ port, ok: true }); });
-          envReq.on('error', () => resolve({ port, ok: true }));
+          envReq.on('timeout', () => {
+            envReq.destroy();
+            finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
+          });
+          envReq.on('error', () => {
+            finish({ port, ok: false, statusText: 'VM cavab gözlənilir...' });
+          });
         });
       });
       req.on('timeout', () => { req.destroy(); resolve({ port, ok: false }); });
@@ -1211,28 +1231,36 @@ class LocalLabOrchestrator {
   }
 
   async stopLab(options = {}) {
-    this.status = 'stopped';
-    this.vmStartedAt = 0;
-    this._closeSanitizerProxy();
-    const shouldWipe = options.wipeFiles !== false;
+    if (this._stoppingPromise) {
+      return this._stoppingPromise;
+    }
+    this._stoppingPromise = (async () => {
+      this.status = 'stopped';
+      this.vmStartedAt = 0;
+      this._closeSanitizerProxy();
+      const shouldWipe = options.wipeFiles !== false;
 
-    if (this.vmProcess) {
-      const pid = this.vmProcess.pid;
-      try { this.vmProcess.kill('SIGKILL'); } catch (e) {}
-      if (process.platform === 'win32' && pid) {
-        await new Promise((res) => {
-          execFile('taskkill', ['/F', '/PID', String(pid), '/T'], { windowsHide: true }, () => res());
-        });
+      if (this.vmProcess) {
+        const pid = this.vmProcess.pid;
+        try { this.vmProcess.kill('SIGKILL'); } catch (e) {}
+        if (process.platform === 'win32' && pid) {
+          await new Promise((res) => {
+            execFile('taskkill', ['/F', '/PID', String(pid), '/T'], { windowsHide: true }, () => res());
+          });
+        }
+        this.vmProcess = null;
       }
-      this.vmProcess = null;
-    }
-    this.vmType = null;
+      this.vmType = null;
 
-    let wiped = { wipedCount: 0 };
-    if (shouldWipe) {
-      wiped = await this.wipeLabArtifacts(options.sessionsDir || options.labsDir || '');
-    }
-    return { stopped: true, wiped: shouldWipe, ...wiped };
+      let wiped = { wipedCount: 0 };
+      if (shouldWipe) {
+        wiped = await this.wipeLabArtifacts(options.sessionsDir || options.labsDir || '');
+      }
+      return { stopped: true, wiped: shouldWipe, ...wiped };
+    })().finally(() => {
+      this._stoppingPromise = null;
+    });
+    return this._stoppingPromise;
   }
 }
 

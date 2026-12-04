@@ -41,7 +41,7 @@ function logDebug(...args) {
   try { fs.appendFileSync(logFile, line); } catch (e) {}
   console.log(...args);
 }
-logDebug(`${DESKTOP_CFG.appName} v3.2.2 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
+logDebug(`${DESKTOP_CFG.appName} v3.2.3 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
 
 let mainWindow = null;
 let splashWindow = null;
@@ -1282,13 +1282,35 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
 
 ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
   pendingLabLockdownConfig = null;
-  const wipeRes = await labLauncher.stopLab({
-    wipeFiles: options?.wipeFiles !== false,
-    sessionsDir: labLauncher.getSessionsDir(app.getPath('userData'))
-  });
   canUnlockByNavigation = true;
   stopExamLockdown();
-  return { success: true, ...wipeRes };
+
+  const shouldWipe = options?.wipeFiles !== false;
+  const sessionsDir = labLauncher.getSessionsDir(app.getPath('userData'));
+  const syncMeta = options?.syncMeta && typeof options.syncMeta === 'object' ? options.syncMeta : null;
+  const userDataDir = app.getPath('userData');
+
+  (async () => {
+    try {
+      if (syncMeta && syncMeta.labId) {
+        await Promise.race([
+          siteSync.syncLabResultToSite({
+            ...syncMeta,
+            autoGradeIfMissing: false,
+            userDataDir
+          }).catch(() => null),
+          new Promise((r) => setTimeout(r, 2500))
+        ]);
+      }
+    } catch (_) {}
+    try {
+      await labLauncher.stopLab({ wipeFiles: shouldWipe, sessionsDir });
+    } catch (err) {
+      logDebug('[Lab] background stopLab error:', err?.message || err);
+    }
+  })();
+
+  return { success: true };
 });
 
 ipcMain.handle('QUIT_APP', () => {
@@ -1465,8 +1487,8 @@ function createWindow() {
       const host = (u.hostname || '').toLowerCase();
       if (isAllowedPortalHost(host, false)) {
         details.requestHeaders['User-Agent'] =
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.2';
-        details.requestHeaders['X-EduTime-Desktop'] = '3.2.2';
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.3';
+        details.requestHeaders['X-EduTime-Desktop'] = '3.2.3';
       } else if (host.endsWith('google.com') || host.endsWith('gstatic.com') || host.endsWith('googleusercontent.com')) {
         // Keep pure Chrome User-Agent for Google OAuth so security check never rejects embedded client
         details.requestHeaders['User-Agent'] =
@@ -1662,6 +1684,9 @@ function createWindow() {
       html.edutime-lockdown body {
         padding: 0 !important;
         margin: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        overflow: hidden !important;
       }
     `);
 
@@ -1671,7 +1696,7 @@ function createWindow() {
       mainWindow.webContents.executeJavaScript(`
         window.__IS_EDUTIME_DESKTOP__ = true;
         window.__IS_EDUTIME_LAB__ = true;
-        window.__EDUTIME_CLIENT_VERSION__ = '3.2.2';
+        window.__EDUTIME_CLIENT_VERSION__ = '3.2.3';
         window.__EDUTIME_DESKTOP_MAXIMIZED__ = ${isMax};
         if (document.documentElement) {
           document.documentElement.classList.add('edutime-desktop');

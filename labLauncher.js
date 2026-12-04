@@ -241,7 +241,7 @@ class LocalLabOrchestrator {
   _purgeLegacyRhcsaExam1(userDataDir) {
     if (this._legacyExam1Purged) return;
     this._legacyExam1Purged = true;
-    const LEGACY_QCOW2_SIZES = new Set([9764995072, 9777971200, 10907484160]);
+    const LEGACY_QCOW2_SIZES = new Set([9764995072, 9777971200, 10907484160, 10921902080]);
     const LEGACY_ZST_SIZES = new Set([3081242720, 2734543291, 2910246694]);
     const baseNames = ['rhcsa-exam1', 'rhcsa-1'];
     const homeDir = (() => { try { return os.homedir(); } catch (_) { return ''; } })();

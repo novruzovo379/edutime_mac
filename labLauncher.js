@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
@@ -110,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.1', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.2', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -145,6 +146,9 @@ class LocalLabOrchestrator {
     this.lastVmError = '';
     this.vmStartedAt = 0;
     this._runtimeInstallPromise = null;
+    this._proxyServer = null;
+    this._proxyPort = 0;
+    this._proxyTargetPort = 0;
   }
 
   /**
@@ -975,6 +979,172 @@ class LocalLabOrchestrator {
     };
   }
 
+  _closeSanitizerProxy() {
+    if (this._proxyServer) {
+      try { this._proxyServer.close(); } catch (_) {}
+      this._proxyServer = null;
+    }
+    this._proxyPort = 0;
+    this._proxyTargetPort = 0;
+  }
+
+  _patchSimulatorHtml(html) {
+    let out = String(html || '');
+    let patched = false;
+    // Fix broken rhcsa-exam1.qcow2 build string: new URLSearchParams(...).'1' -> .get('exam') || '1'
+    const fixedParams = out.replace(
+      /new\s+URLSearchParams\(([^)]+)\)\s*\.\s*['"]1['"]/g,
+      "new URLSearchParams($1).get('exam') || '1'"
+    );
+    if (fixedParams !== out) {
+      out = fixedParams;
+      patched = true;
+    }
+    if ((out.includes('exam-win') || out.includes('examWin')) && !out.includes('__EDUTIME_AUTO_OPEN_WIN__')) {
+      const autoOpenScript = `<script>window.__EDUTIME_AUTO_OPEN_WIN__=true;window.addEventListener('DOMContentLoaded',function(){setTimeout(function(){try{var ew=document.getElementById('exam-win');var tw=document.getElementById('term-win');if(ew&&!ew.classList.contains('open')&&(!tw||!tw.classList.contains('open'))){if(typeof toggleWin==='function'){toggleWin('exam-win');}else{ew.classList.add('open');}}}catch(e){}},120);});</script>`;
+      if (out.includes('</body>')) {
+        out = out.replace('</body>', autoOpenScript + '</body>');
+      } else {
+        out += autoOpenScript;
+      }
+      patched = true;
+    }
+    return { html: out, patched };
+  }
+
+  _ensureSanitizerProxy(targetPort) {
+    if (this._proxyServer && this._proxyPort && this._proxyTargetPort === targetPort) {
+      return Promise.resolve(`http://127.0.0.1:${this._proxyPort}`);
+    }
+    this._closeSanitizerProxy();
+
+    return new Promise((resolve) => {
+      const server = http.createServer((req, res) => {
+        const isHtmlCandidate = req.method === 'GET' && (!req.url || req.url === '/' || req.url.startsWith('/?') || req.url.includes('.html'));
+        const fwdHeaders = Object.assign({}, req.headers, {
+          host: `127.0.0.1:${targetPort}`
+        });
+        if (isHtmlCandidate) {
+          fwdHeaders['accept-encoding'] = 'identity';
+        }
+        const upReq = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: targetPort,
+            path: req.url || '/',
+            method: req.method,
+            headers: fwdHeaders
+          },
+          (upRes) => {
+            const ctype = String(upRes.headers['content-type'] || '').toLowerCase();
+            if (isHtmlCandidate && ctype.includes('text/html')) {
+              const chunks = [];
+              upRes.on('data', (c) => chunks.push(c));
+              upRes.on('end', () => {
+                const rawHtml = Buffer.concat(chunks).toString('utf8');
+                const { html: cleanHtml } = this._patchSimulatorHtml(rawHtml);
+                const buf = Buffer.from(cleanHtml, 'utf8');
+                const outHeaders = Object.assign({}, upRes.headers);
+                delete outHeaders['content-encoding'];
+                delete outHeaders['transfer-encoding'];
+                outHeaders['content-length'] = String(buf.length);
+                outHeaders['cache-control'] = 'no-store';
+                res.writeHead(upRes.statusCode || 200, outHeaders);
+                res.end(buf);
+              });
+              return;
+            }
+            res.writeHead(upRes.statusCode || 200, upRes.headers);
+            upRes.pipe(res);
+          }
+        );
+        upReq.on('error', (err) => {
+          if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+          }
+          res.end('Upstream VM error: ' + (err?.message || 'unavailable'));
+        });
+        req.pipe(upReq);
+      });
+
+      server.on('upgrade', (req, socket, head) => {
+        const upstream = net.connect(targetPort, '127.0.0.1', () => {
+          let rawReq = `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n`;
+          for (let i = 0; i < req.rawHeaders.length; i += 2) {
+            const k = req.rawHeaders[i];
+            const v = k.toLowerCase() === 'host' ? `127.0.0.1:${targetPort}` : req.rawHeaders[i + 1];
+            rawReq += `${k}: ${v}\r\n`;
+          }
+          rawReq += '\r\n';
+          upstream.write(rawReq);
+          if (head && head.length) upstream.write(head);
+          socket.pipe(upstream);
+          upstream.pipe(socket);
+        });
+        upstream.on('error', () => { try { socket.destroy(); } catch (_) {} });
+        socket.on('error', () => { try { upstream.destroy(); } catch (_) {} });
+      });
+
+      server.on('error', () => {
+        resolve(`http://127.0.0.1:${targetPort}`);
+      });
+
+      server.listen(0, '127.0.0.1', () => {
+        const addr = server.address();
+        this._proxyServer = server;
+        this._proxyTargetPort = targetPort;
+        this._proxyPort = addr && addr.port ? addr.port : targetPort;
+        resolve(`http://127.0.0.1:${this._proxyPort}`);
+      });
+    });
+  }
+
+  _probeSinglePort(port) {
+    return new Promise((resolve) => {
+      const probePath = port === 5055 ? '/health' : '/';
+      const req = http.get(`http://127.0.0.1:${port}${probePath}`, { timeout: 900 }, (resp) => {
+        let body = '';
+        resp.on('data', (c) => {
+          if (body.length < 4096) body += c.toString('utf8');
+        });
+        resp.on('end', () => {
+          if (port === 5055) {
+            try {
+              const j = JSON.parse(body);
+              return resolve({ port, ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)) });
+            } catch (_) {
+              return resolve({ port, ok: false });
+            }
+          }
+          const htmlOk = resp.statusCode >= 200 && resp.statusCode < 400 && (body.includes('<html') || body.includes('<!DOCTYPE') || body.length > 50);
+          if (!htmlOk) {
+            return resolve({ port, ok: false });
+          }
+          // Verify mock exam SSH/cluster readiness via /api/env/ready (tolerate 404 on older images)
+          const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 900 }, (envRes) => {
+            let envBody = '';
+            envRes.on('data', (c) => { envBody += c.toString('utf8'); });
+            envRes.on('end', () => {
+              if (envRes.statusCode === 200) {
+                try {
+                  const ej = JSON.parse(envBody);
+                  if (ej && (ej.ready === false || ej.ready === 0 || ej.envReady === false)) {
+                    return resolve({ port, ok: false, statusText: 'VM açıldı, node1/node2 SSH mühiti hazırlanır...' });
+                  }
+                } catch (_) {}
+              }
+              return resolve({ port, ok: true });
+            });
+          });
+          envReq.on('timeout', () => { envReq.destroy(); resolve({ port, ok: true }); });
+          envReq.on('error', () => resolve({ port, ok: true }));
+        });
+      });
+      req.on('timeout', () => { req.destroy(); resolve({ port, ok: false }); });
+      req.on('error', () => resolve({ port, ok: false }));
+    });
+  }
+
   checkWebReady(ports = [9095, 5055, 8088]) {
     return new Promise(async (resolve) => {
       if (this.vmType === 'qemu' && !this.vmProcess) {
@@ -984,40 +1154,29 @@ class LocalLabOrchestrator {
           error: this.lastVmError || 'QEMU virtual maşını gözlənilmədən dayandı.'
         });
       }
+      const results = await Promise.all(ports.map((p) => this._probeSinglePort(p)));
       for (const port of ports) {
-        const probePath = port === 5055 ? '/health' : '/';
-        const ok = await new Promise((res) => {
-          const req = http.get(`http://127.0.0.1:${port}${probePath}`, { timeout: 2000 }, (resp) => {
-            let body = '';
-            resp.on('data', (c) => { body += c.toString('utf8'); });
-            resp.on('end', () => {
-              if (port === 5055) {
-                try {
-                  const j = JSON.parse(body);
-                  return res(Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)));
-                } catch (_) {
-                  return res(false);
-                }
-              }
-              res(resp.statusCode >= 200 && resp.statusCode < 500);
-            });
-          });
-          req.on('timeout', () => { req.destroy(); res(false); });
-          req.on('error', () => res(false));
-        });
-        if (ok) {
+        const hit = results.find((r) => r.port === port && r.ok);
+        if (hit) {
+          let finalUrl = `http://127.0.0.1:${port}`;
+          if (port === 9095 || port === 8088) {
+            finalUrl = await this._ensureSanitizerProxy(port);
+          }
           return resolve({
             ready: true,
             port,
-            url: `http://127.0.0.1:${port}`,
+            url: finalUrl,
+            directUrl: `http://127.0.0.1:${port}`,
             accel: this.lastAccel,
             activeBaseSlug: this.activeBaseSlug || ''
           });
         }
       }
+      const statusHit = results.find((r) => r.statusText);
       resolve({
         ready: false,
         crashed: false,
+        statusText: statusHit ? statusHit.statusText : '',
         accel: this.lastAccel,
         activeBaseSlug: this.activeBaseSlug || '',
         uptimeSec: this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0,
@@ -1054,6 +1213,7 @@ class LocalLabOrchestrator {
   async stopLab(options = {}) {
     this.status = 'stopped';
     this.vmStartedAt = 0;
+    this._closeSanitizerProxy();
     const shouldWipe = options.wipeFiles !== false;
 
     if (this.vmProcess) {

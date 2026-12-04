@@ -41,7 +41,7 @@ function logDebug(...args) {
   try { fs.appendFileSync(logFile, line); } catch (e) {}
   console.log(...args);
 }
-logDebug(`${DESKTOP_CFG.appName} v3.2.1 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
+logDebug(`${DESKTOP_CFG.appName} v3.2.2 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
 
 let mainWindow = null;
 let splashWindow = null;
@@ -51,6 +51,7 @@ let watchdogInterval = null;
 let keyboardHookProcess = null;
 let isLockdownActive = false;
 let isLabExamMode = false;
+let pendingLabLockdownConfig = null;
 let activeExitPin = '';
 let lockdownStartTime = 0;
 let activeExamUrl = '';
@@ -710,22 +711,30 @@ function startExamLockdown(config = {}) {
   registerLockdownShortcuts();
   verifyKeyboardHook();
 
-  // 6. Transition mainWindow into Born-Frameless Hard Kiosk
+  // 6. Transition mainWindow into Born-Frameless Hard Kiosk (never call setBounds after fullscreen/kiosk!)
   const primaryDisplay = screen.getPrimaryDisplay();
   const { x, y, width, height } = primaryDisplay.bounds;
 
   if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      mainWindow.setResizable(true);
+      mainWindow.setBounds({ x, y, width, height });
+    } catch (_) {}
+
     mainWindow.setContentProtection(true); // Screen capture is 100% black
     mainWindow.setAlwaysOnTop(true, 'screen-saver');
     mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    mainWindow.setKiosk(true);
     mainWindow.setFullScreen(true);
-    mainWindow.setBounds({ x, y, width, height });
+    mainWindow.setKiosk(true);
     try {
       if (typeof mainWindow.setTitleBarOverlay === 'function') {
         mainWindow.setTitleBarOverlay({ height: 0 });
       }
     } catch (e) {}
+    mainWindow.webContents.executeJavaScript(
+      "document.documentElement && document.documentElement.classList.add('edutime-lockdown');"
+    ).catch(() => {});
     mainWindow.focus();
 
     // If an external targetUrl was explicitly provided and differs, navigate
@@ -829,6 +838,7 @@ function startExamLockdown(config = {}) {
 // QAT 6: STOP EXAM LOCKDOWN (MULTI-TRIGGER AUTO-RESTORE)
 // ---------------------------------------------------------------------------
 function stopExamLockdown(redirectUrl = null) {
+  pendingLabLockdownConfig = null;
   if (!isLockdownActive) return { success: true };
   logDebug('[Lockdown] stopExamLockdown initiated. RedirectUrl:', redirectUrl);
   isLockdownActive = false;
@@ -898,6 +908,9 @@ function stopExamLockdown(redirectUrl = null) {
       mainWindow.setBounds({ x: normalX, y: normalY, width: normalWidth, height: normalHeight });
       mainWindow.focus();
 
+      mainWindow.webContents.executeJavaScript(
+        "document.documentElement && document.documentElement.classList.remove('edutime-lockdown');"
+      ).catch(() => {});
       if (redirectUrl && typeof redirectUrl === 'string' && redirectUrl.startsWith('http') && !redirectUrl.includes('404')) {
         mainWindow.loadURL(redirectUrl);
       }
@@ -995,20 +1008,21 @@ ipcMain.handle('OPEN_EXTERNAL_URL', async (_event, targetUrl) => {
 ipcMain.handle('OPEN_LAUNCHER', async (_event, options) => {
   if (isLockdownActive) return { success: false, refused: true };
   const opts = (options && typeof options === 'object') ? options : {};
-  if (opts.offlineFallback === true) {
+  const currentUrl = (mainWindow && !mainWindow.isDestroyed()) ? String(mainWindow.webContents.getURL() || '') : '';
+  const target = mapLabTargetToPortalUrl(opts.siteUrl ? siteSync.sanitizeSiteBase(opts.siteUrl) : resolvePortalUrl(), {
+    examId: opts.examId || 'rhcsa-1',
+    lesson: opts.lesson || '',
+    autoEngine: true
+  });
+  const alreadyOnSamePortalPage = currentUrl && currentUrl.split('?')[0] === target.split('?')[0];
+  if (opts.offlineFallback === true || opts.directLauncher === true || alreadyOnSamePortalPage) {
     const q = new URLSearchParams();
     if (opts.examId) q.set('examId', String(opts.examId));
     if (opts.lesson) q.set('lesson', String(opts.lesson));
     if (opts.siteUrl) q.set('siteUrl', String(opts.siteUrl));
     loadTarget(mainWindow, `launcher://lab?${q.toString()}`);
-    return { success: true, mode: 'offline-fallback' };
+    return { success: true, mode: 'launcher-fallback' };
   }
-  const siteBase = opts.siteUrl ? siteSync.sanitizeSiteBase(opts.siteUrl) : resolvePortalUrl();
-  const target = mapLabTargetToPortalUrl(siteBase, {
-    examId: opts.examId || 'rhcsa-1',
-    lesson: opts.lesson || '',
-    autoEngine: true
-  });
   loadTarget(mainWindow, target);
   return { success: true, mode: 'hybrid-site', target };
 });
@@ -1124,7 +1138,15 @@ ipcMain.handle('ENSURE_QEMU_ENGINE', async () => {
 
 ipcMain.handle('CHECK_LAB_WEB_READY', async (_event, options) => {
   const ports = Array.isArray(options?.ports) ? options.ports : [9095, 5055, 8088];
-  return labLauncher.checkWebReady(ports);
+  const res = await labLauncher.checkWebReady(ports);
+  if (res && res.crashed) {
+    pendingLabLockdownConfig = null;
+  } else if (res && res.ready && pendingLabLockdownConfig) {
+    const cfg = pendingLabLockdownConfig;
+    pendingLabLockdownConfig = null;
+    startExamLockdown(cfg);
+  }
+  return res;
 });
 
 ipcMain.handle('EDUTIME_SITE_LOGIN', async (_event, payload) => {
@@ -1243,18 +1265,23 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
       : Boolean(meta && meta.practiceMode);
     const labInfo = await labLauncher.prepareAndStartLab(opts);
     if (!isPractice) {
-      startExamLockdown({
+      // Engage lockdown only once VM HTTP/env endpoints are actually ready (prevents kiosk freeze during 45-60s QEMU boot)
+      pendingLabLockdownConfig = {
         labMode: true,
         exitPin: opts.exitPin || '123456'
-      });
+      };
+    } else {
+      pendingLabLockdownConfig = null;
     }
     return { success: true, lab: labInfo };
   } catch (err) {
+    pendingLabLockdownConfig = null;
     return { success: false, error: err.message || 'Lab başlatma xətası' };
   }
 });
 
 ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
+  pendingLabLockdownConfig = null;
   const wipeRes = await labLauncher.stopLab({
     wipeFiles: options?.wipeFiles !== false,
     sessionsDir: labLauncher.getSessionsDir(app.getPath('userData'))
@@ -1438,8 +1465,8 @@ function createWindow() {
       const host = (u.hostname || '').toLowerCase();
       if (isAllowedPortalHost(host, false)) {
         details.requestHeaders['User-Agent'] =
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.1';
-        details.requestHeaders['X-EduTime-Desktop'] = '3.2.1';
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.2';
+        details.requestHeaders['X-EduTime-Desktop'] = '3.2.2';
       } else if (host.endsWith('google.com') || host.endsWith('gstatic.com') || host.endsWith('googleusercontent.com')) {
         // Keep pure Chrome User-Agent for Google OAuth so security check never rejects embedded client
         details.requestHeaders['User-Agent'] =
@@ -1625,11 +1652,16 @@ function createWindow() {
       html.edutime-desktop .no-drag {
         -webkit-app-region: no-drag;
       }
-      html.edutime-desktop-maximized,
-      html.edutime-desktop-maximized body {
+      html.edutime-desktop-maximized:not(.edutime-lockdown),
+      html.edutime-desktop-maximized:not(.edutime-lockdown) body {
         padding-left: 8px !important;
         padding-right: 8px !important;
         box-sizing: border-box !important;
+      }
+      html.edutime-lockdown,
+      html.edutime-lockdown body {
+        padding: 0 !important;
+        margin: 0 !important;
       }
     `);
 
@@ -1639,11 +1671,12 @@ function createWindow() {
       mainWindow.webContents.executeJavaScript(`
         window.__IS_EDUTIME_DESKTOP__ = true;
         window.__IS_EDUTIME_LAB__ = true;
-        window.__EDUTIME_CLIENT_VERSION__ = '3.2.1';
+        window.__EDUTIME_CLIENT_VERSION__ = '3.2.2';
         window.__EDUTIME_DESKTOP_MAXIMIZED__ = ${isMax};
         if (document.documentElement) {
           document.documentElement.classList.add('edutime-desktop');
           document.documentElement.classList.toggle('edutime-desktop-maximized', ${isMax});
+          document.documentElement.classList.toggle('edutime-lockdown', ${Boolean(isLockdownActive)});
         }
         try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready')); } catch(e) {}
       `).catch(() => {});

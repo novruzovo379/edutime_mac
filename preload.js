@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CLIENT_VERSION = '3.2.3';
+const CLIENT_VERSION = '3.2.4';
 
 function markDesktopDomReady() {
   try {

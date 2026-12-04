@@ -111,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.3', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.4', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -1130,7 +1130,7 @@ class LocalLabOrchestrator {
             settled = true;
             resolve(payload);
           };
-          const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 2800 }, (envRes) => {
+          const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 25000 }, (envRes) => {
             let envBody = '';
             envRes.on('data', (c) => { envBody += c.toString('utf8'); });
             envRes.on('end', () => {

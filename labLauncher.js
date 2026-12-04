@@ -25,7 +25,7 @@ const PACK_REGISTRY = [
     group: 'rhcsa-mocks',
     title: 'RHCSA Sınaq İmtahanı 1',
     desc: 'Real EX200 Sınaq 1 (node1 + node2 klasteri · 3 Saat)',
-    sizeLabel: '2.55 GB',
+    sizeLabel: '2.71 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst',
     practiceMode: false
   },
@@ -111,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.6', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.7', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -151,6 +151,18 @@ class LocalLabOrchestrator {
     this._proxyTargetPort = 0;
     this._envProbeInFlight = false;
     this._envReadyState = null;
+    this._logDebug = null;
+    this._lastLoggedEnvSig = '';
+  }
+
+  setLogger(fn) {
+    this._logDebug = typeof fn === 'function' ? fn : null;
+  }
+
+  _log(...args) {
+    if (this._logDebug) {
+      try { this._logDebug('[Lab]', ...args); } catch (_) {}
+    }
   }
 
   /**
@@ -229,8 +241,8 @@ class LocalLabOrchestrator {
   _purgeLegacyRhcsaExam1(userDataDir) {
     if (this._legacyExam1Purged) return;
     this._legacyExam1Purged = true;
-    const LEGACY_QCOW2_BYTES = 9764995072;
-    const LEGACY_ZST_BYTES = 3081242720;
+    const LEGACY_QCOW2_SIZES = new Set([9764995072, 9777971200]);
+    const LEGACY_ZST_SIZES = new Set([3081242720, 2734543291]);
     const baseNames = ['rhcsa-exam1', 'rhcsa-1'];
     const homeDir = (() => { try { return os.homedir(); } catch (_) { return ''; } })();
     const skipDeleteRoots = [
@@ -249,7 +261,7 @@ class LocalLabOrchestrator {
         ];
         for (const p of qcow2Candidates) {
           try {
-            if (fs.existsSync(p) && fs.statSync(p).size === LEGACY_QCOW2_BYTES) {
+            if (fs.existsSync(p) && LEGACY_QCOW2_SIZES.has(fs.statSync(p).size)) {
               if (!isUserFolder) this.safeUnlink(p);
             }
           } catch (_) {}
@@ -260,7 +272,7 @@ class LocalLabOrchestrator {
         ];
         for (const p of zstCandidates) {
           try {
-            if (fs.existsSync(p) && fs.statSync(p).size === LEGACY_ZST_BYTES) {
+            if (fs.existsSync(p) && LEGACY_ZST_SIZES.has(fs.statSync(p).size)) {
               if (!isUserFolder) {
                 this.safeUnlink(p);
                 this.safeUnlink(`${p}.part`);
@@ -1023,12 +1035,17 @@ class LocalLabOrchestrator {
     this.vmType = 'qemu';
     this.status = 'running';
     this.vmStartedAt = Date.now();
+    this._lastLoggedEnvSig = '';
+    this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} ram=${ramMb}MB cpus=${cpus} disk=${bootDiskPath}`);
     try {
       this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx');
       this.lastAccel = 'whpx';
+      this._log(`QEMU started cleanly with accel=whpx (pid=${this.vmProcess?.pid || '?'})`);
     } catch (whpxErr) {
+      this._log(`WHPX failed (${whpxErr?.message || whpxErr}), falling back to accel=tcg`);
       this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg');
       this.lastAccel = 'tcg';
+      this._log(`QEMU started with accel=tcg (pid=${this.vmProcess?.pid || '?'})`);
     }
 
     const isTasks = lowerImg.includes('exam-tasks') || Boolean(meta.practiceMode);
@@ -1053,6 +1070,18 @@ class LocalLabOrchestrator {
     this._proxyTargetPort = 0;
     this._envProbeInFlight = false;
     this._envReadyState = null;
+    this._logDebug = null;
+    this._lastLoggedEnvSig = '';
+  }
+
+  setLogger(fn) {
+    this._logDebug = typeof fn === 'function' ? fn : null;
+  }
+
+  _log(...args) {
+    if (this._logDebug) {
+      try { this._logDebug('[Lab]', ...args); } catch (_) {}
+    }
   }
 
   _patchSimulatorHtml(html) {
@@ -1166,6 +1195,26 @@ class LocalLabOrchestrator {
     });
   }
 
+  _formatEnvStatusText(ej) {
+    if (!ej || typeof ej !== 'object') {
+      return 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...';
+    }
+    const phase = String(ej.phase || '');
+    const vm1 = Boolean(ej.vm1);
+    const vm2 = Boolean(ej.vm2);
+    if (phase === 'qemu_up') return 'Ubuntu lab sistemi açılır...';
+    if (phase === 'restoring') return 'node1 və node2 snapshot bərpa olunur...';
+    if (phase === 'ssh_wait') {
+      if (vm1 && !vm2) return 'node1 hazırdır · node2 SSH gözlənilir...';
+      if (!vm1 && vm2) return 'node2 hazırdır · node1 SSH gözlənilir...';
+      return 'node1 və node2 SSH mühiti hazırlanır...';
+    }
+    if (ej.preparing) return 'Lab mühiti hazırlanır (node1/node2 bərpa olunur)...';
+    if (vm1 && !vm2) return 'node1 hazırdır · node2 SSH gözlənilir...';
+    if (!vm1 && vm2) return 'node2 hazırdır · node1 SSH gözlənilir...';
+    return 'VM açıldı, node1/node2 SSH mühiti hazırlanır...';
+  }
+
   _startBackgroundEnvProbe(port) {
     if (this._envProbeInFlight) return;
     if (this._envReadyState && this._envReadyState.port === port && this._envReadyState.ready) return;
@@ -1176,34 +1225,64 @@ class LocalLabOrchestrator {
       settled = true;
       this._envProbeInFlight = false;
       this._envReadyState = state;
+      const sig = `${state.port}:${state.ready}:${state.phase || ''}:${state.preparing}:${state.vm1Ready}:${state.vm2Ready}:${state.envError || ''}`;
+      if (sig !== this._lastLoggedEnvSig) {
+        this._lastLoggedEnvSig = sig;
+        const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
+        this._log(`/api/env/ready [${sec}s]:`, JSON.stringify({
+          port: state.port,
+          ready: state.ready,
+          preparing: state.preparing,
+          phase: state.phase || '',
+          vm1: Boolean(state.vm1Ready),
+          vm2: Boolean(state.vm2Ready),
+          err: state.envError || ''
+        }));
+      }
     };
-    const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 25000 }, (envRes) => {
+    const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 6000 }, (envRes) => {
       let envBody = '';
       envRes.on('data', (c) => { envBody += c.toString('utf8'); });
       envRes.on('end', () => {
         if (envRes.statusCode === 404) {
-          return finish({ port, ready: true, statusText: '' });
+          return finish({ port, ready: true, phase: 'ready', preparing: false, vm1Ready: true, vm2Ready: true, statusText: '' });
         }
         if (envRes.statusCode === 200) {
           try {
             const ej = JSON.parse(envBody);
             if (ej && (ej.ready === false || ej.ready === 0 || ej.envReady === false)) {
-              return finish({ port, ready: false, statusText: 'VM açıldı, node1/node2 SSH mühiti hazırlanır...' });
+              return finish({
+                port,
+                ready: false,
+                preparing: Boolean(ej.preparing),
+                phase: String(ej.phase || ''),
+                vm1Ready: Boolean(ej.vm1),
+                vm2Ready: Boolean(ej.vm2),
+                statusText: this._formatEnvStatusText(ej)
+              });
             }
-            return finish({ port, ready: true, statusText: '' });
+            return finish({
+              port,
+              ready: true,
+              preparing: false,
+              phase: 'ready',
+              vm1Ready: Boolean(ej?.vm1 ?? true),
+              vm2Ready: Boolean(ej?.vm2 ?? true),
+              statusText: ''
+            });
           } catch (_) {
-            return finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+            return finish({ port, ready: false, preparing: false, phase: 'parse_error', vm1Ready: false, vm2Ready: false, envError: 'bad_json', statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
           }
         }
-        return finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+        return finish({ port, ready: false, preparing: false, phase: `http_${envRes.statusCode}`, vm1Ready: false, vm2Ready: false, envError: `http_${envRes.statusCode}`, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
       });
     });
     envReq.on('timeout', () => {
       envReq.destroy();
-      finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+      finish({ port, ready: false, preparing: false, phase: 'timeout', vm1Ready: false, vm2Ready: false, envError: 'timeout', statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
     });
-    envReq.on('error', () => {
-      finish({ port, ready: false, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+    envReq.on('error', (err) => {
+      finish({ port, ready: false, preparing: false, phase: 'conn_error', vm1Ready: false, vm2Ready: false, envError: err?.message || 'err', statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
     });
   }
 
@@ -1236,6 +1315,11 @@ class LocalLabOrchestrator {
           return resolve({
             port,
             ok: false,
+            preparing: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.preparing),
+            phase: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.phase) || 'qemu_up',
+            vm1Ready: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.vm1Ready),
+            vm2Ready: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.vm2Ready),
+            envError: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.envError) || '',
             statusText: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.statusText)
               ? this._envReadyState.statusText
               : 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...'
@@ -1250,6 +1334,7 @@ class LocalLabOrchestrator {
   checkWebReady(ports = [9095, 5055, 8088]) {
     return new Promise(async (resolve) => {
       if (this.vmType === 'qemu' && !this.vmProcess) {
+        this._log(`VM crashed/stopped unexpectedly: ${this.lastVmError || 'no process'}`);
         return resolve({
           ready: false,
           crashed: true,
@@ -1264,22 +1349,30 @@ class LocalLabOrchestrator {
           if (port === 9095 || port === 8088) {
             finalUrl = await this._ensureSanitizerProxy(port);
           }
+          const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
+          this._log(`Lab web+env ready on port ${port} -> ${finalUrl} (elapsed=${sec}s, accel=${this.lastAccel})`);
           return resolve({
             ready: true,
             port,
             url: finalUrl,
             directUrl: `http://127.0.0.1:${port}`,
             accel: this.lastAccel,
-            activeBaseSlug: this.activeBaseSlug || ''
+            activeBaseSlug: this.activeBaseSlug || '',
+            uptimeSec: sec
           });
         }
       }
-      const statusHit = results.find((r) => r.statusText && r.statusText.includes('hazırlanır'))
+      const statusHit = results.find((r) => r.statusText && (r.statusText.includes('hazırlanır') || r.statusText.includes('bərpa') || r.statusText.includes('açılır')))
         || results.find((r) => r.statusText);
       resolve({
         ready: false,
         crashed: false,
         statusText: statusHit ? statusHit.statusText : '',
+        preparing: Boolean(statusHit?.preparing),
+        phase: statusHit?.phase || '',
+        vm1Ready: Boolean(statusHit?.vm1Ready),
+        vm2Ready: Boolean(statusHit?.vm2Ready),
+        envError: statusHit?.envError || '',
         accel: this.lastAccel,
         activeBaseSlug: this.activeBaseSlug || '',
         uptimeSec: this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0,

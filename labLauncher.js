@@ -111,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.7', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.8', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));

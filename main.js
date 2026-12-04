@@ -41,7 +41,7 @@ function logDebug(...args) {
   try { fs.appendFileSync(logFile, line); } catch (e) {}
   console.log(...args);
 }
-logDebug(`${DESKTOP_CFG.appName} v3.2.5 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
+logDebug(`${DESKTOP_CFG.appName} v3.2.6 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
 
 let mainWindow = null;
 let splashWindow = null;
@@ -1488,8 +1488,8 @@ function createWindow() {
       const host = (u.hostname || '').toLowerCase();
       if (isAllowedPortalHost(host, false)) {
         details.requestHeaders['User-Agent'] =
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.5';
-        details.requestHeaders['X-EduTime-Desktop'] = '3.2.5';
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.6';
+        details.requestHeaders['X-EduTime-Desktop'] = '3.2.6';
       } else if (host.endsWith('google.com') || host.endsWith('gstatic.com') || host.endsWith('googleusercontent.com')) {
         // Keep pure Chrome User-Agent for Google OAuth so security check never rejects embedded client
         details.requestHeaders['User-Agent'] =
@@ -1697,7 +1697,7 @@ function createWindow() {
       mainWindow.webContents.executeJavaScript(`
         window.__IS_EDUTIME_DESKTOP__ = true;
         window.__IS_EDUTIME_LAB__ = true;
-        window.__EDUTIME_CLIENT_VERSION__ = '3.2.5';
+        window.__EDUTIME_CLIENT_VERSION__ = '3.2.6';
         window.__EDUTIME_DESKTOP_MAXIMIZED__ = ${isMax};
         if (document.documentElement) {
           document.documentElement.classList.add('edutime-desktop');

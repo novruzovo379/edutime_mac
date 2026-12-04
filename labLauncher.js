@@ -25,7 +25,7 @@ const PACK_REGISTRY = [
     group: 'rhcsa-mocks',
     title: 'RHCSA Sınaq İmtahanı 1',
     desc: 'Real EX200 Sınaq 1 (node1 + node2 klasteri · 3 Saat)',
-    sizeLabel: '2.87 GB',
+    sizeLabel: '2.55 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst',
     practiceMode: false
   },
@@ -111,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.5', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.6', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -226,7 +226,55 @@ class LocalLabOrchestrator {
     return [...new Set(names.filter(Boolean))];
   }
 
+  _purgeLegacyRhcsaExam1(userDataDir) {
+    if (this._legacyExam1Purged) return;
+    this._legacyExam1Purged = true;
+    const LEGACY_QCOW2_BYTES = 9764995072;
+    const LEGACY_ZST_BYTES = 3081242720;
+    const baseNames = ['rhcsa-exam1', 'rhcsa-1'];
+    const homeDir = (() => { try { return os.homedir(); } catch (_) { return ''; } })();
+    const skipDeleteRoots = [
+      homeDir ? path.resolve(path.join(homeDir, 'Downloads')) : '',
+      homeDir ? path.resolve(path.join(homeDir, 'Desktop')) : ''
+    ].filter(Boolean);
+
+    for (const dir of this._getAllSearchDirs(userDataDir)) {
+      const resolvedDir = path.resolve(dir);
+      const isUserFolder = skipDeleteRoots.some((r) => resolvedDir === r || resolvedDir.startsWith(r + path.sep));
+      for (const name of baseNames) {
+        const qcow2Candidates = [
+          path.join(dir, `${name}.qcow2`),
+          path.join(dir, name, `${name}.qcow2`),
+          path.join(dir, name, 'disk.qcow2')
+        ];
+        for (const p of qcow2Candidates) {
+          try {
+            if (fs.existsSync(p) && fs.statSync(p).size === LEGACY_QCOW2_BYTES) {
+              if (!isUserFolder) this.safeUnlink(p);
+            }
+          } catch (_) {}
+        }
+        const zstCandidates = [
+          path.join(dir, `${name}.qcow2.zst`),
+          path.join(dir, name, `${name}.qcow2.zst`)
+        ];
+        for (const p of zstCandidates) {
+          try {
+            if (fs.existsSync(p) && fs.statSync(p).size === LEGACY_ZST_BYTES) {
+              if (!isUserFolder) {
+                this.safeUnlink(p);
+                this.safeUnlink(`${p}.part`);
+                this.safeUnlink(`${p}.meta.json`);
+              }
+            }
+          } catch (_) {}
+        }
+      }
+    }
+  }
+
   findInstalledBaseDisk(examId, userDataDir) {
+    this._purgeLegacyRhcsaExam1(userDataDir);
     const meta = resolvePackMeta(examId);
     const baseNames = this._getCandidateBaseNames(examId, meta);
     for (const dir of this._getAllSearchDirs(userDataDir)) {
@@ -237,8 +285,10 @@ class LocalLabOrchestrator {
           path.join(dir, name, 'disk.qcow2')
         ]) {
           try {
-            if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
-              return candidate;
+            if (fs.existsSync(candidate)) {
+              const st = fs.statSync(candidate);
+              if (meta.slug === 'rhcsa-exam1' && st.size === 9764995072) continue;
+              if (st.size > 50 * 1024 * 1024) return candidate;
             }
           } catch (_) {}
         }
@@ -248,6 +298,7 @@ class LocalLabOrchestrator {
   }
 
   findLocalZstArchive(examId, userDataDir) {
+    this._purgeLegacyRhcsaExam1(userDataDir);
     const meta = resolvePackMeta(examId);
     const baseNames = this._getCandidateBaseNames(examId, meta);
     for (const dir of this._getAllSearchDirs(userDataDir)) {
@@ -257,8 +308,10 @@ class LocalLabOrchestrator {
           path.join(dir, name, `${name}.qcow2.zst`)
         ]) {
           try {
-            if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
-              return candidate;
+            if (fs.existsSync(candidate)) {
+              const st = fs.statSync(candidate);
+              if (meta.slug === 'rhcsa-exam1' && st.size === 3081242720) continue;
+              if (st.size > 50 * 1024 * 1024) return candidate;
             }
           } catch (_) {}
         }
@@ -610,10 +663,15 @@ class LocalLabOrchestrator {
     this.safeUnlink(tmpDisk);
 
     try {
-      await this.decompressZst(zstSource, tmpDisk, '--long=29', onProgress);
-    } catch (err) {
+      await this.decompressZst(zstSource, tmpDisk, '--long=31', onProgress);
+    } catch (_err31) {
       this.safeUnlink(tmpDisk);
-      await this.decompressZst(zstSource, tmpDisk, '', onProgress);
+      try {
+        await this.decompressZst(zstSource, tmpDisk, '--long=29', onProgress);
+      } catch (_err29) {
+        this.safeUnlink(tmpDisk);
+        await this.decompressZst(zstSource, tmpDisk, '', onProgress);
+      }
     }
 
     if (!fs.existsSync(tmpDisk) || fs.statSync(tmpDisk).size < 50 * 1024 * 1024) {

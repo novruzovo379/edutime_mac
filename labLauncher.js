@@ -25,7 +25,7 @@ const PACK_REGISTRY = [
     group: 'rhcsa-mocks',
     title: 'RHCSA Sınaq İmtahanı 1',
     desc: 'Real EX200 Sınaq 1 (node1 + node2 klasteri · 3 Saat)',
-    sizeLabel: '2.71 GB',
+    sizeLabel: '2.70 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst',
     practiceMode: false
   },
@@ -111,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.8', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.9', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -241,8 +241,8 @@ class LocalLabOrchestrator {
   _purgeLegacyRhcsaExam1(userDataDir) {
     if (this._legacyExam1Purged) return;
     this._legacyExam1Purged = true;
-    const LEGACY_QCOW2_SIZES = new Set([9764995072, 9777971200]);
-    const LEGACY_ZST_SIZES = new Set([3081242720, 2734543291]);
+    const LEGACY_QCOW2_SIZES = new Set([9764995072, 9777971200, 10907484160]);
+    const LEGACY_ZST_SIZES = new Set([3081242720, 2734543291, 2910246694]);
     const baseNames = ['rhcsa-exam1', 'rhcsa-1'];
     const homeDir = (() => { try { return os.homedir(); } catch (_) { return ''; } })();
     const skipDeleteRoots = [

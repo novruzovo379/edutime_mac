@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
@@ -24,7 +25,7 @@ const PACK_REGISTRY = [
     group: 'rhcsa-mocks',
     title: 'RHCSA Sınaq İmtahanı 1',
     desc: 'Real EX200 Sınaq 1 (node1 + node2 klasteri · 3 Saat)',
-    sizeLabel: '2.87 GB',
+    sizeLabel: '2.70 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst',
     practiceMode: false
   },
@@ -110,7 +111,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.0', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.9', 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -140,10 +141,28 @@ class LocalLabOrchestrator {
     this.activeDiskPath = '';
     this.activeOverlayPath = '';
     this.activeLabsDir = '';
+    this.activeBaseSlug = '';
     this.lastAccel = '';
     this.lastVmError = '';
     this.vmStartedAt = 0;
     this._runtimeInstallPromise = null;
+    this._proxyServer = null;
+    this._proxyPort = 0;
+    this._proxyTargetPort = 0;
+    this._envProbeInFlight = false;
+    this._envReadyState = null;
+    this._logDebug = null;
+    this._lastLoggedEnvSig = '';
+  }
+
+  setLogger(fn) {
+    this._logDebug = typeof fn === 'function' ? fn : null;
+  }
+
+  _log(...args) {
+    if (this._logDebug) {
+      try { this._logDebug('[Lab]', ...args); } catch (_) {}
+    }
   }
 
   /**
@@ -177,15 +196,23 @@ class LocalLabOrchestrator {
     const dirs = [
       this.getImagesDir(),
       path.join(this.getLocalEduTimeDir(), 'packs'),
+      path.join(this.getLocalEduTimeDir(), 'labs'),
       userDataDir ? path.join(String(userDataDir), 'images') : '',
       userDataDir ? path.join(String(userDataDir), 'packs') : '',
       userDataDir ? path.join(String(userDataDir), 'labs') : ''
     ];
-    if (userDataDir) {
-      const appDataRoot = path.dirname(String(userDataDir));
-      dirs.push(path.join(appDataRoot, 'EduTimeLab', 'packs'));
-      dirs.push(path.join(appDataRoot, 'EduTimeLab', 'labs'));
-      dirs.push(path.join(appDataRoot, 'EduTime', 'packs'));
+    const roots = [];
+    if (userDataDir) roots.push(path.dirname(String(userDataDir)));
+    if (process.env.APPDATA) roots.push(process.env.APPDATA);
+    if (process.env.LOCALAPPDATA) roots.push(process.env.LOCALAPPDATA);
+    for (const root of [...new Set(roots.filter(Boolean))]) {
+      dirs.push(path.join(root, 'EduTimeLab', 'packs'));
+      dirs.push(path.join(root, 'EduTimeLab', 'labs'));
+      dirs.push(path.join(root, 'EduTimeLab', 'images'));
+      dirs.push(path.join(root, 'EduTime', 'packs'));
+      dirs.push(path.join(root, 'EduTime', 'labs'));
+      dirs.push(path.join(root, 'EduTime', 'images'));
+      dirs.push(path.join(root, 'EduTime Demo', 'packs'));
     }
     try {
       const home = os.homedir();
@@ -197,28 +224,110 @@ class LocalLabOrchestrator {
     return [...new Set(dirs.filter(Boolean))];
   }
 
-  findInstalledBaseDisk(examId, userDataDir) {
-    const meta = resolvePackMeta(examId);
+  _getCandidateBaseNames(examId, meta) {
+    const names = [meta.slug, meta.id];
+    const norm = String(examId || '').toLowerCase().trim();
+    if (norm) names.push(norm);
+    if (meta.slug === 'exam-tasks-rhcsa') {
+      names.push('rhcsa-tasks', 'tasks-rhcsa', 'rhcsa-exam-tasks');
+    } else if (meta.slug === 'exam-tasks-k8s') {
+      names.push('k8s-tasks', 'tasks-k8s', 'cka-tasks', 'docker-tasks');
+    } else if (meta.slug && meta.slug.startsWith('rhcsa-exam')) {
+      names.push(meta.slug.replace('rhcsa-exam', 'rhcsa-'));
+    }
+    return [...new Set(names.filter(Boolean))];
+  }
+
+  _purgeLegacyRhcsaExam1(userDataDir) {
+    if (this._legacyExam1Purged) return;
+    this._legacyExam1Purged = true;
+    const LEGACY_QCOW2_SIZES = new Set([9764995072, 9777971200, 10907484160, 10921902080]);
+    const LEGACY_ZST_SIZES = new Set([3081242720, 2734543291, 2910246694]);
+    const baseNames = ['rhcsa-exam1', 'rhcsa-1'];
+    const homeDir = (() => { try { return os.homedir(); } catch (_) { return ''; } })();
+    const skipDeleteRoots = [
+      homeDir ? path.resolve(path.join(homeDir, 'Downloads')) : '',
+      homeDir ? path.resolve(path.join(homeDir, 'Desktop')) : ''
+    ].filter(Boolean);
+
     for (const dir of this._getAllSearchDirs(userDataDir)) {
-      const candidate = path.join(dir, `${meta.slug}.qcow2`);
-      try {
-        if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
-          return candidate;
+      const resolvedDir = path.resolve(dir);
+      const isUserFolder = skipDeleteRoots.some((r) => resolvedDir === r || resolvedDir.startsWith(r + path.sep));
+      for (const name of baseNames) {
+        const qcow2Candidates = [
+          path.join(dir, `${name}.qcow2`),
+          path.join(dir, name, `${name}.qcow2`),
+          path.join(dir, name, 'disk.qcow2')
+        ];
+        for (const p of qcow2Candidates) {
+          try {
+            if (fs.existsSync(p) && LEGACY_QCOW2_SIZES.has(fs.statSync(p).size)) {
+              if (!isUserFolder) this.safeUnlink(p);
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
+        const zstCandidates = [
+          path.join(dir, `${name}.qcow2.zst`),
+          path.join(dir, name, `${name}.qcow2.zst`)
+        ];
+        for (const p of zstCandidates) {
+          try {
+            if (fs.existsSync(p) && LEGACY_ZST_SIZES.has(fs.statSync(p).size)) {
+              if (!isUserFolder) {
+                this.safeUnlink(p);
+                this.safeUnlink(`${p}.part`);
+                this.safeUnlink(`${p}.meta.json`);
+              }
+            }
+          } catch (_) {}
+        }
+      }
+    }
+  }
+
+  findInstalledBaseDisk(examId, userDataDir) {
+    this._purgeLegacyRhcsaExam1(userDataDir);
+    const meta = resolvePackMeta(examId);
+    const baseNames = this._getCandidateBaseNames(examId, meta);
+    for (const dir of this._getAllSearchDirs(userDataDir)) {
+      for (const name of baseNames) {
+        for (const candidate of [
+          path.join(dir, `${name}.qcow2`),
+          path.join(dir, name, `${name}.qcow2`),
+          path.join(dir, name, 'disk.qcow2')
+        ]) {
+          try {
+            if (fs.existsSync(candidate)) {
+              const st = fs.statSync(candidate);
+              if (meta.slug === 'rhcsa-exam1' && st.size === 9764995072) continue;
+              if (st.size > 50 * 1024 * 1024) return candidate;
+            }
+          } catch (_) {}
+        }
+      }
     }
     return '';
   }
 
   findLocalZstArchive(examId, userDataDir) {
+    this._purgeLegacyRhcsaExam1(userDataDir);
     const meta = resolvePackMeta(examId);
+    const baseNames = this._getCandidateBaseNames(examId, meta);
     for (const dir of this._getAllSearchDirs(userDataDir)) {
-      const candidate = path.join(dir, `${meta.slug}.qcow2.zst`);
-      try {
-        if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
-          return candidate;
+      for (const name of baseNames) {
+        for (const candidate of [
+          path.join(dir, `${name}.qcow2.zst`),
+          path.join(dir, name, `${name}.qcow2.zst`)
+        ]) {
+          try {
+            if (fs.existsSync(candidate)) {
+              const st = fs.statSync(candidate);
+              if (meta.slug === 'rhcsa-exam1' && st.size === 3081242720) continue;
+              if (st.size > 50 * 1024 * 1024) return candidate;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
+      }
     }
     return '';
   }
@@ -566,10 +675,15 @@ class LocalLabOrchestrator {
     this.safeUnlink(tmpDisk);
 
     try {
-      await this.decompressZst(zstSource, tmpDisk, '--long=29', onProgress);
-    } catch (err) {
+      await this.decompressZst(zstSource, tmpDisk, '--long=31', onProgress);
+    } catch (_err31) {
       this.safeUnlink(tmpDisk);
-      await this.decompressZst(zstSource, tmpDisk, '', onProgress);
+      try {
+        await this.decompressZst(zstSource, tmpDisk, '--long=29', onProgress);
+      } catch (_err29) {
+        this.safeUnlink(tmpDisk);
+        await this.decompressZst(zstSource, tmpDisk, '', onProgress);
+      }
     }
 
     if (!fs.existsSync(tmpDisk) || fs.statSync(tmpDisk).size < 50 * 1024 * 1024) {
@@ -756,7 +870,7 @@ class LocalLabOrchestrator {
   _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode) {
     const accelArgs = accelMode === 'whpx'
       ? ['-accel', 'whpx,kernel-irqchip=off']
-      : ['-accel', 'tcg,thread=multi', '-cpu', 'max'];
+      : ['-accel', 'tcg,thread=multi', '-cpu', 'qemu64'];
 
     const args = [
       '-machine', 'pc',
@@ -827,6 +941,7 @@ class LocalLabOrchestrator {
     return {
       status: this.status,
       vmType: this.vmType,
+      activeBaseSlug: this.activeBaseSlug || '',
       alive: Boolean(this.vmProcess && !this.vmProcess.killed),
       accel: this.lastAccel,
       uptimeSec: this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0,
@@ -835,6 +950,9 @@ class LocalLabOrchestrator {
   }
 
   async prepareAndStartLab(options = {}) {
+    if (this._stoppingPromise) {
+      try { await this._stoppingPromise; } catch (_) {}
+    }
     const userDataDir = String(options.userDataDir || '');
     const examId = String(options.examId || 'rhcsa-1');
     const meta = resolvePackMeta(examId);
@@ -846,9 +964,27 @@ class LocalLabOrchestrator {
       throw new Error('QEMU mühərriki quraşdırıla bilmədi. İnternet bağlantısını yoxlayın.');
     }
 
+    // If same pack QEMU VM is already running, reuse it immediately
+    if (this.vmProcess && !this.vmProcess.killed && this.activeBaseSlug === meta.slug && !options.forceRestart) {
+      const isTasks = meta.slug.includes('exam-tasks') || Boolean(meta.practiceMode);
+      return {
+        started: true,
+        reused: true,
+        engine: `qemu-${this.lastAccel || 'whpx'}`,
+        accel: this.lastAccel || 'whpx',
+        sshPort: 2222,
+        webPort: isTasks ? 5055 : 9095,
+        webUrl: isTasks ? 'http://127.0.0.1:5055' : 'http://127.0.0.1:9095',
+        fallbackWebUrl: 'http://127.0.0.1:8088',
+        diskPath: this.activeDiskPath
+      };
+    }
+
     if (this.vmProcess) {
       await this.stopLab({ wipeFiles: true, sessionsDir: this.getSessionsDir(userDataDir) });
     }
+    this._envProbeInFlight = false;
+    this._envReadyState = null;
 
     let imagePath = String(options.imagePath || '');
     if (!imagePath || !fs.existsSync(imagePath)) {
@@ -894,16 +1030,22 @@ class LocalLabOrchestrator {
       }
     }
     this.activeDiskPath = bootDiskPath;
+    this.activeBaseSlug = meta.slug;
 
     this.vmType = 'qemu';
     this.status = 'running';
     this.vmStartedAt = Date.now();
+    this._lastLoggedEnvSig = '';
+    this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} ram=${ramMb}MB cpus=${cpus} disk=${bootDiskPath}`);
     try {
       this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx');
       this.lastAccel = 'whpx';
+      this._log(`QEMU started cleanly with accel=whpx (pid=${this.vmProcess?.pid || '?'})`);
     } catch (whpxErr) {
+      this._log(`WHPX failed (${whpxErr?.message || whpxErr}), falling back to accel=tcg`);
       this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg');
       this.lastAccel = 'tcg';
+      this._log(`QEMU started with accel=tcg (pid=${this.vmProcess?.pid || '?'})`);
     }
 
     const isTasks = lowerImg.includes('exam-tasks') || Boolean(meta.practiceMode);
@@ -919,44 +1061,320 @@ class LocalLabOrchestrator {
     };
   }
 
+  _closeSanitizerProxy() {
+    if (this._proxyServer) {
+      try { this._proxyServer.close(); } catch (_) {}
+      this._proxyServer = null;
+    }
+    this._proxyPort = 0;
+    this._proxyTargetPort = 0;
+    this._envProbeInFlight = false;
+    this._envReadyState = null;
+    this._logDebug = null;
+    this._lastLoggedEnvSig = '';
+  }
+
+  setLogger(fn) {
+    this._logDebug = typeof fn === 'function' ? fn : null;
+  }
+
+  _log(...args) {
+    if (this._logDebug) {
+      try { this._logDebug('[Lab]', ...args); } catch (_) {}
+    }
+  }
+
+  _patchSimulatorHtml(html) {
+    let out = String(html || '');
+    let patched = false;
+    // Fix broken rhcsa-exam1.qcow2 build string: new URLSearchParams(...).'1' -> .get('exam') || '1'
+    const fixedParams = out.replace(
+      /new\s+URLSearchParams\(([^)]+)\)\s*\.\s*['"]1['"]/g,
+      "new URLSearchParams($1).get('exam') || '1'"
+    );
+    if (fixedParams !== out) {
+      out = fixedParams;
+      patched = true;
+    }
+    if ((out.includes('exam-win') || out.includes('examWin')) && !out.includes('__EDUTIME_AUTO_OPEN_WIN__')) {
+      const autoOpenScript = `<script>window.__EDUTIME_AUTO_OPEN_WIN__=true;window.addEventListener('DOMContentLoaded',function(){setTimeout(function(){try{var ew=document.getElementById('exam-win');var tw=document.getElementById('term-win');if(ew&&!ew.classList.contains('open')&&(!tw||!tw.classList.contains('open'))){if(typeof toggleWin==='function'){toggleWin('exam-win');}else{ew.classList.add('open');}}}catch(e){}},120);});</script>`;
+      if (out.includes('</body>')) {
+        out = out.replace('</body>', autoOpenScript + '</body>');
+      } else {
+        out += autoOpenScript;
+      }
+      patched = true;
+    }
+    return { html: out, patched };
+  }
+
+  _ensureSanitizerProxy(targetPort) {
+    if (this._proxyServer && this._proxyPort && this._proxyTargetPort === targetPort) {
+      return Promise.resolve(`http://127.0.0.1:${this._proxyPort}`);
+    }
+    this._closeSanitizerProxy();
+
+    return new Promise((resolve) => {
+      const server = http.createServer((req, res) => {
+        const isHtmlCandidate = req.method === 'GET' && (!req.url || req.url === '/' || req.url.startsWith('/?') || req.url.includes('.html'));
+        const fwdHeaders = Object.assign({}, req.headers, {
+          host: `127.0.0.1:${targetPort}`
+        });
+        if (isHtmlCandidate) {
+          fwdHeaders['accept-encoding'] = 'identity';
+        }
+        const upReq = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: targetPort,
+            path: req.url || '/',
+            method: req.method,
+            headers: fwdHeaders
+          },
+          (upRes) => {
+            const ctype = String(upRes.headers['content-type'] || '').toLowerCase();
+            if (isHtmlCandidate && ctype.includes('text/html')) {
+              const chunks = [];
+              upRes.on('data', (c) => chunks.push(c));
+              upRes.on('end', () => {
+                const rawHtml = Buffer.concat(chunks).toString('utf8');
+                const { html: cleanHtml } = this._patchSimulatorHtml(rawHtml);
+                const buf = Buffer.from(cleanHtml, 'utf8');
+                const outHeaders = Object.assign({}, upRes.headers);
+                delete outHeaders['content-encoding'];
+                delete outHeaders['transfer-encoding'];
+                outHeaders['content-length'] = String(buf.length);
+                outHeaders['cache-control'] = 'no-store';
+                res.writeHead(upRes.statusCode || 200, outHeaders);
+                res.end(buf);
+              });
+              return;
+            }
+            res.writeHead(upRes.statusCode || 200, upRes.headers);
+            upRes.pipe(res);
+          }
+        );
+        upReq.on('error', (err) => {
+          if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+          }
+          res.end('Upstream VM error: ' + (err?.message || 'unavailable'));
+        });
+        req.pipe(upReq);
+      });
+
+      server.on('upgrade', (req, socket, head) => {
+        const upstream = net.connect(targetPort, '127.0.0.1', () => {
+          let rawReq = `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n`;
+          for (let i = 0; i < req.rawHeaders.length; i += 2) {
+            const k = req.rawHeaders[i];
+            const v = k.toLowerCase() === 'host' ? `127.0.0.1:${targetPort}` : req.rawHeaders[i + 1];
+            rawReq += `${k}: ${v}\r\n`;
+          }
+          rawReq += '\r\n';
+          upstream.write(rawReq);
+          if (head && head.length) upstream.write(head);
+          socket.pipe(upstream);
+          upstream.pipe(socket);
+        });
+        upstream.on('error', () => { try { socket.destroy(); } catch (_) {} });
+        socket.on('error', () => { try { upstream.destroy(); } catch (_) {} });
+      });
+
+      server.on('error', () => {
+        resolve(`http://127.0.0.1:${targetPort}`);
+      });
+
+      server.listen(0, '127.0.0.1', () => {
+        const addr = server.address();
+        this._proxyServer = server;
+        this._proxyTargetPort = targetPort;
+        this._proxyPort = addr && addr.port ? addr.port : targetPort;
+        resolve(`http://127.0.0.1:${this._proxyPort}`);
+      });
+    });
+  }
+
+  _formatEnvStatusText(ej) {
+    if (!ej || typeof ej !== 'object') {
+      return 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...';
+    }
+    const phase = String(ej.phase || '');
+    const vm1 = Boolean(ej.vm1);
+    const vm2 = Boolean(ej.vm2);
+    if (phase === 'qemu_up') return 'Ubuntu lab sistemi açılır...';
+    if (phase === 'restoring') return 'node1 və node2 snapshot bərpa olunur...';
+    if (phase === 'ssh_wait') {
+      if (vm1 && !vm2) return 'node1 hazırdır · node2 SSH gözlənilir...';
+      if (!vm1 && vm2) return 'node2 hazırdır · node1 SSH gözlənilir...';
+      return 'node1 və node2 SSH mühiti hazırlanır...';
+    }
+    if (ej.preparing) return 'Lab mühiti hazırlanır (node1/node2 bərpa olunur)...';
+    if (vm1 && !vm2) return 'node1 hazırdır · node2 SSH gözlənilir...';
+    if (!vm1 && vm2) return 'node2 hazırdır · node1 SSH gözlənilir...';
+    return 'VM açıldı, node1/node2 SSH mühiti hazırlanır...';
+  }
+
+  _startBackgroundEnvProbe(port) {
+    if (this._envProbeInFlight) return;
+    if (this._envReadyState && this._envReadyState.port === port && this._envReadyState.ready) return;
+    this._envProbeInFlight = true;
+    let settled = false;
+    const finish = (state) => {
+      if (settled) return;
+      settled = true;
+      this._envProbeInFlight = false;
+      this._envReadyState = state;
+      const sig = `${state.port}:${state.ready}:${state.phase || ''}:${state.preparing}:${state.vm1Ready}:${state.vm2Ready}:${state.envError || ''}`;
+      if (sig !== this._lastLoggedEnvSig) {
+        this._lastLoggedEnvSig = sig;
+        const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
+        this._log(`/api/env/ready [${sec}s]:`, JSON.stringify({
+          port: state.port,
+          ready: state.ready,
+          preparing: state.preparing,
+          phase: state.phase || '',
+          vm1: Boolean(state.vm1Ready),
+          vm2: Boolean(state.vm2Ready),
+          err: state.envError || ''
+        }));
+      }
+    };
+    const envReq = http.get(`http://127.0.0.1:${port}/api/env/ready`, { timeout: 6000 }, (envRes) => {
+      let envBody = '';
+      envRes.on('data', (c) => { envBody += c.toString('utf8'); });
+      envRes.on('end', () => {
+        if (envRes.statusCode === 404) {
+          return finish({ port, ready: true, phase: 'ready', preparing: false, vm1Ready: true, vm2Ready: true, statusText: '' });
+        }
+        if (envRes.statusCode === 200) {
+          try {
+            const ej = JSON.parse(envBody);
+            if (ej && (ej.ready === false || ej.ready === 0 || ej.envReady === false)) {
+              return finish({
+                port,
+                ready: false,
+                preparing: Boolean(ej.preparing),
+                phase: String(ej.phase || ''),
+                vm1Ready: Boolean(ej.vm1),
+                vm2Ready: Boolean(ej.vm2),
+                statusText: this._formatEnvStatusText(ej)
+              });
+            }
+            return finish({
+              port,
+              ready: true,
+              preparing: false,
+              phase: 'ready',
+              vm1Ready: Boolean(ej?.vm1 ?? true),
+              vm2Ready: Boolean(ej?.vm2 ?? true),
+              statusText: ''
+            });
+          } catch (_) {
+            return finish({ port, ready: false, preparing: false, phase: 'parse_error', vm1Ready: false, vm2Ready: false, envError: 'bad_json', statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+          }
+        }
+        return finish({ port, ready: false, preparing: false, phase: `http_${envRes.statusCode}`, vm1Ready: false, vm2Ready: false, envError: `http_${envRes.statusCode}`, statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+      });
+    });
+    envReq.on('timeout', () => {
+      envReq.destroy();
+      finish({ port, ready: false, preparing: false, phase: 'timeout', vm1Ready: false, vm2Ready: false, envError: 'timeout', statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+    });
+    envReq.on('error', (err) => {
+      finish({ port, ready: false, preparing: false, phase: 'conn_error', vm1Ready: false, vm2Ready: false, envError: err?.message || 'err', statusText: 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...' });
+    });
+  }
+
+  _probeSinglePort(port) {
+    return new Promise((resolve) => {
+      const probePath = port === 5055 ? '/health' : '/';
+      const req = http.get(`http://127.0.0.1:${port}${probePath}`, { timeout: 900 }, (resp) => {
+        let body = '';
+        resp.on('data', (c) => {
+          if (body.length < 4096) body += c.toString('utf8');
+        });
+        resp.on('end', () => {
+          if (port === 5055) {
+            try {
+              const j = JSON.parse(body);
+              return resolve({ port, ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)), statusText: j?.k8sReady === false ? 'Kubernetes klasteri hazırlanır...' : '' });
+            } catch (_) {
+              return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
+            }
+          }
+          const htmlOk = resp.statusCode >= 200 && resp.statusCode < 400 && (body.includes('<html') || body.includes('<!DOCTYPE') || body.length > 50);
+          if (!htmlOk) {
+            return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
+          }
+          if (this._envReadyState && this._envReadyState.port === port && this._envReadyState.ready) {
+            return resolve({ port, ok: true });
+          }
+          // Non-blocking background /api/env/ready probe so IPC never stalls for 18s+
+          this._startBackgroundEnvProbe(port);
+          return resolve({
+            port,
+            ok: false,
+            preparing: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.preparing),
+            phase: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.phase) || 'qemu_up',
+            vm1Ready: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.vm1Ready),
+            vm2Ready: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.vm2Ready),
+            envError: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.envError) || '',
+            statusText: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.statusText)
+              ? this._envReadyState.statusText
+              : 'Lab mühiti hazırlanır (node1/node2 yoxlanılır)...'
+          });
+        });
+      });
+      req.on('timeout', () => { req.destroy(); resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' }); });
+      req.on('error', () => resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' }));
+    });
+  }
+
   checkWebReady(ports = [9095, 5055, 8088]) {
     return new Promise(async (resolve) => {
       if (this.vmType === 'qemu' && !this.vmProcess) {
+        this._log(`VM crashed/stopped unexpectedly: ${this.lastVmError || 'no process'}`);
         return resolve({
           ready: false,
           crashed: true,
           error: this.lastVmError || 'QEMU virtual maşını gözlənilmədən dayandı.'
         });
       }
+      const results = await Promise.all(ports.map((p) => this._probeSinglePort(p)));
       for (const port of ports) {
-        const probePath = port === 5055 ? '/health' : '/';
-        const ok = await new Promise((res) => {
-          const req = http.get(`http://127.0.0.1:${port}${probePath}`, { timeout: 2000 }, (resp) => {
-            let body = '';
-            resp.on('data', (c) => { body += c.toString('utf8'); });
-            resp.on('end', () => {
-              if (port === 5055) {
-                try {
-                  const j = JSON.parse(body);
-                  return res(Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)));
-                } catch (_) {
-                  return res(false);
-                }
-              }
-              res(resp.statusCode >= 200 && resp.statusCode < 500);
-            });
+        const hit = results.find((r) => r.port === port && r.ok);
+        if (hit) {
+          let finalUrl = `http://127.0.0.1:${port}`;
+          if (port === 9095 || port === 8088) {
+            finalUrl = await this._ensureSanitizerProxy(port);
+          }
+          const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
+          this._log(`Lab web+env ready on port ${port} -> ${finalUrl} (elapsed=${sec}s, accel=${this.lastAccel})`);
+          return resolve({
+            ready: true,
+            port,
+            url: finalUrl,
+            directUrl: `http://127.0.0.1:${port}`,
+            accel: this.lastAccel,
+            activeBaseSlug: this.activeBaseSlug || '',
+            uptimeSec: sec
           });
-          req.on('timeout', () => { req.destroy(); res(false); });
-          req.on('error', () => res(false));
-        });
-        if (ok) {
-          return resolve({ ready: true, port, url: `http://127.0.0.1:${port}`, accel: this.lastAccel });
         }
       }
+      const statusHit = results.find((r) => r.statusText && (r.statusText.includes('hazırlanır') || r.statusText.includes('bərpa') || r.statusText.includes('açılır')))
+        || results.find((r) => r.statusText);
       resolve({
         ready: false,
         crashed: false,
+        statusText: statusHit ? statusHit.statusText : '',
+        preparing: Boolean(statusHit?.preparing),
+        phase: statusHit?.phase || '',
+        vm1Ready: Boolean(statusHit?.vm1Ready),
+        vm2Ready: Boolean(statusHit?.vm2Ready),
+        envError: statusHit?.envError || '',
         accel: this.lastAccel,
+        activeBaseSlug: this.activeBaseSlug || '',
         uptimeSec: this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0,
         url: ''
       });
@@ -984,31 +1402,43 @@ class LocalLabOrchestrator {
     this.activeOverlayPath = '';
     this.activeDiskPath = '';
     this.activeZstPath = '';
+    this.activeBaseSlug = '';
     return { wipedCount: targets.size };
   }
 
   async stopLab(options = {}) {
-    this.status = 'stopped';
-    this.vmStartedAt = 0;
-    const shouldWipe = options.wipeFiles !== false;
+    if (this._stoppingPromise) {
+      return this._stoppingPromise;
+    }
+    this._stoppingPromise = (async () => {
+      this.status = 'stopped';
+      this.vmStartedAt = 0;
+      this._envProbeInFlight = false;
+      this._envReadyState = null;
+      this._closeSanitizerProxy();
+      const shouldWipe = options.wipeFiles !== false;
 
-    if (this.vmProcess) {
-      const pid = this.vmProcess.pid;
-      try { this.vmProcess.kill('SIGKILL'); } catch (e) {}
-      if (process.platform === 'win32' && pid) {
-        await new Promise((res) => {
-          execFile('taskkill', ['/F', '/PID', String(pid), '/T'], { windowsHide: true }, () => res());
-        });
+      if (this.vmProcess) {
+        const pid = this.vmProcess.pid;
+        try { this.vmProcess.kill('SIGKILL'); } catch (e) {}
+        if (process.platform === 'win32' && pid) {
+          await new Promise((res) => {
+            execFile('taskkill', ['/F', '/PID', String(pid), '/T'], { windowsHide: true }, () => res());
+          });
+        }
+        this.vmProcess = null;
       }
-      this.vmProcess = null;
-    }
-    this.vmType = null;
+      this.vmType = null;
 
-    let wiped = { wipedCount: 0 };
-    if (shouldWipe) {
-      wiped = await this.wipeLabArtifacts(options.sessionsDir || options.labsDir || '');
-    }
-    return { stopped: true, wiped: shouldWipe, ...wiped };
+      let wiped = { wipedCount: 0 };
+      if (shouldWipe) {
+        wiped = await this.wipeLabArtifacts(options.sessionsDir || options.labsDir || '');
+      }
+      return { stopped: true, wiped: shouldWipe, ...wiped };
+    })().finally(() => {
+      this._stoppingPromise = null;
+    });
+    return this._stoppingPromise;
   }
 }
 

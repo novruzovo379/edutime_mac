@@ -1,7 +1,7 @@
 {
   "name": "edutime-kiosk",
   "productName": "EduTime",
-  "version": "3.2.0",
+  "version": "3.2.9",
   "description": "EduTime Secure Exam & On-Demand Lab Desktop",
   "main": "main.js",
   "author": "EduTime",

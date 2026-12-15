@@ -1,16 +1,49 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+const CLIENT_VERSION = '3.2.9';
+
+function markDesktopDomReady() {
+  try {
+    if (document.documentElement) {
+      document.documentElement.classList.add('edutime-desktop');
+    }
+    window.dispatchEvent(new CustomEvent('edutime:desktop-ready', { detail: { version: CLIENT_VERSION } }));
+  } catch (_) {}
+}
+
+// Earliest-stage sync before any React script executes
+if (typeof window !== 'undefined') {
+  try {
+    window.addEventListener('DOMContentLoaded', markDesktopDomReady, { once: true });
+    document.addEventListener('readystatechange', () => {
+      if (document.documentElement) {
+        document.documentElement.classList.add('edutime-desktop');
+      }
+    });
+  } catch (_) {}
+}
+
+const createSubscribedListener = (channel) => (callback) => {
+  const handler = (_event, data) => {
+    if (typeof callback === 'function') callback(data);
+  };
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+};
+
 const api = {
   isDesktop: true,
   isLabClient: true,
-  version: '3.2.0',
+  version: CLIENT_VERSION,
   enableLockdown: (config) => ipcRenderer.invoke('START_EXAM_LOCKDOWN', config || {}),
   disableLockdown: (options) => ipcRenderer.invoke('STOP_EXAM_LOCKDOWN', options || {}),
   getEnvironmentStatus: (options) => ipcRenderer.invoke('CHECK_EXAM_ENVIRONMENT', options || {}),
   getSystemReadiness: (options) => ipcRenderer.invoke('CHECK_SYSTEM_READINESS', options || {}),
+  enableWhpxFeature: () => ipcRenderer.invoke('ENABLE_WHPX_FEATURE'),
   closeForbiddenApps: (options) => ipcRenderer.invoke('CLOSE_FORBIDDEN_APPS', options || {}),
-  openPortal: (targetUrl) => ipcRenderer.invoke('OPEN_PORTAL_URL', targetUrl || 'https://edutime.az'),
+  openPortal: (targetUrl) => ipcRenderer.invoke('OPEN_PORTAL_URL', targetUrl || ''),
   openLauncher: (options) => ipcRenderer.invoke('OPEN_LAUNCHER', options || {}),
+  openExternal: (url) => ipcRenderer.invoke('OPEN_EXTERNAL_URL', url || ''),
   quitApp: () => ipcRenderer.invoke('QUIT_APP'),
   getDesktopConfig: () => ipcRenderer.invoke('GET_DESKTOP_CONFIG'),
 
@@ -22,13 +55,7 @@ const api = {
   pauseLabDownload: () => ipcRenderer.invoke('PAUSE_LAB_DOWNLOAD'),
   cancelLabDownload: () => ipcRenderer.invoke('CANCEL_LAB_DOWNLOAD'),
   getLabDownloadState: () => ipcRenderer.invoke('GET_LAB_DOWNLOAD_STATE'),
-  onDownloadProgress: (callback) => {
-    const handler = (_event, state) => {
-      if (typeof callback === 'function') callback(state);
-    };
-    ipcRenderer.on('edutime:download-progress', handler);
-    return () => ipcRenderer.removeListener('edutime:download-progress', handler);
-  },
+  onDownloadProgress: createSubscribedListener('edutime:download-progress'),
 
   // Lab Orchestration & Sync APIs
   verifyProctoringFrames: (payload) => ipcRenderer.invoke('AI_VERIFY_PROCTORING', payload || {}),
@@ -46,31 +73,28 @@ const api = {
   checkOfflineAccess: (options) => ipcRenderer.invoke('CHECK_OFFLINE_ACCESS', options || {}),
   siteLogin: (payload) => ipcRenderer.invoke('EDUTIME_SITE_LOGIN', payload || {}),
   getSavedSiteSession: () => ipcRenderer.invoke('GET_SAVED_SITE_SESSION'),
+  syncSiteSession: (payload) => ipcRenderer.invoke('SYNC_SITE_SESSION', payload || {}),
+  clearSiteSession: () => ipcRenderer.invoke('CLEAR_SITE_SESSION'),
   syncLabResultToSite: (payload) => ipcRenderer.invoke('SYNC_LAB_RESULT_TO_SITE', payload || {}),
 
-  // Backwards compatibility methods
+  // Backwards compatibility & reactive event hooks
   startLockdown: (options) => ipcRenderer.invoke('START_EXAM_LOCKDOWN', options || {}),
   stopLockdown: (options) => ipcRenderer.invoke('STOP_EXAM_LOCKDOWN', options || {}),
-  onStateChange: (callback) => {
-    ipcRenderer.on('edutime:state-changed', (_event, state) => {
-      if (typeof callback === 'function') callback(state);
-    });
-  },
-  onPanicUnlocked: (callback) => {
-    ipcRenderer.on('edutime:panic-unlocked', (_event) => {
-      if (typeof callback === 'function') callback();
-    });
-  },
-  onViolationDetected: (callback) => {
-    ipcRenderer.on('edutime:violation-detected', (_event, data) => {
-      if (typeof callback === 'function') callback(data);
-    });
-  }
+  onStateChange: createSubscribedListener('edutime:state-changed'),
+  onPanicUnlocked: createSubscribedListener('edutime:panic-unlocked'),
+  onViolationDetected: createSubscribedListener('edutime:violation-detected'),
+  onPaymentCompleted: createSubscribedListener('edutime:payment-completed'),
+  onSessionSynced: createSubscribedListener('edutime:session-synced')
 };
 
+contextBridge.exposeInMainWorld('__IS_EDUTIME_DESKTOP__', true);
+contextBridge.exposeInMainWorld('__IS_EDUTIME_LAB__', true);
+contextBridge.exposeInMainWorld('__EDUTIME_CLIENT_VERSION__', CLIENT_VERSION);
 contextBridge.exposeInMainWorld('eduTimeAPI', api);
 contextBridge.exposeInMainWorld('eduTimeLabAPI', api);
 contextBridge.exposeInMainWorld('edutimeDesktop', api);
+
+markDesktopDomReady();
 
 ipcRenderer.on('edutime:violation-detected', (_event, data) => {
   try {
@@ -84,12 +108,30 @@ ipcRenderer.on('edutime:state-changed', (_event, state) => {
   } catch (e) {}
 });
 
+ipcRenderer.on('edutime:payment-completed', (_event, data) => {
+  try {
+    window.dispatchEvent(new CustomEvent('edutime:payment-completed', { detail: data || {} }));
+  } catch (e) {}
+});
+
+ipcRenderer.on('edutime:session-synced', (_event, data) => {
+  try {
+    window.dispatchEvent(new CustomEvent('edutime:session-synced', { detail: data || {} }));
+  } catch (e) {}
+});
+
 window.addEventListener('message', (event) => {
   if (!event || !event.data) return;
   if (event.data.type === 'EDUTIME_START_LOCKDOWN' || event.data.type === 'START_EXAM_LOCKDOWN') {
     ipcRenderer.invoke('START_EXAM_LOCKDOWN', event.data.options || event.data.config || {});
   } else if (event.data.type === 'EDUTIME_STOP_LOCKDOWN' || event.data.type === 'STOP_EXAM_LOCKDOWN') {
     ipcRenderer.invoke('STOP_EXAM_LOCKDOWN', event.data.options || {});
+  } else if (event.data.type === 'EDUTIME_SYNC_SITE_SESSION') {
+    ipcRenderer.invoke('SYNC_SITE_SESSION', event.data.payload || {});
+  } else if (event.data.type === 'EDUTIME_CLEAR_SITE_SESSION') {
+    ipcRenderer.invoke('CLEAR_SITE_SESSION');
+  } else if (event.data.type === 'EDUTIME_OPEN_EXTERNAL' && event.data.url) {
+    ipcRenderer.invoke('OPEN_EXTERNAL_URL', event.data.url);
   } else if (event.data.type === 'EDUTIME_QUIT_APP' || event.data.type === 'QUIT_APP') {
     ipcRenderer.invoke('QUIT_APP');
   }

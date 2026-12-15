@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard, powerMonitor, Menu, dialog } = require('electron');
+const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard, powerMonitor, Menu, dialog, shell } = require('electron');
 const { exec, execSync, spawn } = require('child_process');
 const { setupAutoUpdater } = require('./autoUpdateHelper');
 
@@ -41,7 +41,8 @@ function logDebug(...args) {
   try { fs.appendFileSync(logFile, line); } catch (e) {}
   console.log(...args);
 }
-logDebug(`${DESKTOP_CFG.appName} v3.2.0 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
+logDebug(`${DESKTOP_CFG.appName} v3.2.9 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
+labLauncher.setLogger(logDebug);
 
 let mainWindow = null;
 let splashWindow = null;
@@ -51,6 +52,7 @@ let watchdogInterval = null;
 let keyboardHookProcess = null;
 let isLockdownActive = false;
 let isLabExamMode = false;
+let pendingLabLockdownConfig = null;
 let activeExitPin = '';
 let lockdownStartTime = 0;
 let activeExamUrl = '';
@@ -102,8 +104,49 @@ function getScriptPath(scriptName) {
 // ---------------------------------------------------------------------------
 // QAT 2: UNIFIED DEEP LINK PARSER (edutime:// AND edutime-lab://)
 // ---------------------------------------------------------------------------
+const ALLOWED_PORTAL_HOSTS = [
+  'edutime.az',
+  'www.edutime.az',
+  'demo.edutime.az',
+  'tehsil.az',
+  'www.tehsil.az',
+  'edutime.edu.az',
+  'tehsil.edu.az',
+  '92.5.43.76'
+];
+
+function isAllowedPortalHost(host, includeLocal = false) {
+  const h = String(host || '').toLowerCase();
+  if (includeLocal && (h === '127.0.0.1' || h === 'localhost')) return true;
+  return ALLOWED_PORTAL_HOSTS.includes(h);
+}
+
+function resolvePortalUrl(subPath = '') {
+  const base = String(DESKTOP_CFG.defaultSiteUrl || 'https://edutime.az').replace(/\/+$/, '');
+  if (!subPath) return base;
+  return `${base}${subPath.startsWith('/') ? subPath : '/' + subPath}`;
+}
+
+function mapLabTargetToPortalUrl(cleanSiteBase, { examId = 'rhcsa-1', lesson = '', sessionId = '', token = '', autoEngine = true } = {}) {
+  const base = String(cleanSiteBase || resolvePortalUrl()).replace(/\/+$/, '');
+  const eid = String(examId || 'rhcsa-1').toLowerCase().trim();
+  const q = new URLSearchParams();
+  if (lesson) q.set('lesson', lesson);
+  if (sessionId) q.set('session', sessionId);
+  if (token) q.set('authToken', token);
+  if (autoEngine) q.set('desktopEngine', '1');
+
+  if (eid === 'rhcsa-1' || eid === 'rhcsa-2' || eid === 'rhcsa-3') {
+    const qs = q.toString();
+    return `${base}/app/exam-simulator/${eid}${qs ? `?${qs}` : ''}`;
+  }
+  const grp = eid === 'docker' ? 'docker' : (eid.includes('k8s') || eid.includes('cka') ? 'cka' : 'rhcsa');
+  q.set('group', grp);
+  return `${base}/app/exam-tasks?${q.toString()}`;
+}
+
 function parseEduTimeDeepLink(rawUrl) {
-  const defaultBase = DESKTOP_CFG.defaultSiteUrl || 'https://edutime.az';
+  const defaultBase = resolvePortalUrl();
   try {
     if (!rawUrl || typeof rawUrl !== 'string') return defaultBase;
     const cleaned = rawUrl.trim().replace(/^"+|"+$/g, '');
@@ -123,33 +166,34 @@ function parseEduTimeDeepLink(rawUrl) {
       const sessionId = parsed.searchParams.get('session') || parsed.searchParams.get('sessionId') || '';
       const token = parsed.searchParams.get('authToken') || parsed.searchParams.get('token') || '';
       const lesson = parsed.searchParams.get('lesson') || '';
-      const downloadUrl = parsed.searchParams.get('downloadUrl') || '';
-      const aiEndpoint = parsed.searchParams.get('aiEndpoint') || '';
       const rawSiteUrl = parsed.searchParams.get('siteUrl') || parsed.searchParams.get('siteBase') || '';
       const cleanSiteBase = rawSiteUrl ? siteSync.sanitizeSiteBase(rawSiteUrl) : defaultBase;
+      const forceOffline = parsed.searchParams.get('offline') === '1';
 
       if (token) {
         try {
-          const prev = siteSync.loadSavedSession(app.getPath('userData')) || {};
-          siteSync.saveSession(app.getPath('userData'), {
-            ...prev,
+          siteSync.saveSessionFromClient({
+            userDataDir: app.getPath('userData'),
             token,
-            siteBase: cleanSiteBase || prev.siteBase || defaultBase,
-            savedAt: Date.now()
+            siteBase: cleanSiteBase || defaultBase
           });
         } catch (_) {}
       }
 
-      const q = new URLSearchParams({ examId });
-      if (sessionId) q.set('session', sessionId);
-      if (token) q.set('token', token);
-      if (lesson) q.set('lesson', lesson);
-      if (downloadUrl) q.set('downloadUrl', downloadUrl);
-      if (aiEndpoint) q.set('aiEndpoint', aiEndpoint);
-      if (cleanSiteBase) q.set('siteUrl', cleanSiteBase);
-      const result = `launcher://lab?${q.toString()}`;
-      logDebug('[DeepLink] Parsed Lab target:', result);
-      return result;
+      if (forceOffline) {
+        const q = new URLSearchParams({ examId });
+        if (sessionId) q.set('session', sessionId);
+        if (token) q.set('token', token);
+        if (lesson) q.set('lesson', lesson);
+        if (cleanSiteBase) q.set('siteUrl', cleanSiteBase);
+        const offlineTarget = `launcher://lab?${q.toString()}`;
+        logDebug('[DeepLink] Parsed Offline Lab target:', offlineTarget);
+        return offlineTarget;
+      }
+
+      const hybridUrl = mapLabTargetToPortalUrl(cleanSiteBase, { examId, lesson, sessionId, token, autoEngine: true });
+      logDebug('[DeepLink] Parsed Hybrid Portal Lab target:', hybridUrl);
+      return hybridUrl;
     }
 
     if (!cleaned.startsWith('edutime://') && !cleaned.startsWith('edutime-demo://')) return defaultBase;
@@ -668,22 +712,30 @@ function startExamLockdown(config = {}) {
   registerLockdownShortcuts();
   verifyKeyboardHook();
 
-  // 6. Transition mainWindow into Born-Frameless Hard Kiosk
+  // 6. Transition mainWindow into Born-Frameless Hard Kiosk (never call setBounds after fullscreen/kiosk!)
   const primaryDisplay = screen.getPrimaryDisplay();
   const { x, y, width, height } = primaryDisplay.bounds;
 
   if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      mainWindow.setResizable(true);
+      mainWindow.setBounds({ x, y, width, height });
+    } catch (_) {}
+
     mainWindow.setContentProtection(true); // Screen capture is 100% black
     mainWindow.setAlwaysOnTop(true, 'screen-saver');
     mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    mainWindow.setKiosk(true);
     mainWindow.setFullScreen(true);
-    mainWindow.setBounds({ x, y, width, height });
+    mainWindow.setKiosk(true);
     try {
       if (typeof mainWindow.setTitleBarOverlay === 'function') {
         mainWindow.setTitleBarOverlay({ height: 0 });
       }
     } catch (e) {}
+    mainWindow.webContents.executeJavaScript(
+      "document.documentElement && document.documentElement.classList.add('edutime-lockdown');"
+    ).catch(() => {});
     mainWindow.focus();
 
     // If an external targetUrl was explicitly provided and differs, navigate
@@ -787,6 +839,7 @@ function startExamLockdown(config = {}) {
 // QAT 6: STOP EXAM LOCKDOWN (MULTI-TRIGGER AUTO-RESTORE)
 // ---------------------------------------------------------------------------
 function stopExamLockdown(redirectUrl = null) {
+  pendingLabLockdownConfig = null;
   if (!isLockdownActive) return { success: true };
   logDebug('[Lockdown] stopExamLockdown initiated. RedirectUrl:', redirectUrl);
   isLockdownActive = false;
@@ -856,6 +909,9 @@ function stopExamLockdown(redirectUrl = null) {
       mainWindow.setBounds({ x: normalX, y: normalY, width: normalWidth, height: normalHeight });
       mainWindow.focus();
 
+      mainWindow.webContents.executeJavaScript(
+        "document.documentElement && document.documentElement.classList.remove('edutime-lockdown');"
+      ).catch(() => {});
       if (redirectUrl && typeof redirectUrl === 'string' && redirectUrl.startsWith('http') && !redirectUrl.includes('404')) {
         mainWindow.loadURL(redirectUrl);
       }
@@ -907,6 +963,10 @@ ipcMain.handle('CHECK_SYSTEM_READINESS', async (_event, options) => {
   return pcCheck.runPcCheck(screen, Object.assign({ labMode: true }, options || {}));
 });
 
+ipcMain.handle('ENABLE_WHPX_FEATURE', async () => {
+  return pcCheck.enableWindowsHypervisorPlatform();
+});
+
 ipcMain.handle('CLOSE_FORBIDDEN_APPS', async (_event, options) => {
   await killProhibitedApps(options || {});
   await new Promise((r) => setTimeout(r, 350));
@@ -919,10 +979,10 @@ ipcMain.handle('GET_DESKTOP_CONFIG', async () => {
 
 ipcMain.handle('OPEN_PORTAL_URL', async (_event, targetUrl) => {
   try {
-    const u = new URL(String(targetUrl || DESKTOP_CFG.defaultSiteUrl || 'https://edutime.az'));
+    const raw = String(targetUrl || '').trim();
+    const u = raw.startsWith('/') ? new URL(raw, resolvePortalUrl()) : new URL(raw || resolvePortalUrl());
     const host = (u.hostname || '').toLowerCase();
-    const allowed = ['edutime.az', 'www.edutime.az', 'demo.edutime.az', 'tehsil.az', 'www.tehsil.az', 'edutime.edu.az', 'tehsil.edu.az', '92.5.43.76'].includes(host);
-    if (!allowed) return { success: false, error: 'Host blocked' };
+    if (!isAllowedPortalHost(host, false)) return { success: false, error: 'Host blocked' };
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.loadURL(u.toString());
     }
@@ -932,17 +992,40 @@ ipcMain.handle('OPEN_PORTAL_URL', async (_event, targetUrl) => {
   }
 });
 
+ipcMain.handle('OPEN_EXTERNAL_URL', async (_event, targetUrl) => {
+  try {
+    if (isLockdownActive) return { success: false, refused: true };
+    const u = new URL(String(targetUrl || ''));
+    if (!['https:', 'http:'].includes(u.protocol)) {
+      return { success: false, error: 'Unsupported protocol' };
+    }
+    await shell.openExternal(u.toString());
+    return { success: true };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+});
+
 ipcMain.handle('OPEN_LAUNCHER', async (_event, options) => {
   if (isLockdownActive) return { success: false, refused: true };
-  if (options && options.examId) {
-    const q = new URLSearchParams({ examId: String(options.examId) });
-    if (options.lesson) q.set('lesson', String(options.lesson));
-    if (options.siteUrl) q.set('siteUrl', String(options.siteUrl));
+  const opts = (options && typeof options === 'object') ? options : {};
+  const currentUrl = (mainWindow && !mainWindow.isDestroyed()) ? String(mainWindow.webContents.getURL() || '') : '';
+  const target = mapLabTargetToPortalUrl(opts.siteUrl ? siteSync.sanitizeSiteBase(opts.siteUrl) : resolvePortalUrl(), {
+    examId: opts.examId || 'rhcsa-1',
+    lesson: opts.lesson || '',
+    autoEngine: true
+  });
+  const alreadyOnSamePortalPage = currentUrl && currentUrl.split('?')[0] === target.split('?')[0];
+  if (opts.offlineFallback === true || opts.directLauncher === true || alreadyOnSamePortalPage) {
+    const q = new URLSearchParams();
+    if (opts.examId) q.set('examId', String(opts.examId));
+    if (opts.lesson) q.set('lesson', String(opts.lesson));
+    if (opts.siteUrl) q.set('siteUrl', String(opts.siteUrl));
     loadTarget(mainWindow, `launcher://lab?${q.toString()}`);
-  } else {
-    loadTarget(mainWindow, 'launcher://home');
+    return { success: true, mode: 'launcher-fallback' };
   }
-  return { success: true };
+  loadTarget(mainWindow, target);
+  return { success: true, mode: 'hybrid-site', target };
 });
 
 ipcMain.handle('CHECK_RUNTIME_STATUS', async () => {
@@ -1056,7 +1139,15 @@ ipcMain.handle('ENSURE_QEMU_ENGINE', async () => {
 
 ipcMain.handle('CHECK_LAB_WEB_READY', async (_event, options) => {
   const ports = Array.isArray(options?.ports) ? options.ports : [9095, 5055, 8088];
-  return labLauncher.checkWebReady(ports);
+  const res = await labLauncher.checkWebReady(ports);
+  if (res && res.crashed) {
+    pendingLabLockdownConfig = null;
+  } else if (res && res.ready && pendingLabLockdownConfig) {
+    const cfg = pendingLabLockdownConfig;
+    pendingLabLockdownConfig = null;
+    startExamLockdown(cfg);
+  }
+  return res;
 });
 
 ipcMain.handle('EDUTIME_SITE_LOGIN', async (_event, payload) => {
@@ -1065,6 +1156,29 @@ ipcMain.handle('EDUTIME_SITE_LOGIN', async (_event, payload) => {
 
 ipcMain.handle('GET_SAVED_SITE_SESSION', async () => {
   return siteSync.loadSavedSession(app.getPath('userData'));
+});
+
+ipcMain.handle('SYNC_SITE_SESSION', async (_event, payload) => {
+  const res = siteSync.saveSessionFromClient({
+    ...(payload || {}),
+    userDataDir: app.getPath('userData')
+  });
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.webContents.send('edutime:session-synced', { authenticated: Boolean(res?.session?.token) });
+    } catch (_) {}
+  }
+  return res;
+});
+
+ipcMain.handle('CLEAR_SITE_SESSION', async () => {
+  const res = siteSync.clearSession(app.getPath('userData'));
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.webContents.send('edutime:session-synced', { authenticated: false });
+    } catch (_) {}
+  }
+  return res;
 });
 
 ipcMain.handle('SYNC_LAB_RESULT_TO_SITE', async (_event, payload) => {
@@ -1146,27 +1260,59 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
         }
       }
     }, options || {});
+    const meta = labLauncher.resolvePackMeta(opts.examId);
+    const isPractice = opts.practiceMode !== undefined
+      ? Boolean(opts.practiceMode)
+      : Boolean(meta && meta.practiceMode);
     const labInfo = await labLauncher.prepareAndStartLab(opts);
-    if (!opts.practiceMode) {
-      startExamLockdown({
+    if (!isPractice) {
+      // Engage lockdown only once VM HTTP/env endpoints are actually ready (prevents kiosk freeze during 45-60s QEMU boot)
+      pendingLabLockdownConfig = {
         labMode: true,
         exitPin: opts.exitPin || '123456'
-      });
+      };
+    } else {
+      pendingLabLockdownConfig = null;
     }
     return { success: true, lab: labInfo };
   } catch (err) {
+    pendingLabLockdownConfig = null;
     return { success: false, error: err.message || 'Lab başlatma xətası' };
   }
 });
 
 ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
-  const wipeRes = await labLauncher.stopLab({
-    wipeFiles: options?.wipeFiles !== false,
-    sessionsDir: labLauncher.getSessionsDir(app.getPath('userData'))
-  });
+  pendingLabLockdownConfig = null;
+  const shouldWipe = options?.wipeFiles !== false;
+  const sessionsDir = labLauncher.getSessionsDir(app.getPath('userData'));
+  const syncMeta = options?.syncMeta && typeof options.syncMeta === 'object' ? options.syncMeta : null;
+  const userDataDir = app.getPath('userData');
+
+  let syncResult = null;
+  if (syncMeta && syncMeta.labId) {
+    try {
+      syncResult = await Promise.race([
+        siteSync.syncLabResultToSite({
+          ...syncMeta,
+          autoGradeIfMissing: true,
+          allowPartial: true,
+          maxGradeWaitMs: 110000,
+          userDataDir
+        }).catch((err) => ({ ok: false, error: err?.message })),
+        new Promise((r) => setTimeout(() => r({ ok: false, timeout: true }), 120000))
+      ]);
+    } catch (_) {}
+  }
+
+  let wipeRes = { stopped: true };
+  try {
+    wipeRes = await labLauncher.stopLab({ wipeFiles: shouldWipe, sessionsDir });
+  } catch (err) {
+    logDebug('[Lab] stopLab error:', err?.message || err);
+  }
   canUnlockByNavigation = true;
   stopExamLockdown();
-  return { success: true, ...wipeRes };
+  return { success: true, syncResult, ...wipeRes };
 });
 
 ipcMain.handle('QUIT_APP', () => {
@@ -1206,7 +1352,7 @@ ipcMain.handle('VERIFY_PANIC_PIN', async (_event, enteredPin) => {
       pinModalWindow = null;
     }
     canUnlockByNavigation = true;
-    stopExamLockdown('https://edutime.az/app/dashboard');
+    stopExamLockdown(resolvePortalUrl('/app/dashboard'));
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('edutime:panic-unlocked');
     }
@@ -1338,10 +1484,42 @@ function createWindow() {
   let hasMainWindowShown = false;
 
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-    details.requestHeaders['User-Agent'] =
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.0';
+    try {
+      const u = new URL(details.url);
+      const host = (u.hostname || '').toLowerCase();
+      if (isAllowedPortalHost(host, false)) {
+        details.requestHeaders['User-Agent'] =
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.9';
+        details.requestHeaders['X-EduTime-Desktop'] = '3.2.9';
+      } else if (host.endsWith('google.com') || host.endsWith('gstatic.com') || host.endsWith('googleusercontent.com')) {
+        // Keep pure Chrome User-Agent for Google OAuth so security check never rejects embedded client
+        details.requestHeaders['User-Agent'] =
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+      }
+    } catch (_) {}
     callback({ cancel: false, requestHeaders: details.requestHeaders });
   });
+
+  // Ensure local VM HTTP services (127.0.0.1:5055/9095/8088) satisfy Chromium CORS + Private Network Access
+  session.defaultSession.webRequest.onHeadersReceived(
+    { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
+    (details, callback) => {
+      const responseHeaders = Object.assign({}, details.responseHeaders || {});
+      if (!responseHeaders['access-control-allow-origin'] && !responseHeaders['Access-Control-Allow-Origin']) {
+        responseHeaders['Access-Control-Allow-Origin'] = ['*'];
+      }
+      if (!responseHeaders['access-control-allow-private-network'] && !responseHeaders['Access-Control-Allow-Private-Network']) {
+        responseHeaders['Access-Control-Allow-Private-Network'] = ['true'];
+      }
+      if (!responseHeaders['access-control-allow-methods'] && !responseHeaders['Access-Control-Allow-Methods']) {
+        responseHeaders['Access-Control-Allow-Methods'] = ['GET, POST, PUT, DELETE, OPTIONS'];
+      }
+      if (!responseHeaders['access-control-allow-headers'] && !responseHeaders['Access-Control-Allow-Headers']) {
+        responseHeaders['Access-Control-Allow-Headers'] = ['Content-Type, Authorization, X-Requested-With'];
+      }
+      callback({ cancel: false, responseHeaders });
+    }
+  );
 
   // HARD-LOCK v3: imtahan təqdimatını (submit) şəbəkə səviyyəsində tut.
   // Yalnız bundan sonra kilid açıla bilər.
@@ -1350,26 +1528,26 @@ function createWindow() {
       const u = String(details.url || '').toLowerCase();
       const method = String(details.method || '').toUpperCase();
       const status = Number(details.statusCode || 0);
-      if (
-        method === 'POST' &&
-        /\/teachertests\/[a-z0-9]+\/submissions/.test(u) &&
-        status >= 200 && status < 300
-      ) {
+      const isSuccess = status >= 200 && status < 300;
+      if (!isSuccess) return;
+
+      const isTeacherTestSubmit = method === 'POST' && /\/teachertests\/[a-z0-9]+\/submissions/.test(u);
+      const isCourseAssessmentSubmit = (method === 'POST' || method === 'PUT') && /\/assessments\/[a-z0-9]+\/submissions/.test(u);
+      const isCertOrSimSubmit = method === 'POST' && (/\/cert-exams\/submit/.test(u) || /\/simulators\/log-activity/.test(u));
+
+      if (isTeacherTestSubmit || isCourseAssessmentSubmit || isCertOrSimSubmit) {
         submissionSeenAt = Date.now();
         const lockAgeMs = Date.now() - lockdownStartTime;
         logDebug('[Lockdown] Exam submission detected (network):', details.url, status,
                  '| lockdownAge=' + Math.round(lockAgeMs / 1000) + 's');
         // HARD-LOCK v3.3: ilk 30 saniyədəki POST = avtomatik yadda saxlama (saymırıq).
-        // Sonrakı POST = real təhvil -> dərhal kilidi aç.
-        if (isLockdownActive && lockAgeMs > 30000) {
-          logDebug('[Lockdown] Real submission -> kilid acilir');
+        // Sonrakı POST = real təhvil -> müvafiq testlərdə dərhal kilidi aç.
+        if (isTeacherTestSubmit && isLockdownActive && lockAgeMs > 30000) {
+          logDebug('[Lockdown] Real teacherTest submission -> kilid acilir');
           setTimeout(() => {
-            if (isLockdownActive) stopExamLockdown('https://edutime.az/app/teacher-tests');
+            if (isLockdownActive) stopExamLockdown(resolvePortalUrl('/app/teacher-tests'));
           }, 800);
         }
-        // QEYD: sayt imtahan açılan kimi də /submissions-a POST edir (avtomatik yadda saxlama).
-        // Ona görə burada kilid AÇILMIR — yalnız /results və ya /completed səhifəsinə
-        // keçid (handlePageNavigation) kilidi açır.
       }
     } catch (e) {}
   });
@@ -1462,11 +1640,11 @@ function createWindow() {
       const qaSeconds = qaArg ? parseInt(qaArg.split('=')[1], 10) : 90;
       setTimeout(() => {
         logDebug('[QA] Live lockdown test starting; auto-stop in', qaSeconds, 's');
-        startExamLockdown({ exitPin: '123456', targetUrl: 'https://edutime.az' });
+        startExamLockdown({ exitPin: '123456', targetUrl: resolvePortalUrl() });
         setTimeout(() => {
           if (isLockdownActive) {
             logDebug('[QA] Live lockdown test stopping');
-            stopExamLockdown('https://edutime.az');
+            stopExamLockdown(resolvePortalUrl());
           }
         }, (Number.isFinite(qaSeconds) ? qaSeconds : 90) * 1000);
       }, 5000);
@@ -1478,14 +1656,72 @@ function createWindow() {
       ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
       ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 4px; }
       ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+      html.edutime-desktop .app-header,
+      html.edutime-desktop [data-edutime-header="true"] {
+        padding-right: 148px !important;
+        -webkit-app-region: drag;
+      }
+      html.edutime-desktop .app-header button,
+      html.edutime-desktop .app-header a,
+      html.edutime-desktop .app-header input,
+      html.edutime-desktop .app-header [role="button"],
+      html.edutime-desktop .app-header .ant-btn,
+      html.edutime-desktop .app-header .ant-dropdown-trigger,
+      html.edutime-desktop [data-edutime-header="true"] button,
+      html.edutime-desktop [data-edutime-header="true"] a,
+      html.edutime-desktop [data-edutime-header="true"] input,
+      html.edutime-desktop [data-edutime-header="true"] [role="button"],
+      html.edutime-desktop [data-edutime-header="true"] .ant-btn,
+      html.edutime-desktop [data-edutime-header="true"] .ant-dropdown-trigger,
+      html.edutime-desktop .no-drag {
+        -webkit-app-region: no-drag;
+      }
+      html.edutime-desktop-maximized:not(.edutime-lockdown),
+      html.edutime-desktop-maximized:not(.edutime-lockdown) body {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+        box-sizing: border-box !important;
+      }
+      html.edutime-lockdown,
+      html.edutime-lockdown body {
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        overflow: hidden !important;
+      }
     `);
 
-    mainWindow.webContents.executeJavaScript(`
-      window.__IS_EDUTIME_DESKTOP__ = true;
-      window.__IS_EDUTIME_LAB__ = true;
-      window.__EDUTIME_CLIENT_VERSION__ = '3.2.0';
-      try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready')); } catch(e) {}
-    `);
+    const syncWindowStateToDom = () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      const isMax = Boolean(mainWindow.isMaximized());
+      mainWindow.webContents.executeJavaScript(`
+        window.__IS_EDUTIME_DESKTOP__ = true;
+        window.__IS_EDUTIME_LAB__ = true;
+        window.__EDUTIME_CLIENT_VERSION__ = '3.2.9';
+        window.__EDUTIME_DESKTOP_MAXIMIZED__ = ${isMax};
+        if (document.documentElement) {
+          document.documentElement.classList.add('edutime-desktop');
+          document.documentElement.classList.toggle('edutime-desktop-maximized', ${isMax});
+          document.documentElement.classList.toggle('edutime-lockdown', ${Boolean(isLockdownActive)});
+        }
+        try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready')); } catch(e) {}
+      `).catch(() => {});
+    };
+    syncWindowStateToDom();
+  });
+
+  mainWindow.on('maximize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.executeJavaScript(
+      "document.documentElement && document.documentElement.classList.add('edutime-desktop-maximized');"
+    ).catch(() => {});
+  });
+  mainWindow.on('unmaximize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.executeJavaScript(
+      "document.documentElement && document.documentElement.classList.remove('edutime-desktop-maximized');"
+    ).catch(() => {});
   });
 
   // HARD-LOCK v3.1: ESC ilə tam ekrandan çıxmağın qarşısı
@@ -1556,13 +1792,20 @@ function createWindow() {
     setTimeout(() => { try { mainWindow.restore(); mainWindow.focus(); } catch (er) {} }, 100);
   });
 
-  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
-    logDebug('mainWindow: did-fail-load', errorCode, errorDescription);
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed() && !hasMainWindowShown) {
-        loadTarget(mainWindow, initialUrl);
-      }
-    }, 2000);
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    logDebug('mainWindow: did-fail-load', errorCode, errorDescription, validatedURL, 'mainFrame=' + isMainFrame);
+    if (!isMainFrame || errorCode === -3) return;
+    if (String(validatedURL || '').startsWith('http')) {
+      setTimeout(() => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        const currentUrl = mainWindow.webContents.getURL() || '';
+        if (!currentUrl || currentUrl.startsWith('chrome-error://') || !hasMainWindowShown) {
+          logDebug('mainWindow: portal unreachable -> switching to offline launcher fallback');
+          loadTarget(mainWindow, 'launcher://home?offline=1');
+          transitionToMainWindow();
+        }
+      }, 1500);
+    }
   });
 
   // Focus trap during lockdown
@@ -1592,15 +1835,29 @@ function createWindow() {
     try { parsed = new URL(url); } catch (e) { event.preventDefault(); return; }
     const host = (parsed.hostname || '').toLowerCase();
     const isLocalLabHost = isLabExamMode && (host === '127.0.0.1' || host === 'localhost');
-    const allowedHost = isLocalLabHost || ['edutime.az', 'www.edutime.az', 'demo.edutime.az', 'tehsil.az', 'www.tehsil.az', 'edutime.edu.az', 'tehsil.edu.az'].includes(host);
+    const allowedHost = isAllowedPortalHost(host, isLocalLabHost);
     if (!allowedHost) {
       logDebug('[Lockdown] Blocked external navigation:', url);
       event.preventDefault();
       return;
     }
     const pathname = (parsed.pathname || '').toLowerCase();
-    const isAllowedResult = pathname.includes('/results') || pathname.includes('/result') || pathname.includes('/completed');
-    const isExamTaking = pathname.includes('/teacher-test/') || pathname.includes('/taking') || pathname.includes('/simulator/') || pathname.includes('/cert-exam');
+    const isAllowedResult =
+      pathname.includes('/results') ||
+      pathname.includes('/result') ||
+      pathname.includes('/exam-result') ||
+      pathname.includes('/lab-results') ||
+      pathname.includes('/completed');
+    const isExamTaking =
+      pathname.includes('/teacher-test') ||
+      pathname.includes('/app/test/') ||
+      pathname.includes('/app/sinaq/') ||
+      pathname.includes('/taking') ||
+      pathname.includes('/simulator/') ||
+      pathname.includes('/exam-simulator/') ||
+      pathname.includes('/cert-exam') ||
+      pathname.includes('/cert-imtahani') ||
+      (pathname.includes('/app/course/') && (pathname.includes('/exam/') || pathname.includes('/assignment/')));
 
     if (!canUnlockByNavigation && !isAllowedResult && !isExamTaking) {
       logDebug('[Lockdown] Blocked will-navigate attempt away from active exam to:', url);
@@ -1627,11 +1884,25 @@ function createWindow() {
     try { parsed = new URL(url); } catch (e) { return; }
     const host = (parsed.hostname || '').toLowerCase();
     const isLocalLabHost = isLabExamMode && (host === '127.0.0.1' || host === 'localhost');
-    const allowedHost = isLocalLabHost || ['edutime.az', 'www.edutime.az', 'demo.edutime.az', 'tehsil.az', 'www.tehsil.az', 'edutime.edu.az', 'tehsil.edu.az'].includes(host);
+    const allowedHost = isAllowedPortalHost(host, isLocalLabHost);
     const pathname = (parsed.pathname || '').toLowerCase();
 
-    const isResultOrFinish = pathname.includes('/results') || pathname.includes('/result') || pathname.includes('/completed');
-    const isExamTaking = pathname.includes('/teacher-test/') || pathname.includes('/taking') || pathname.includes('/simulator/') || pathname.includes('/cert-exam');
+    const isResultOrFinish =
+      pathname.includes('/results') ||
+      pathname.includes('/result') ||
+      pathname.includes('/exam-result') ||
+      pathname.includes('/lab-results') ||
+      pathname.includes('/completed');
+    const isExamTaking =
+      pathname.includes('/teacher-test') ||
+      pathname.includes('/app/test/') ||
+      pathname.includes('/app/sinaq/') ||
+      pathname.includes('/taking') ||
+      pathname.includes('/simulator/') ||
+      pathname.includes('/exam-simulator/') ||
+      pathname.includes('/cert-exam') ||
+      pathname.includes('/cert-imtahani') ||
+      (pathname.includes('/app/course/') && (pathname.includes('/exam/') || pathname.includes('/assignment/')));
     const submissionRecent = submissionSeenAt > 0 && (Date.now() - submissionSeenAt) < SUBMISSION_UNLOCK_WINDOW_MS;
 
     if (!allowedHost) {
@@ -1709,7 +1980,7 @@ function createWindow() {
     }
   });
 
-  // Popup & New Window Handler (Handle edutime-lab:// internally, deny during exam lockdown)
+  // Smart Popup & External Window Handler
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isLockdownActive) {
       logDebug('[Lockdown] Blocked popup/window.open attempt during exam to:', url);
@@ -1719,22 +1990,119 @@ function createWindow() {
       loadTarget(mainWindow, parseEduTimeDeepLink(url));
       return { action: 'deny' };
     }
-    return {
-      action: 'allow',
-      overrideBrowserWindowOptions: {
-        frame: true,
-        autoHideMenuBar: true,
-        modal: false,
-        alwaysOnTop: true,
-        width: 600,
-        height: 700,
-        webPreferences: {
-          devTools: false,
-          nodeIntegration: false,
-          contextIsolation: true
+
+    // Print / blank popups
+    if (!url || url === 'about:blank') {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          frame: true,
+          autoHideMenuBar: true,
+          modal: false,
+          alwaysOnTop: false,
+          width: 960,
+          height: 760,
+          webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            devTools: false,
+            nodeIntegration: false,
+            contextIsolation: true
+          }
+        }
+      };
+    }
+
+    let parsed = null;
+    try {
+      const current = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
+      parsed = url.startsWith('/') ? new URL(url, current || resolvePortalUrl()) : new URL(url);
+    } catch (_) {
+      return { action: 'deny' };
+    }
+
+    const host = (parsed.hostname || '').toLowerCase();
+    const isInternalPortal = isAllowedPortalHost(host, true);
+    const isOAuthOrPayment =
+      host === 'accounts.google.com' ||
+      host.endsWith('.google.com') ||
+      host.includes('payriff') ||
+      host.includes('epoint') ||
+      host.includes('epayment') ||
+      host.includes('kapitalbank') ||
+      host.includes('pashabank') ||
+      host.includes('3ds') ||
+      host.includes('acs');
+
+    if (isInternalPortal) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          frame: true,
+          autoHideMenuBar: true,
+          modal: false,
+          alwaysOnTop: false,
+          width: 1200,
+          height: 800,
+          backgroundColor: '#0b0f19',
+          webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            devTools: false,
+            nodeIntegration: false,
+            contextIsolation: true
+          }
+        }
+      };
+    }
+
+    if (isOAuthOrPayment) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          frame: true,
+          autoHideMenuBar: true,
+          modal: false,
+          alwaysOnTop: false,
+          width: 960,
+          height: 740,
+          backgroundColor: '#ffffff',
+          webPreferences: {
+            devTools: false,
+            nodeIntegration: false,
+            contextIsolation: true
+          }
+        }
+      };
+    }
+
+    // 3rd-party links (YouTube, Google Drive, external PDFs/docs, etc.) open in system browser
+    if (['https:', 'http:'].includes(parsed.protocol)) {
+      shell.openExternal(parsed.toString()).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('did-create-window', (childWindow, details) => {
+    const notifyPaymentIfMatched = (targetUrl) => {
+      try {
+        const lower = String(targetUrl || '').toLowerCase();
+        if (lower.includes('payment-result') || lower.includes('paymentresult') || lower.includes('orderid=')) {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('edutime:payment-completed', { url: targetUrl });
+          }
+        }
+      } catch (_) {}
+    };
+
+    childWindow.webContents.on('did-navigate', (_e, navUrl) => notifyPaymentIfMatched(navUrl));
+    childWindow.webContents.on('did-redirect-navigation', (_e, navUrl) => notifyPaymentIfMatched(navUrl));
+    childWindow.on('closed', () => {
+      const initialChildUrl = String(details?.url || '').toLowerCase();
+      if (initialChildUrl.includes('payriff') || initialChildUrl.includes('epoint') || initialChildUrl.includes('payment')) {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('edutime:payment-completed', { url: details?.url || '' });
         }
       }
-    };
+    });
   });
 }
 

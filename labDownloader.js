@@ -4,7 +4,7 @@ const http = require('http');
 const https = require('https');
 const { URL } = require('url');
 
-let CLIENT_VERSION = '3.3.0';
+let CLIENT_VERSION = '3.3.2';
 try {
   CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
 } catch (_) {}

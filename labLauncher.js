@@ -9,7 +9,7 @@ const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
 
-let CLIENT_VERSION = '3.3.1';
+let CLIENT_VERSION = '3.3.2';
 try {
   CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
 } catch (_) {}
@@ -1310,7 +1310,250 @@ foreach ($p in $procs) {
     });
   }
 
+  _patchInstalledWhpxBundle(bundleDir, { isRhcsa = true } = {}) {
+    if (!bundleDir) return;
+    const appDir = path.join(bundleDir, 'app');
+    if (!fs.existsSync(appDir)) return;
+
+    // 1. Patch virsh.py: resilient Windows overlay deletion + orphan QEMU cleanup on destroy/rebuild
+    try {
+      const virshPath = path.join(appDir, 'virsh.py');
+      if (fs.existsSync(virshPath)) {
+        let virshSrc = fs.readFileSync(virshPath, 'utf8');
+        if (!virshSrc.includes('_EDUTIME_VIRSH_REBUILD_FIX_V1')) {
+          let changed = false;
+
+          const oldOverlayRe = /        if recreate and os\.path\.exists\(overlay_file\):\r?\n(?:            .*\r?\n){1,8}?                    time\.sleep\([^)]+\)\r?\n        if not os\.path\.isfile\(overlay_file\):/;
+          const newOverlayBlock = [
+            '        if recreate and os.path.exists(overlay_file):',
+            '            # _EDUTIME_VIRSH_REBUILD_FIX_V1',
+            '            for _ in range(30):',
+            '                try:',
+            '                    os.remove(overlay_file)',
+            '                    break',
+            '                except OSError:',
+            '                    time.sleep(0.25)',
+            '            if os.path.exists(overlay_file):',
+            '                _stale_overlay = f"{overlay_file}.stale.{int(time.time() * 1000)}"',
+            '                try:',
+            '                    os.replace(overlay_file, _stale_overlay)',
+            '                except OSError:',
+            '                    pass',
+            '            if os.path.exists(overlay_file):',
+            '                raise RuntimeError(f"Overlay disk is locked and could not be replaced: {overlay_file}")',
+            '        if not os.path.isfile(overlay_file):'
+          ].join('\n');
+          if (oldOverlayRe.test(virshSrc)) {
+            virshSrc = virshSrc.replace(oldOverlayRe, newOverlayBlock);
+            changed = true;
+          }
+
+          const oldDestroyAnchor = '        for _ in range(25):\n            if not _is_pid_alive(pid):\n                break\n            time.sleep(0.1)\n    if os.path.exists(cfg["pid"]):';
+          const oldDestroyAnchorCrlf = oldDestroyAnchor.replace(/\n/g, '\r\n');
+          const destroyWinCleanup = [
+            '        for _ in range(25):',
+            '            if not _is_pid_alive(pid):',
+            '                break',
+            '            time.sleep(0.1)',
+            '    if IS_WIN:',
+            '        try:',
+            '            _run_leaf = os.path.basename(os.path.normpath(RUN_DIR)).replace("\'", "\'\'")',
+            '            _vm_tag = str(vm_name).replace("\'", "\'\'")',
+            '            _ps_cmd = (',
+            '                "Get-CimInstance Win32_Process -Filter \\"Name LIKE \'qemu%\'\\" "',
+            '                "| Where-Object { $_.CommandLine -like \'*" + _run_leaf + "*\' -and $_.CommandLine -like \'*" + _vm_tag + "*\' } "',
+            '                "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+            '            )',
+            '            subprocess.run(',
+            '                ["powershell", "-NoProfile", "-Command", _ps_cmd],',
+            '                capture_output=True,',
+            '                timeout=6,',
+            '                creationflags=CREATE_NO_WINDOW,',
+            '            )',
+            '            time.sleep(0.3)',
+            '        except Exception:',
+            '            pass',
+            '    if os.path.exists(cfg["pid"]):'
+          ].join('\n');
+          if (virshSrc.includes(oldDestroyAnchor)) {
+            virshSrc = virshSrc.replace(oldDestroyAnchor, destroyWinCleanup);
+            changed = true;
+          } else if (virshSrc.includes(oldDestroyAnchorCrlf)) {
+            virshSrc = virshSrc.replace(oldDestroyAnchorCrlf, destroyWinCleanup);
+            changed = true;
+          }
+
+          if (changed) {
+            fs.writeFileSync(virshPath, virshSrc, 'utf8');
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[labLauncher] virsh.py patch error:', e?.message || e);
+    }
+
+    // 2. Patch backend.py: reboot before RHCSA check, sync flush, live wait, and rebuild SSH/error handling
+    try {
+      const backendPath = path.join(appDir, 'backend.py');
+      if (fs.existsSync(backendPath)) {
+        let backendSrc = fs.readFileSync(backendPath, 'utf8');
+        if (!backendSrc.includes('_EDUTIME_BACKEND_REBOOT_REBUILD_V1')) {
+          let changed = false;
+
+          if (isRhcsa) {
+            const oldRebootFlag = 'REBOOT_BEFORE_CHECK = os.environ.get("RHCSA_REBOOT_BEFORE_CHECK", "0") == "1"';
+            if (backendSrc.includes(oldRebootFlag)) {
+              backendSrc = backendSrc.replace(
+                oldRebootFlag,
+                'REBOOT_BEFORE_CHECK = os.environ.get("RHCSA_REBOOT_BEFORE_CHECK", "1") == "1"  # _EDUTIME_BACKEND_REBOOT_REBUILD_V1'
+              );
+              changed = true;
+            }
+
+            const oldRebootFnsRe = /def _reboot_vm_now\(sid, vm_id\):[\s\S]*?return False/;
+            const newRebootFns = [
+              'def _reboot_vm_now(sid, vm_id):',
+              '    # _EDUTIME_BACKEND_REBOOT_REBUILD_V1',
+              '    vm_name = VM_NAMES.get(vm_id, vm_id)',
+              '    _emit_progress(sid, vm_id, f"[{vm_name}] Disk keşi yazılır (sync)...")',
+              '    try:',
+              '        _serial_run_and_read(None, vm_id, "sync; sleep 1", marker_end="__EDUSYNC_DONE__", timeout=12)',
+              '    except Exception:',
+              '        pass',
+              '    _emit_progress(sid, vm_id, f"[{vm_name}] Reboot edilir (persistent config audit)...")',
+              '    r = _call_virsh("reset", vm_name, timeout=20)',
+              '    if r["rc"] != 0:',
+              '        _call_virsh("destroy", vm_name, timeout=20)',
+              '        _call_virsh("start", vm_name, timeout=20)',
+              '    if vm_id in _readiness_state:',
+              '        _readiness_state[vm_id]["ssh_ok"] = False',
+              '        _readiness_state[vm_id]["serial_ok"] = False',
+              '    eventlet.sleep(6)',
+              '',
+              '',
+              'def _serial_wait_ready(_sid, vm_id, timeout=180):',
+              '    vm_name = VM_NAMES.get(vm_id, vm_id)',
+              '    deadline = time.time() + timeout',
+              '    while time.time() < deadline:',
+              '        if _probe_serial_prompt_nonblocking(vm_id):',
+              '            if vm_id in _readiness_state:',
+              '                _readiness_state[vm_id]["serial_ok"] = True',
+              '            _emit_progress(_sid, vm_id, f"[{vm_name}] Sistem açıldı! Tapşırıqlar yoxlanılır...")',
+              '            eventlet.sleep(2)',
+              '            return True',
+              '        _rem = max(0, int(deadline - time.time()))',
+              '        _emit_progress(_sid, vm_id, f"[{vm_name}] Reboot tamamlanması gözlənilir... ({_rem}s)")',
+              '        eventlet.sleep(2)',
+              '    return False'
+            ].join('\n');
+            if (oldRebootFnsRe.test(backendSrc)) {
+              backendSrc = backendSrc.replace(oldRebootFnsRe, newRebootFns);
+              changed = true;
+            }
+          }
+
+          const oldRebuildRe = /    if action == "rebuild":\r?\n(?:        .*\r?\n){1,9}?        \}/;
+          const newRebuildBlock = [
+            '    if action == "rebuild":',
+            '        # _EDUTIME_BACKEND_REBOOT_REBUILD_V1',
+            '        ex = str(EXAM_ID)',
+            '        for _k in [k for k in list(sessions) if k.endswith(f":{vm_id}")]:',
+            '            try:',
+            '                sessions[_k].close()',
+            '            except Exception:',
+            '                pass',
+            '            sessions.pop(_k, None)',
+            '        if vm_id in _readiness_state:',
+            '            _readiness_state[vm_id]["ssh_ok"] = False',
+            '            _readiness_state[vm_id]["serial_ok"] = False',
+            '        with _revert_lock:',
+            '            mode = _restore_vm(vm_name, ex)',
+            '        if mode == "error":',
+            '            return {',
+            '                "ok": False,',
+            '                "mode": mode,',
+            '                "msg": f"{vm_name} rebuild edilə bilmədi (disk kilidi və ya snapshot xətası). Yenidən cəhd edin.",',
+            '            }',
+            '        _vm_states[vm_id] = "running"',
+            '        return {',
+            '            "ok": True,',
+            '            "mode": mode,',
+            '            "msg": f"{vm_name} Exam {ex} üçün sıfır (0) vəziyyətinə gətirildi. SSH ~30-60 san ərzində hazır olacaq.",',
+            '        }'
+          ].join('\n');
+          if (oldRebuildRe.test(backendSrc)) {
+            backendSrc = backendSrc.replace(oldRebuildRe, newRebuildBlock);
+            changed = true;
+          }
+
+          const oldExamReset = [
+            '    try:',
+            '        with _revert_lock:',
+            '            _restore_both_parallel(ex)',
+            '    finally:',
+            '        _env_preparing[0] = False',
+            '    _vm_states["vm1"] = "running"',
+            '    _vm_states["vm2"] = "running"',
+            '    with _bulk_results_lock:',
+            '        _bulk_results.clear()',
+            '        _save_bulk_results()',
+            '    return jsonify({',
+            '        "ok": True,',
+            '        "msg": f"Hər iki VM (node1 və node2) Exam {ex} üçün sıfır (0) vəziyyətinə gətirildi. SSH ~1 dəqiqəyə hazır olacaq.",',
+            '    })'
+          ].join('\n');
+          const oldExamResetCrlf = oldExamReset.replace(/\n/g, '\r\n');
+          const newExamReset = [
+            '    for _k in list(sessions):',
+            '        try:',
+            '            sessions[_k].close()',
+            '        except Exception:',
+            '            pass',
+            '        sessions.pop(_k, None)',
+            '    _reset_res = {}',
+            '    try:',
+            '        with _revert_lock:',
+            '            _reset_res = _restore_both_parallel(ex) or {}',
+            '    finally:',
+            '        _env_preparing[0] = False',
+            '    if "error" in _reset_res.values():',
+            '        return jsonify({"ok": False, "msg": "VM-lər sıfırlanarkən xəta baş verdi. Zəhmət olmasa yenidən cəhd edin."}), 500',
+            '    _vm_states["vm1"] = "running"',
+            '    _vm_states["vm2"] = "running"',
+            '    with _bulk_results_lock:',
+            '        _bulk_results.clear()',
+            '        _save_bulk_results()',
+            '    return jsonify({',
+            '        "ok": True,',
+            '        "msg": f"Hər iki VM (node1 və node2) Exam {ex} üçün sıfır (0) vəziyyətinə gətirildi. SSH ~30-60 san ərzində hazır olacaq.",',
+            '    })'
+          ].join('\n');
+          if (backendSrc.includes(oldExamReset)) {
+            backendSrc = backendSrc.replace(oldExamReset, newExamReset);
+            changed = true;
+          } else if (backendSrc.includes(oldExamResetCrlf)) {
+            backendSrc = backendSrc.replace(oldExamResetCrlf, newExamReset);
+            changed = true;
+          }
+
+          if (changed) {
+            fs.writeFileSync(backendPath, backendSrc, 'utf8');
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[labLauncher] backend.py patch error:', e?.message || e);
+    }
+  }
+
   _spawnWhpxSupervisor({ pythonPath, bundleDir, sessDir, qemuPath, qemuImgPath, repoCacheDir, examId }) {
+    const eidLower = String(examId || '').toLowerCase();
+    const isRhcsa = !eidLower || eidLower.startsWith('rhcsa');
+    try {
+      this._patchInstalledWhpxBundle(bundleDir, { isRhcsa });
+    } catch (e) {
+      console.warn('[labLauncher] bundle patch skipped:', e?.message || e);
+    }
     const supervisorScript = path.join(bundleDir, 'app', 'win_supervisor.py');
     const env = Object.assign({}, process.env, {
       RHCSA_RUN_DIR: sessDir,
@@ -1320,7 +1563,8 @@ foreach ($p in $procs) {
       RHCSA_REPO_CACHE: repoCacheDir,
       FRONTEND_PORT: '9095',
       PYTHONUNBUFFERED: '1',
-      RHCSA_EXAM_ID: String(examId || 'rhcsa-1')
+      RHCSA_EXAM_ID: String(examId || 'rhcsa-1'),
+      ...(isRhcsa ? { RHCSA_REBOOT_BEFORE_CHECK: '1' } : {})
     });
 
     this.lastVmError = '';
@@ -1674,6 +1918,387 @@ foreach ($p in $procs) {
         out = out.replace('</body>', autoOpenScript + '</body>');
       } else {
         out += autoOpenScript;
+      }
+      patched = true;
+    }
+    if ((out.includes('exam-win') || out.includes('finish-dlg') || out.includes('vcpAct')) && !out.includes('__EDUTIME_RHCSA_PATCH_V2__')) {
+      const rhcsaFixScript = `<script>
+window.__EDUTIME_RHCSA_PATCH_V2__ = true;
+(function () {
+  if (window.__edutimeRhcsaPatched) return;
+  window.__edutimeRhcsaPatched = true;
+
+  function ensureModalRoot() {
+    var root = document.getElementById('edutime-safe-dialog');
+    if (root) return root;
+    root = document.createElement('div');
+    root.id = 'edutime-safe-dialog';
+    root.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+    root.innerHTML =
+      '<div style="width:100%;max-width:440px;background:#0f172a;border:1px solid rgba(148,163,184,0.28);border-radius:14px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.65);color:#f8fafc;">' +
+        '<h3 id="edutime-sd-title" style="margin:0 0 10px;font-size:17px;font-weight:700;color:#fff;"></h3>' +
+        '<p id="edutime-sd-msg" style="margin:0 0 20px;font-size:13.5px;line-height:1.55;color:#cbd5e1;white-space:pre-line;"></p>' +
+        '<div style="display:flex;gap:10px;justify-content:flex-end;">' +
+          '<button id="edutime-sd-cancel" type="button" style="padding:8px 16px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">Ləğv et</button>' +
+          '<button id="edutime-sd-ok" type="button" style="padding:8px 18px;border-radius:8px;border:1px solid #ef4444;background:#dc2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Təsdiqlə</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(root);
+    return root;
+  }
+
+  function showSafeModal(opts) {
+    var root = ensureModalRoot();
+    var titleEl = document.getElementById('edutime-sd-title');
+    var msgEl = document.getElementById('edutime-sd-msg');
+    var cancelBtn = document.getElementById('edutime-sd-cancel');
+    var okBtn = document.getElementById('edutime-sd-ok');
+    titleEl.textContent = opts.title || 'Bildiriş';
+    msgEl.textContent = opts.message || '';
+    cancelBtn.style.display = opts.confirm ? 'inline-flex' : 'none';
+    okBtn.textContent = opts.okLabel || (opts.confirm ? 'Bəli' : 'OK');
+    okBtn.style.background = opts.danger === false ? '#2563eb' : '#dc2626';
+    okBtn.style.borderColor = opts.danger === false ? '#3b82f6' : '#ef4444';
+    root.style.display = 'flex';
+    okBtn.onclick = function () {
+      root.style.display = 'none';
+      if (typeof opts.onConfirm === 'function') opts.onConfirm();
+    };
+    cancelBtn.onclick = function () {
+      root.style.display = 'none';
+      if (typeof opts.onCancel === 'function') opts.onCancel();
+    };
+  }
+
+  // Override native window.alert so Kiosk alwaysOnTop screen-lock never freezes behind OS alerts
+  window.alert = function (msg) {
+    try {
+      showSafeModal({ title: 'Sistem Bildirişi', message: String(msg || ''), confirm: false, danger: false });
+    } catch (e) {}
+  };
+
+  function copyTextToClipboard(text) {
+    if (!text) return;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); });
+        return;
+      }
+    } catch (e) {}
+    fallbackCopy(text);
+  }
+
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    } catch (e) {}
+  }
+
+  function attachEduTermHandlers(tabId) {
+    try {
+      var st = typeof tabs !== 'undefined' ? tabs[tabId] : null;
+      var term = st && st.term;
+      if (!term || term.__edutimeKeysBound) return;
+      term.__edutimeKeysBound = true;
+
+      var lastNativePasteAt = 0;
+      if (term.textarea) {
+        term.textarea.addEventListener('paste', function () {
+          lastNativePasteAt = Date.now();
+        });
+      }
+
+      term.attachCustomKeyEventHandler(function (e) {
+        if (!e) return true;
+        if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return false;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].indexOf(e.key) !== -1) {
+          if (e.type === 'keydown') e.preventDefault();
+          return true;
+        }
+        var ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+        var code = e.code || '';
+        var keyLower = String(e.key || '').toLowerCase();
+        var isKeyC = (code === 'KeyC' || keyLower === 'c');
+        var isKeyV = (code === 'KeyV' || keyLower === 'v');
+
+        // Ctrl+Shift+C: Copy selection (never send SIGINT)
+        if (ctrl && e.shiftKey && isKeyC) {
+          if (e.type === 'keydown') {
+            e.preventDefault();
+            e.stopPropagation();
+            var sel = typeof term.getSelection === 'function' ? term.getSelection() : '';
+            if (sel) copyTextToClipboard(sel);
+          }
+          return false;
+        }
+
+        // Ctrl+C (without Shift): Always allow SIGINT (^C) in both local and SSH modes
+        if (ctrl && !e.shiftKey && isKeyC) {
+          return true;
+        }
+
+        // Ctrl+V / Ctrl+Shift+V: Allow clipboard paste cleanly in both SSH and local modes
+        if (ctrl && isKeyV) {
+          if (e.type === 'keydown') {
+            setTimeout(function () {
+              if (Date.now() - lastNativePasteAt > 35) {
+                try {
+                  if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+                    navigator.clipboard.readText().then(function (txt) {
+                      if (txt && typeof term.paste === 'function') term.paste(txt);
+                    }).catch(function () {});
+                  }
+                } catch (err) {}
+              }
+            }, 30);
+          }
+          return false;
+        }
+
+        return true;
+      });
+    } catch (e) {}
+  }
+
+  function pollVmAfterRebuild(vmId, nodeName) {
+    var attempts = 0;
+    var timer = setInterval(function () {
+      attempts++;
+      fetch((typeof BACKEND !== 'undefined' ? BACKEND : '') + '/api/env/ready')
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var isUp = vmId === 'vm1' ? Boolean(d && d.vm1) : Boolean(d && d.vm2);
+          if (isUp) {
+            clearInterval(timer);
+            var bodyEl = document.getElementById('vma-body');
+            if (bodyEl) {
+              bodyEl.textContent = '✅ ' + nodeName + ' yenidən başladı və SSH hazırdır!';
+            }
+          } else if (attempts >= 45) {
+            clearInterval(timer);
+          }
+        })
+        .catch(function () {
+          if (attempts >= 45) clearInterval(timer);
+        });
+    }, 2000);
+  }
+
+  function disconnectVmTab(vmId) {
+    try {
+      var st = typeof vmState !== 'undefined' ? vmState[vmId] : null;
+      var tabId = typeof vmTabMap !== 'undefined' ? vmTabMap[vmId] : null;
+      if (tabId && typeof tabs !== 'undefined' && tabs[tabId]) {
+        tabs[tabId].connected = false;
+        tabs[tabId].mode = 'local';
+        if (typeof setTabDot === 'function') setTabDot(tabId, 'disc');
+        if (tabs[tabId].term) {
+          tabs[tabId].term.writeln('\\r\\n\\x1b[33m[' + (vmId === 'vm1' ? 'node1' : 'node2') + ' → 0 vəziyyətinə qaytarıldı, VM açılır...]\\x1b[0m');
+          if (typeof showPrompt === 'function') showPrompt(tabId);
+        }
+      }
+      if (st) st.connected = false;
+      if (typeof setSt === 'function') setSt(vmId, 'disc');
+    } catch (e) {}
+  }
+
+  function installOverrides() {
+    // 1. Wrap initTermTab & bind existing tabs for Ctrl+C / Ctrl+Shift+C / Ctrl+V
+    if (typeof window.initTermTab === 'function' && !window.initTermTab.__edutimeWrapped) {
+      var origInit = window.initTermTab;
+      window.initTermTab = function (tabId) {
+        var r = origInit.apply(this, arguments);
+        attachEduTermHandlers(tabId);
+        return r;
+      };
+      window.initTermTab.__edutimeWrapped = true;
+    }
+    try {
+      if (typeof tabs === 'object' && tabs) {
+        Object.keys(tabs).forEach(function (tId) { attachEduTermHandlers(tId); });
+      }
+    } catch (e) {}
+
+    // 2. Replace confirm() in vcpAct('rebuild') so screen-locked mode works cleanly
+    if (typeof window.vcpAct === 'function' && !window.vcpAct.__edutimeWrapped) {
+      var origVcpAct = window.vcpAct;
+      window.vcpAct = function (action, vmId) {
+        if (action !== 'rebuild') {
+          return origVcpAct.apply(this, arguments);
+        }
+        var boxEl = document.getElementById('vcp-box');
+        var _vmId = vmId || (boxEl && boxEl.dataset && boxEl.dataset.vmid) || (typeof _vcpActiveVm !== 'undefined' ? _vcpActiveVm : 'vm1') || 'vm1';
+        var _nodeName = _vmId === 'vm1' ? 'node1' : 'node2';
+        if (typeof closeDlg === 'function') closeDlg('vm-ctrl-dlg');
+        showSafeModal({
+          title: 'VM Rebuild (Sıfırla)',
+          message: '⚠️ ' + _nodeName + ' VM-i imtahanın ilkin (0) vəziyyətinə qaytarmaq istəyirsiniz?\\nBütün dəyişikliklər sıfırlanacaq!',
+          confirm: true,
+          okLabel: 'Rebuild Et',
+          onConfirm: function () {
+            if (typeof showVMActionMsg === 'function') {
+              showVMActionMsg('Rebuild', '⏳ ' + _nodeName + ' 0 vəziyyətinə qaytarılır...');
+            }
+            var backendBase = typeof BACKEND !== 'undefined' ? BACKEND : '';
+            fetch(backendBase + '/api/vm/' + _vmId + '/rebuild', { method: 'POST' })
+              .then(function (r) { return r.json(); })
+              .then(function (data) {
+                var bodyEl = document.getElementById('vma-body');
+                if (data && data.ok) {
+                  disconnectVmTab(_vmId);
+                  if (bodyEl) {
+                    bodyEl.textContent = '✅ ' + data.msg + '\\n\\n⏳ VM-in açılması gözlənilir...';
+                  }
+                  pollVmAfterRebuild(_vmId, _nodeName);
+                } else {
+                  if (bodyEl) bodyEl.textContent = '❌ ' + ((data && data.msg) || 'Rebuild uğursuz oldu');
+                }
+              })
+              .catch(function (err) {
+                var bodyEl = document.getElementById('vma-body');
+                if (bodyEl) bodyEl.textContent = '❌ ' + (err && err.message ? err.message : 'Server xətası');
+              });
+          }
+        });
+      };
+      window.vcpAct.__edutimeWrapped = true;
+    }
+
+    // 3. Replace confirm() in resetAllVMsToZero()
+    if (typeof window.resetAllVMsToZero === 'function' && !window.resetAllVMsToZero.__edutimeWrapped) {
+      window.resetAllVMsToZero = function () {
+        showSafeModal({
+          title: 'Bütün VM-ləri Sıfırla',
+          message: '⚠️ Hər iki VM-i (node1 və node2) imtahanın ilkin (0) vəziyyətinə qaytarmaq istəyirsiniz?\\nBütün dəyişikliklər sıfırlanacaq!',
+          confirm: true,
+          okLabel: 'Hamısını Sıfırla',
+          onConfirm: function () {
+            if (typeof closeDlg === 'function') closeDlg('vm-sel-dlg');
+            if (typeof showVMActionMsg === 'function') showVMActionMsg('Reset All', '⏳ Hər iki VM 0 vəziyyətinə qaytarılır...');
+            var backendBase = typeof BACKEND !== 'undefined' ? BACKEND : '';
+            fetch(backendBase + '/api/exam/reset', { method: 'POST' })
+              .then(function (r) { return r.json(); })
+              .then(function (data) {
+                var bodyEl = document.getElementById('vma-body');
+                if (bodyEl) bodyEl.textContent = (data && data.ok) ? ('✅ ' + data.msg) : ('❌ ' + ((data && data.msg) || 'Xəta'));
+                if (data && data.ok) {
+                  disconnectVmTab('vm1');
+                  disconnectVmTab('vm2');
+                }
+              })
+              .catch(function (err) {
+                var bodyEl = document.getElementById('vma-body');
+                if (bodyEl) bodyEl.textContent = '❌ ' + (err && err.message ? err.message : 'Server xətası');
+              });
+          }
+        });
+      };
+      window.resetAllVMsToZero.__edutimeWrapped = true;
+    }
+
+    // 4. Replace confirm() in switchExamDirect(num)
+    if (typeof window.switchExamDirect === 'function' && !window.switchExamDirect.__edutimeWrapped) {
+      var origSwitch = window.switchExamDirect;
+      window.switchExamDirect = function (num) {
+        var cur = new URLSearchParams(window.location.search).get('exam') || '1';
+        if (cur === String(num)) return;
+        showSafeModal({
+          title: 'İmtahanı Dəyiş',
+          message: 'RHCSA Exam ' + num + '-ə keçmək istəyirsiniz? Node 1 və Node 2 Exam ' + num + ' təmiz snapshot-una qaytarılacaq.',
+          confirm: true,
+          okLabel: 'Keçid Et',
+          onConfirm: function () {
+            var oldConfirm = window.confirm;
+            window.confirm = function () { return true; };
+            try { origSwitch(num); } finally { window.confirm = oldConfirm; }
+          }
+        });
+      };
+      window.switchExamDirect.__edutimeWrapped = true;
+    }
+
+    // 5. Update finish confirm text to mention reboot + notify parent when results render + fix Exit Exam
+    var finishConfirmP = document.querySelector('#finish-confirm p');
+    if (finishConfirmP && !finishConfirmP.dataset.eduUpdated) {
+      finishConfirmP.dataset.eduUpdated = '1';
+      finishConfirmP.textContent = 'Node 1 və Node 2 əvvəlcə reboot ediləcək (qalıcı konfiqurasiyaları yoxlamaq üçün), sonra bütün tapşırıqlar avtomatlaşdırılmış testlərlə yoxlanılacaq və RHCSA hesabatı göstəriləcək.';
+    }
+
+    if (typeof window.renderResultsDashboard === 'function' && !window.renderResultsDashboard.__edutimeWrapped) {
+      var origRender = window.renderResultsDashboard;
+      window.renderResultsDashboard = function (resultsMap) {
+        var out = origRender.apply(this, arguments);
+        try {
+          if (window.parent && window.parent !== window) {
+            var exN = new URLSearchParams(window.location.search).get('exam') || '1';
+            window.parent.postMessage({
+              type: 'EDUTIME_MOCK_GRADED',
+              examId: 'rhcsa-' + exN
+            }, '*');
+          }
+        } catch (e) {}
+        return out;
+      };
+      window.renderResultsDashboard.__edutimeWrapped = true;
+    }
+
+    // Fix Finish Results Exit button: NEVER load /app/exam-simulators inside the 127.0.0.1 iframe!
+    window.handleExitExam = async function () {
+      var btn = document.getElementById('rhcsa-exit-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Çıxılır...';
+        btn.style.opacity = '0.7';
+      }
+      var exN = new URLSearchParams(window.location.search).get('exam') || '1';
+      var backendBase = typeof BACKEND !== 'undefined' ? BACKEND : '';
+      try { sessionStorage.removeItem('exam_completed'); } catch (e) {}
+      try { sessionStorage.removeItem('rhcsa_entered_exam' + exN); } catch (e) {}
+      try {
+        fetch(backendBase + '/api/session/end?exam=' + exN, { method: 'POST', keepalive: true }).catch(function () {});
+      } catch (e) {}
+      try { if (typeof socket !== 'undefined' && socket) socket.disconnect(); } catch (e) {}
+
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({
+            type: 'EDUTIME_MOCK_EXIT',
+            examId: 'rhcsa-' + exN,
+            completed: true
+          }, '*');
+        } catch (e) {}
+        return;
+      }
+
+      if (window.eduTimeAPI && typeof window.eduTimeAPI.stopLocalLabExam === 'function') {
+        try {
+          await window.eduTimeAPI.stopLocalLabExam('rhcsa-' + exN, null);
+        } catch (e) {}
+        return;
+      }
+      try { window.close(); } catch (e) {}
+    };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installOverrides);
+  } else {
+    installOverrides();
+  }
+  setTimeout(installOverrides, 400);
+})();
+</script>`;
+      if (out.includes('</body>')) {
+        out = out.replace('</body>', rhcsaFixScript + '</body>');
+      } else {
+        out += rhcsaFixScript;
       }
       patched = true;
     }

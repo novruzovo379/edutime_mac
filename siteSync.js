@@ -4,7 +4,7 @@ const http = require('http');
 const https = require('https');
 const { URL } = require('url');
 
-let CLIENT_VERSION = '3.3.0';
+let CLIENT_VERSION = '3.3.2';
 try {
   CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
 } catch (_) {}
@@ -245,7 +245,7 @@ async function checkOfflineAccess({ token = '', siteBase = '', userDataDir = '' 
   };
 }
 
-async function triggerMockExamGradeAndWait(examNum, maxWaitMs = 110000) {
+async function triggerMockExamGradeAndWait(examNum, maxWaitMs = 220000) {
   try {
     const existing = await requestJson(`http://127.0.0.1:9095/api/results?exam=${examNum}`, 'GET', null, {}, 3000);
     if (existing.data && existing.data.vm1_done && existing.data.vm2_done) {
@@ -434,7 +434,7 @@ async function syncLabResultToSite(options = {}) {
     terminatedByProctor = false,
     autoGradeIfMissing = false,
     allowPartial = false,
-    maxGradeWaitMs = 110000,
+    maxGradeWaitMs = 220000,
     siteBase = ''
   } = options;
 

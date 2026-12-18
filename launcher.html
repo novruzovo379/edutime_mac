@@ -186,7 +186,7 @@
     <div class="brand">
       <div class="brand-badge">ET</div>
       <span>EduTime</span>
-      <span class="version-tag">v3.3.1</span>
+      <span class="version-tag">v3.3.2</span>
       <span id="sessionBadge" class="version-tag" style="display:none;color:#38bdf8;border-color:rgba(56,189,248,0.35);">Sessiya: --</span>
     </div>
     <div class="top-actions">
@@ -301,7 +301,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:12px;">
         <div style="font-family:monospace;font-size:16px;font-weight:900;color:#38bdf8;" id="examTimer">03:00:00</div>
-        <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>Bitir və Çıx</button>
+        <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false, { autoGradeIfMissing: false })"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Çıx</button>
       </div>
     </div>
     <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
@@ -317,7 +317,7 @@
           <button class="btn btn-danger" onclick="finishExamAndUnlock(true)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Dayandır və Geri Qayıt</button>
         </div>
       </div>
-      <iframe id="labWebFrame" style="width:100%;height:100%;border:none;background:#000;display:none;"></iframe>
+      <iframe id="labWebFrame" allow="clipboard-read; clipboard-write; fullscreen" style="width:100%;height:100%;border:none;background:#000;display:none;"></iframe>
     </div>
   </div>
 
@@ -1080,7 +1080,7 @@
     }
 
     let isFinishingExam = false;
-    async function finishExamAndUnlock(forced = false) {
+    async function finishExamAndUnlock(forced = false, opts = {}) {
       if (isFinishingExam) return;
       isFinishingExam = true;
       try {
@@ -1088,6 +1088,7 @@
         clearInterval(vmReadyPollInt);
         clearInterval(resultSyncInt);
 
+        const autoGradeIfMissing = Boolean(opts.autoGradeIfMissing);
         const overlay = document.getElementById('vmBootOverlay');
         const syncMeta = (!forced && currentExamId && (!overlay || overlay.style.display === 'none'))
           ? {
@@ -1096,17 +1097,22 @@
               authToken: tokenParam,
               siteBase: siteUrlParam,
               startedAt: examStartedAtMs,
-              terminatedByProctor: false
+              terminatedByProctor: false,
+              autoGradeIfMissing
             }
           : null;
 
-        if (syncMeta) {
+        if (syncMeta || !forced) {
           if (overlay) overlay.style.display = 'flex';
           const titleEl = document.getElementById('vmBootTitle');
           const subEl = document.getElementById('vmBootSub');
           const elapEl = document.getElementById('vmBootElapsed');
-          if (titleEl) titleEl.textContent = 'Nəticələr hesablanır...';
-          if (subEl) subEl.textContent = 'node1 və node2 tapşırıqları yoxlanılır və sayta yazılır. Zəhmət olmasa gözləyin.';
+          if (titleEl) titleEl.textContent = autoGradeIfMissing ? 'Nəticələr hesablanır...' : 'İmtahan bağlanır...';
+          if (subEl) {
+            subEl.textContent = autoGradeIfMissing
+              ? 'node1 və node2 tapşırıqları yoxlanılır və sayta yazılır. Zəhmət olmasa gözləyin.'
+              : 'Virtual maşınlar dayandırılır və nəticələr yadda saxlanılır. Zəhmət olmasa gözləyin.';
+          }
           if (elapEl) elapEl.textContent = '';
         }
 
@@ -1131,6 +1137,17 @@
       }
     }
 
+    window.addEventListener('message', (ev) => {
+      const msg = ev?.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (!document.body.classList.contains('exam-active')) return;
+      if (msg.type === 'EDUTIME_MOCK_GRADED' || msg.type === 'EDUTIME_TASK_FINISH') {
+        syncResultsNow();
+      } else if (msg.type === 'EDUTIME_MOCK_EXIT') {
+        finishExamAndUnlock(false, { autoGradeIfMissing: false });
+      }
+    });
+
     function startExamTimer() {
       clearInterval(examTimerInt);
       examSecondsLeft = 10800;
@@ -1148,7 +1165,7 @@
         try {
           const cfg = await window.eduTimeAPI.getDesktopConfig();
           if (!siteUrlParam) siteUrlParam = cfg?.defaultSiteUrl || 'https://edutime.az';
-          const ver = cfg?.version || '3.3.1';
+          const ver = cfg?.version || '3.3.2';
           const tagEl = document.querySelector('.brand .version-tag');
           if (cfg?.channel === 'demo') {
             document.title = 'EduTime Demo — Lab & RHCSA Sınaq Mərkəzi';

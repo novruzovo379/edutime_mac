@@ -17,7 +17,7 @@ const aiProctor = require('./aiProctor');
 const labLauncher = require('./labLauncher');
 const siteSync = require('./siteSync');
 
-let CLIENT_VERSION = '3.3.1';
+let CLIENT_VERSION = '3.3.2';
 try {
   CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
 } catch (_) {}
@@ -465,21 +465,39 @@ const LOCKED_SHORTCUTS = [
   'CommandOrControl+Escape',
   'CommandOrControl+Shift+Escape',
   'F1',
+  'F2',
   'F3',
+  'F4',
   'F5',
+  'F6',
+  'F7',
+  'F8',
+  'F9',
+  'F10',
   'F11',
   'F12',
   'CommandOrControl+R',
   'CommandOrControl+Shift+R',
   'CommandOrControl+Shift+I',
   'CommandOrControl+Shift+J',
-  'CommandOrControl+Shift+C',
+  'CommandOrControl+Shift+N',
+  'CommandOrControl+Shift+T',
+  'CommandOrControl+Shift+W',
   'CommandOrControl+N',
   'CommandOrControl+T',
   'CommandOrControl+W',
   'CommandOrControl+P',
   'CommandOrControl+S',
-  'CommandOrControl+U'
+  'CommandOrControl+U',
+  'CommandOrControl+O',
+  'CommandOrControl+H',
+  'CommandOrControl+J',
+  'CommandOrControl+F',
+  'CommandOrControl+L'
+];
+
+const NON_LAB_LOCKED_SHORTCUTS = [
+  'CommandOrControl+Shift+C'
 ];
 
 function showPanicPinDialog() {
@@ -525,7 +543,8 @@ function showPanicPinDialog() {
 
 function registerLockdownShortcuts() {
   // HARD-LOCK v3.1: OS tərəfindən rədd edilən sistem qısayolları görünən olsun
-  LOCKED_SHORTCUTS.forEach((s) => {
+  const list = isLabExamMode ? LOCKED_SHORTCUTS : LOCKED_SHORTCUTS.concat(NON_LAB_LOCKED_SHORTCUTS);
+  list.forEach((s) => {
     try {
       const ok = globalShortcut.register(s, () => {});
       if (!ok) logDebug('[Lockdown] Shortcut OS tərəfindən rədd edildi (hook qatına güvənirik):', s);
@@ -544,7 +563,7 @@ function registerLockdownShortcuts() {
 }
 
 function unregisterLockdownShortcuts() {
-  LOCKED_SHORTCUTS.forEach((s) => {
+  LOCKED_SHORTCUTS.concat(NON_LAB_LOCKED_SHORTCUTS).forEach((s) => {
     try {
       globalShortcut.unregister(s);
     } catch (e) {}
@@ -794,8 +813,8 @@ function startExamLockdown(config = {}) {
     // (taskmgr + recorder + RemoteDesk hamısı bir PowerShell əmrində)
     if (watchdogTick % 3 === 0) killProhibitedApps();
 
-    // Clipboard təmizliyi YALNIZ konfiqurasiyada blockClipboard=true olanda
-    if (global.__eduTimeBlockClipboard === true) {
+    // Clipboard təmizliyi YALNIZ konfiqurasiyada blockClipboard=true olanda və Lab rejimi xaricində
+    if (!isLabExamMode && global.__eduTimeBlockClipboard === true) {
       try { clipboard.clear(); } catch (e) {}
     }
 
@@ -1291,16 +1310,19 @@ ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
 
   let syncResult = null;
   if (syncMeta && syncMeta.labId) {
+    const shouldAutoGrade = syncMeta.autoGradeIfMissing === true;
+    const waitMs = shouldAutoGrade ? 220000 : 6000;
+    const raceMs = shouldAutoGrade ? 230000 : 8000;
     try {
       syncResult = await Promise.race([
         siteSync.syncLabResultToSite({
           ...syncMeta,
-          autoGradeIfMissing: true,
+          autoGradeIfMissing: shouldAutoGrade,
           allowPartial: true,
-          maxGradeWaitMs: 110000,
+          maxGradeWaitMs: waitMs,
           userDataDir
         }).catch((err) => ({ ok: false, error: err?.message })),
-        new Promise((r) => setTimeout(() => r({ ok: false, timeout: true }), 120000))
+        new Promise((r) => setTimeout(() => r({ ok: false, timeout: true }), raceMs))
       ]);
     } catch (_) {}
   }
@@ -1793,13 +1815,24 @@ function createWindow() {
     const kioskLike = isLockdownActive || mainWindow.isKiosk() || mainWindow.isFullScreen() || htmlFullscreen;
     if (!kioskLike) return;
     const k = String(input.key || '');
+    const keyLower = k.toLowerCase();
+    const isCtrl = Boolean(input.control || input.meta);
+    const isShift = Boolean(input.shift);
+    const isAlt = Boolean(input.alt);
     const isFn = /^F([1-9]|1[0-2])$/.test(k);
     const isEsc = (k === 'Escape' || k === 'Esc');
-    if ((isEsc && !isLabExamMode) || isFn) {
+    if (isEsc && (!isLabExamMode || isCtrl || isAlt || isShift)) {
       logDebug('[Lockdown] Tus bloklandi:', k, '| lockdown=' + isLockdownActive +
                ' kiosk=' + mainWindow.isKiosk() + ' fullscreen=' + mainWindow.isFullScreen() +
                ' htmlFull=' + htmlFullscreen);
       event.preventDefault();
+      return;
+    }
+    if (isFn || (isCtrl && isShift && keyLower === 'c' && !isLabExamMode)) {
+      if (isFn) {
+        logDebug('[Lockdown] Tus bloklandi:', k, '| lockdown=' + isLockdownActive);
+        event.preventDefault();
+      }
     }
   });
 
@@ -1964,19 +1997,24 @@ function createWindow() {
     }
   });
 
-  // Chromium-level key interceptor (F12, F5, F11, Ctrl+R, Ctrl+W, Ctrl+N, Ctrl+T, Ctrl+P, Ctrl+S, etc.)
+  // Chromium-level strict key interceptor:
+  //   - In LabMode: allow ONLY Ctrl+C, Ctrl+Shift+C, Ctrl+V, Ctrl+Shift+V (plus Panic Ctrl+Shift+K and bare Esc)
+  //   - Outside LabMode: block ALL Ctrl/Alt/Fn/Nav keys (except Panic Ctrl+Shift+K)
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (!isLockdownActive) return;
     const key = (input.key || '').toLowerCase();
-    const isCtrl = input.control || input.meta;
-    const isShift = input.shift;
-    const isAlt = input.alt;
+    const code = (input.code || '').toLowerCase();
+    if (['control', 'shift', 'alt', 'meta'].includes(key)) return;
+
+    const isCtrl = Boolean(input.control || input.meta);
+    const isShift = Boolean(input.shift);
+    const isAlt = Boolean(input.alt);
 
     // Allow Panic PIN shortcut: Ctrl + Shift + K
-    if (isCtrl && isShift && key === 'k') return;
+    if (isCtrl && isShift && (key === 'k' || code === 'keyk')) return;
 
-    // Block Browser Navigation keys (Back/Forward, Alt+Left, Alt+Right)
-    if (['browserback', 'browserforward'].includes(key) || (isAlt && ['arrowleft', 'arrowright'].includes(key))) {
+    // Block Browser Navigation, PrintScreen, ContextMenu
+    if (['browserback', 'browserforward', 'printscreen', 'contextmenu'].includes(key) || (isAlt && ['arrowleft', 'arrowright'].includes(key))) {
       event.preventDefault();
       return;
     }
@@ -1987,22 +2025,22 @@ function createWindow() {
       return;
     }
 
-    // Block Alt combinations
+    // Block all Alt combinations
     if (isAlt) {
       event.preventDefault();
       return;
     }
 
-    // Block browser manipulation, reload & cheat shortcuts (Copy, Paste, Cut, Select All, etc.)
+    // Strict Ctrl whitelist
     if (isCtrl) {
-      if (['r', 'w', 'n', 't', 'p', 's', 'u', 'h', 'j', 'f', 'c', 'v', 'x', 'o', 'a', 'insert'].includes(key)) {
-        event.preventDefault();
+      const isCopyOrPaste =
+        key === 'c' || code === 'keyc' ||
+        key === 'v' || code === 'keyv';
+      if (isLabExamMode && isCopyOrPaste) {
         return;
       }
-      if (isShift && ['i', 'j', 'c'].includes(key)) {
-        event.preventDefault();
-        return;
-      }
+      event.preventDefault();
+      return;
     }
   });
 

@@ -127,9 +127,6 @@ public class EduTimeKeyBlocker {
             //    HARD-LOCK v3.1: normal rejimdə HEÇ BİR düymə bloklanmır.
             //    Win düyməsi bloku da artıq bu şərtin İÇİNDƏDİR.
             if (IsLockdown && isKeyDown) {
-                // 1a-0. Tək ESC bloku: labMode (RHCSA vim/nano) xaricində Chromium ESC-i bloklanır
-                if (vk == 0x1B && !IsLabMode) return (IntPtr)1;
-
                 // 1a. ABSOLUTE LOCKDOWN: WINDOWS KEY (0x5B and 0x5C)
                 // Block instantly (evaluated in < 5 nanoseconds)
                 if (vk == 0x5B || vk == 0x5C) {
@@ -145,46 +142,33 @@ public class EduTimeKeyBlocker {
 
                 int flags = kbd.flags;
                 bool isAlt = (flags & 0x20) != 0 || (GetAsyncKeyState(0x12) & 0x8000) != 0 || (GetAsyncKeyState(0xA4) & 0x8000) != 0 || (GetAsyncKeyState(0xA5) & 0x8000) != 0;
-                bool isCtrl = (GetAsyncKeyState(0x11) & 0x8000) != 0;
-                bool isShift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
+                bool isCtrl = (GetAsyncKeyState(0x11) & 0x8000) != 0 || (GetAsyncKeyState(0xA2) & 0x8000) != 0 || (GetAsyncKeyState(0xA3) & 0x8000) != 0;
+                bool isShift = (GetAsyncKeyState(0x10) & 0x8000) != 0 || (GetAsyncKeyState(0xA0) & 0x8000) != 0 || (GetAsyncKeyState(0xA1) & 0x8000) != 0;
+                bool isModifierKey = (vk == 0x10 || vk == 0x11 || vk == 0x12 || (vk >= 0xA0 && vk <= 0xA5));
+
+                // 1c. ESC: allow plain Esc ONLY in labMode (vim/nano); block Esc in normal mode or with any modifier
+                if (vk == 0x1B && (!IsLabMode || isCtrl || isAlt || isShift)) {
+                    return (IntPtr)1;
+                }
 
                 // Panic PIN shortcut: Ctrl + Shift + K -> ALLOW
                 if (isCtrl && isShift && vk == 0x4B) {
                     return CallNextHookEx(_hookID, nCode, wParam, lParam);
                 }
 
-                // Block Alt combinations (Alt+Tab, Alt+Esc, Alt+F4, Alt+Space, Alt+Enter)
-                if (isAlt) {
-                    if (vk == 0x09 || vk == 0x1B || vk == 0x73 || vk == 0x20 || vk == 0x0D) {
-                        return (IntPtr)1;
-                    }
-                    if (((GetAsyncKeyState(0xA4) & 0x8000) != 0 || (GetAsyncKeyState(0xA5) & 0x8000) != 0) && vk != 0x12 && vk != 0xA4 && vk != 0xA5) {
-                        return (IntPtr)1;
-                    }
+                // Block ALL Alt combinations (Alt+Tab, Alt+Esc, Alt+F4, Alt+Space, Alt+Enter, etc.)
+                if (isAlt && !isModifierKey) {
+                    return (IntPtr)1;
                 }
 
-                // Block Ctrl combinations (Ctrl+Esc, Ctrl+Shift+Esc, Ctrl+W, Ctrl+N, Ctrl+T, etc.)
-                if (isCtrl) {
-                    if (vk == 0x1B || vk == 0x09) return (IntPtr)1;   // Ctrl+Esc, Ctrl+Tab
-                    if (isShift && vk == 0x1B) return (IntPtr)1;      // Ctrl+Shift+Esc (Task Manager)
-
-                    // In labMode, allow Ctrl+R/W/U so Linux Bash terminal shortcuts work cleanly
-                    if (!IsLabMode) {
-                        if (vk == 0x4E || vk == 0x54 || vk == 0x57 || vk == 0x52 || vk == 0x4F ||
-                            vk == 0x50 || vk == 0x53 || vk == 0x55 || vk == 0x48 || vk == 0x4A ||
-                            vk == 0x46) {
-                            return (IntPtr)1;
-                        }
-                    } else {
-                        if (vk == 0x4E || vk == 0x54 || vk == 0x4F || vk == 0x50 || vk == 0x53 || vk == 0x48 || vk == 0x4A) {
-                            return (IntPtr)1;
-                        }
+                // Strict Ctrl whitelist:
+                //   - In LabMode: allow ONLY Ctrl+C (0x43), Ctrl+Shift+C (0x43), Ctrl+V (0x56), Ctrl+Shift+V (0x56), and Ctrl+Shift+K (above)
+                //   - Outside LabMode: block ALL Ctrl combinations (except Ctrl+Shift+K above)
+                if (isCtrl && !isModifierKey) {
+                    if (IsLabMode && (vk == 0x43 || vk == 0x56)) {
+                        return CallNextHookEx(_hookID, nCode, wParam, lParam);
                     }
-
-                    // DevTools: Ctrl+Shift+I, J, C
-                    if (isShift && (vk == 0x49 || vk == 0x4A || vk == 0x43)) {
-                        return (IntPtr)1;
-                    }
+                    return (IntPtr)1;
                 }
 
                 // Block Function Keys F1 - F12

@@ -51,7 +51,11 @@ foreach ($proc in $procs) {
     }
   } elseif ($name -eq 'powershell.exe' -and ($cmdLine -match 'hook\.ps1|taskbar\.ps1')) {
     $shouldKill = $true
-  } elseif ($IncludeLabTools -eq 1 -and ($name -eq 'qemu-system-x86_64.exe' -or $name -eq 'zstd.exe')) {
+  } elseif ($IncludeLabTools -eq 1 -and (
+    $name -eq 'qemu-system-x86_64.exe' -or
+    $name -eq 'zstd.exe' -or
+    ($name -eq 'python.exe' -and ($exePath -like '*\EduTime\runtime\python\*' -or $cmdLine -match 'win_supervisor\.py|l2hub\.py|rhcsa_reposerver\.py'))
+  )) {
     $shouldKill = $true
   }
 

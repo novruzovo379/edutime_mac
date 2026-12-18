@@ -4,6 +4,11 @@ const http = require('http');
 const https = require('https');
 const { URL } = require('url');
 
+let CLIENT_VERSION = '3.3.0';
+try {
+  CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
+} catch (_) {}
+
 let DEFAULT_SITE_BASE = 'https://edutime.az';
 try {
   const cfgPath = path.join(__dirname, 'desktop-config.json');
@@ -15,6 +20,26 @@ try {
   }
 } catch (_) {}
 
+const ALLOWED_PORTAL_HOSTS = [
+  'edutime.az',
+  'www.edutime.az',
+  'demo.edutime.az',
+  'tehsil.az',
+  'www.tehsil.az',
+  'edutime.edu.az',
+  'www.edutime.edu.az',
+  'tehsil.edu.az',
+  'www.tehsil.edu.az',
+  '92.5.43.76'
+];
+
+const LOCAL_DEV_ORIGINS = [
+  'http://127.0.0.1:3000',
+  'http://localhost:3000',
+  'http://127.0.0.1:5000',
+  'http://localhost:5000'
+];
+
 const ALLOWED_SITE_BASES = [
   'https://edutime.az',
   'https://www.edutime.az',
@@ -23,10 +48,19 @@ const ALLOWED_SITE_BASES = [
   'https://tehsil.az',
   'https://www.tehsil.az',
   'https://edutime.edu.az',
+  'https://www.edutime.edu.az',
   'https://tehsil.edu.az',
+  'https://www.tehsil.edu.az',
   'http://92.5.43.76',
-  'https://92.5.43.76'
+  'https://92.5.43.76',
+  ...LOCAL_DEV_ORIGINS
 ];
+
+function isAllowedPortalHost(host, includeLocal = false) {
+  const h = String(host || '').toLowerCase();
+  if (includeLocal && (h === '127.0.0.1' || h === 'localhost')) return true;
+  return ALLOWED_PORTAL_HOSTS.includes(h);
+}
 
 function sanitizeSiteBase(raw) {
   try {
@@ -34,6 +68,9 @@ function sanitizeSiteBase(raw) {
     const u = new URL(String(raw).trim());
     const origin = `${u.protocol}//${u.host}`.toLowerCase();
     if (ALLOWED_SITE_BASES.includes(origin)) return origin;
+    if (isAllowedPortalHost(u.hostname, false) && (u.protocol === 'https:' || u.protocol === 'http:')) {
+      return origin;
+    }
   } catch (_) {}
   return DEFAULT_SITE_BASE;
 }
@@ -49,7 +86,7 @@ function requestJson(targetUrl, method = 'GET', bodyObj = null, headersExtra = {
     const client = parsed.protocol === 'https:' ? https : http;
     const rawBody = bodyObj !== null ? (typeof bodyObj === 'string' ? bodyObj : JSON.stringify(bodyObj)) : '';
     const headers = {
-      'User-Agent': 'EduTimeLab/2.0',
+      'User-Agent': `EduTimeDesktop/${CLIENT_VERSION}`,
       ...headersExtra
     };
     if (bodyObj !== null && !headers['Content-Type']) {
@@ -113,7 +150,7 @@ function clearSession(userDataDir) {
   }
 }
 
-function saveSessionFromClient({ userDataDir, token, user, siteBase }) {
+function saveSessionFromClient({ userDataDir, token, user, siteBase, userId, userEmail, userName, userRole }) {
   const cleanToken = String(token || '').trim();
   if (!cleanToken) {
     return clearSession(userDataDir);
@@ -123,10 +160,10 @@ function saveSessionFromClient({ userDataDir, token, user, siteBase }) {
   const next = {
     ...prev,
     token: cleanToken,
-    userId: String(u._id || u.id || prev.userId || ''),
-    userEmail: String(u.email || prev.userEmail || ''),
-    userName: String(u.name || u.username || prev.userName || ''),
-    userRole: String(u.role || prev.userRole || ''),
+    userId: String(userId || u._id || u.id || prev.userId || ''),
+    userEmail: String(userEmail || u.email || prev.userEmail || ''),
+    userName: String(userName || u.name || u.username || prev.userName || ''),
+    userRole: String(userRole || u.role || prev.userRole || ''),
     siteBase: sanitizeSiteBase(siteBase || prev.siteBase || DEFAULT_SITE_BASE),
     savedAt: Date.now()
   };
@@ -298,7 +335,19 @@ async function fetchMockExamResults(labId, examNum, opts = {}) {
         const tRes = await requestJson(`http://127.0.0.1:9095/api/tasks/${vmKey}?exam=${examNum}`, 'GET', null, {}, 3000);
         if (Array.isArray(tRes.data)) {
           tRes.data.forEach((t, idx) => {
-            taskDefs[`${vmKey}:${t.id || t.taskId || `task${idx + 1}`}`] = t;
+            const padIdx = String(idx + 1).padStart(2, '0');
+            const keys = [
+              t.file,
+              t.file ? `${vmKey}_${t.file}` : '',
+              t.id,
+              t.taskId,
+              `task${idx + 1}`,
+              `task${padIdx}.py`,
+              `${vmKey}_task${padIdx}.py`
+            ].filter(Boolean);
+            for (const k of keys) {
+              taskDefs[`${vmKey}:${k}`] = t;
+            }
           });
         }
       } catch (_) {}
@@ -482,7 +531,9 @@ async function syncLabResultToSite(options = {}) {
 
 module.exports = {
   DEFAULT_SITE_BASE,
+  ALLOWED_PORTAL_HOSTS,
   ALLOWED_SITE_BASES,
+  isAllowedPortalHost,
   sanitizeSiteBase,
   loadSavedSession,
   saveSession,

@@ -740,7 +740,7 @@ function startExamLockdown(config = {}) {
     mainWindow.setKiosk(true);
     try {
       if (typeof mainWindow.setTitleBarOverlay === 'function') {
-        mainWindow.setTitleBarOverlay({ height: 0 });
+        mainWindow.setTitleBarOverlay({ height: 0, color: '#050807', symbolColor: '#050807' });
       }
     } catch (e) {}
     mainWindow.webContents.executeJavaScript(
@@ -1697,6 +1697,12 @@ function createWindow() {
           width: 100vw !important;
           height: 100vh !important;
           overflow: hidden !important;
+        }
+        html.edutime-lockdown .app-header,
+        html.edutime-lockdown [data-edutime-header="true"] {
+          display: none !important;
+          height: 0 !important;
+          visibility: hidden !important;
         }
       `);
     } catch (_) {}

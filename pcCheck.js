@@ -409,17 +409,27 @@ function enableWindowsHypervisorPlatform() {
     if (process.platform !== 'win32') {
       return resolve({ ok: false, error: 'Yalnız Windows əməliyyat sistemində dəstəklənir.' });
     }
-    const innerCmd = 'Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart';
+    const innerScript = [
+      'try {',
+      '  Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart -ErrorAction Stop | Out-Null',
+      '  exit 0',
+      '} catch {',
+      '  $p = Start-Process -FilePath dism.exe -ArgumentList "/Online","/Enable-Feature","/FeatureName:HypervisorPlatform","/All","/NoRestart" -Wait -PassThru -WindowStyle Hidden',
+      '  exit $p.ExitCode',
+      '}'
+    ].join('; ');
+    const encodedInner = Buffer.from(innerScript, 'utf16le').toString('base64');
+    const outerScript = [
+      '$ErrorActionPreference = "Stop"',
+      `try { $proc = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @("-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-EncodedCommand","${encodedInner}"); exit $proc.ExitCode }`,
+      'catch { Write-Error $_.Exception.Message; exit 1 }'
+    ].join('; ');
+    const encodedOuter = Buffer.from(outerScript, 'utf16le').toString('base64');
     execFile(
       'powershell.exe',
-      [
-        '-NoProfile',
-        '-ExecutionPolicy', 'Bypass',
-        '-Command',
-        `Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command "${innerCmd}"'`
-      ],
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedOuter],
       { timeout: 180000, windowsHide: true },
-      (err, stdout, stderr) => {
+      (err, _stdout, stderr) => {
         if (err) {
           const msg = String(stderr || err.message || 'İcazə verilmədi və ya xəta baş verdi');
           return resolve({ ok: false, error: msg.trim() });

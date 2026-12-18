@@ -4,6 +4,11 @@ const http = require('http');
 const https = require('https');
 const { URL } = require('url');
 
+let CLIENT_VERSION = '3.3.0';
+try {
+  CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
+} catch (_) {}
+
 class MultiThreadDownloader {
   constructor() {
     this.active = false;
@@ -69,7 +74,7 @@ class MultiThreadDownloader {
       const client = parsed.protocol === 'https:' ? https : http;
       const req = client.request(
         parsed,
-        { method: 'HEAD', timeout: 15000, headers: { 'User-Agent': 'EduTimeDesktop/2.8.0' } },
+        { method: 'HEAD', timeout: 15000, headers: { 'User-Agent': `EduTimeDesktop/${CLIENT_VERSION}` } },
         (res) => {
           res.resume();
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -107,7 +112,7 @@ class MultiThreadDownloader {
       const currentStart = start + chunkState.written;
       if (end !== null && currentStart > end) return resolve();
 
-      const headers = { 'User-Agent': 'EduTimeDesktop/2.8.0' };
+      const headers = { 'User-Agent': `EduTimeDesktop/${CLIENT_VERSION}` };
       if (end !== null) {
         headers.Range = `bytes=${currentStart}-${end}`;
       }

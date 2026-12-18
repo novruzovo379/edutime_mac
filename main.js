@@ -17,6 +17,11 @@ const aiProctor = require('./aiProctor');
 const labLauncher = require('./labLauncher');
 const siteSync = require('./siteSync');
 
+let CLIENT_VERSION = '3.3.1';
+try {
+  CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
+} catch (_) {}
+
 let DESKTOP_CFG = {
   channel: 'prod',
   appName: 'EduTime',
@@ -41,7 +46,7 @@ function logDebug(...args) {
   try { fs.appendFileSync(logFile, line); } catch (e) {}
   console.log(...args);
 }
-logDebug(`${DESKTOP_CFG.appName} v3.2.9 [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
+logDebug(`${DESKTOP_CFG.appName} v${CLIENT_VERSION} [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));
 labLauncher.setLogger(logDebug);
 
 let mainWindow = null;
@@ -104,22 +109,7 @@ function getScriptPath(scriptName) {
 // ---------------------------------------------------------------------------
 // QAT 2: UNIFIED DEEP LINK PARSER (edutime:// AND edutime-lab://)
 // ---------------------------------------------------------------------------
-const ALLOWED_PORTAL_HOSTS = [
-  'edutime.az',
-  'www.edutime.az',
-  'demo.edutime.az',
-  'tehsil.az',
-  'www.tehsil.az',
-  'edutime.edu.az',
-  'tehsil.edu.az',
-  '92.5.43.76'
-];
-
-function isAllowedPortalHost(host, includeLocal = false) {
-  const h = String(host || '').toLowerCase();
-  if (includeLocal && (h === '127.0.0.1' || h === 'localhost')) return true;
-  return ALLOWED_PORTAL_HOSTS.includes(h);
-}
+const isAllowedPortalHost = (host, includeLocal = false) => siteSync.isAllowedPortalHost(host, includeLocal);
 
 function resolvePortalUrl(subPath = '') {
   const base = String(DESKTOP_CFG.defaultSiteUrl || 'https://edutime.az').replace(/\/+$/, '');
@@ -131,7 +121,7 @@ function mapLabTargetToPortalUrl(cleanSiteBase, { examId = 'rhcsa-1', lesson = '
   const base = String(cleanSiteBase || resolvePortalUrl()).replace(/\/+$/, '');
   const eid = String(examId || 'rhcsa-1').toLowerCase().trim();
   const q = new URLSearchParams();
-  if (lesson) q.set('lesson', lesson);
+  if (lesson) q.set('lab', lesson);
   if (sessionId) q.set('session', sessionId);
   if (token) q.set('authToken', token);
   if (autoEngine) q.set('desktopEngine', '1');
@@ -165,10 +155,10 @@ function parseEduTimeDeepLink(rawUrl) {
       const examId = parsed.searchParams.get('examId') || parsed.searchParams.get('exam') || 'rhcsa-1';
       const sessionId = parsed.searchParams.get('session') || parsed.searchParams.get('sessionId') || '';
       const token = parsed.searchParams.get('authToken') || parsed.searchParams.get('token') || '';
-      const lesson = parsed.searchParams.get('lesson') || '';
+      const lesson = parsed.searchParams.get('lesson') || parsed.searchParams.get('lab') || '';
       const rawSiteUrl = parsed.searchParams.get('siteUrl') || parsed.searchParams.get('siteBase') || '';
       const cleanSiteBase = rawSiteUrl ? siteSync.sanitizeSiteBase(rawSiteUrl) : defaultBase;
-      const forceOffline = parsed.searchParams.get('offline') === '1';
+      const forceOffline = parsed.searchParams.get('offline') === '1' || parsed.searchParams.get('mode') === 'manager';
 
       if (token) {
         try {
@@ -718,6 +708,7 @@ function startExamLockdown(config = {}) {
 
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
+      if (mainWindow.isMinimized()) mainWindow.restore();
       if (mainWindow.isMaximized()) mainWindow.unmaximize();
       mainWindow.setResizable(true);
       mainWindow.setBounds({ x, y, width, height });
@@ -835,6 +826,15 @@ function startExamLockdown(config = {}) {
   return { success: true };
 }
 
+function applyNormalTitleBarOverlay(win) {
+  if (!win || win.isDestroyed() || isLockdownActive) return;
+  try {
+    if (typeof win.setTitleBarOverlay === 'function') {
+      win.setTitleBarOverlay({ height: 36, color: '#0b1120', symbolColor: '#94a3b8' });
+    }
+  } catch (_) {}
+}
+
 // ---------------------------------------------------------------------------
 // QAT 6: STOP EXAM LOCKDOWN (MULTI-TRIGGER AUTO-RESTORE)
 // ---------------------------------------------------------------------------
@@ -895,11 +895,7 @@ function stopExamLockdown(redirectUrl = null) {
       mainWindow.setAlwaysOnTop(false);
       mainWindow.setKiosk(false);
       mainWindow.setFullScreen(false);
-      try {
-        if (typeof mainWindow.setTitleBarOverlay === 'function') {
-          mainWindow.setTitleBarOverlay({ height: 36, color: '#0b1120', symbolColor: '#94a3b8' });
-        }
-      } catch (e) {}
+      applyNormalTitleBarOverlay(mainWindow);
 
       const primaryDisplay = screen.getPrimaryDisplay();
       const normalWidth = 1280;
@@ -974,7 +970,7 @@ ipcMain.handle('CLOSE_FORBIDDEN_APPS', async (_event, options) => {
 });
 
 ipcMain.handle('GET_DESKTOP_CONFIG', async () => {
-  return DESKTOP_CFG;
+  return Object.assign({ version: CLIENT_VERSION }, DESKTOP_CFG);
 });
 
 ipcMain.handle('OPEN_PORTAL_URL', async (_event, targetUrl) => {
@@ -1009,21 +1005,20 @@ ipcMain.handle('OPEN_EXTERNAL_URL', async (_event, targetUrl) => {
 ipcMain.handle('OPEN_LAUNCHER', async (_event, options) => {
   if (isLockdownActive) return { success: false, refused: true };
   const opts = (options && typeof options === 'object') ? options : {};
-  const currentUrl = (mainWindow && !mainWindow.isDestroyed()) ? String(mainWindow.webContents.getURL() || '') : '';
+  if (opts.offlineFallback === true || opts.directLauncher === true || opts.mode === 'manager') {
+    const q = new URLSearchParams();
+    if (opts.examId) q.set('examId', String(opts.examId));
+    if (opts.lesson) q.set('lesson', String(opts.lesson));
+    if (opts.siteUrl) q.set('siteUrl', String(opts.siteUrl));
+    if (opts.mode) q.set('mode', String(opts.mode));
+    loadTarget(mainWindow, `launcher://lab?${q.toString()}`);
+    return { success: true, mode: 'launcher-fallback' };
+  }
   const target = mapLabTargetToPortalUrl(opts.siteUrl ? siteSync.sanitizeSiteBase(opts.siteUrl) : resolvePortalUrl(), {
     examId: opts.examId || 'rhcsa-1',
     lesson: opts.lesson || '',
     autoEngine: true
   });
-  const alreadyOnSamePortalPage = currentUrl && currentUrl.split('?')[0] === target.split('?')[0];
-  if (opts.offlineFallback === true || opts.directLauncher === true || alreadyOnSamePortalPage) {
-    const q = new URLSearchParams();
-    if (opts.examId) q.set('examId', String(opts.examId));
-    if (opts.lesson) q.set('lesson', String(opts.lesson));
-    if (opts.siteUrl) q.set('siteUrl', String(opts.siteUrl));
-    loadTarget(mainWindow, `launcher://lab?${q.toString()}`);
-    return { success: true, mode: 'launcher-fallback' };
-  }
   loadTarget(mainWindow, target);
   return { success: true, mode: 'hybrid-site', target };
 });
@@ -1057,8 +1052,14 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
   const meta = labLauncher.resolvePackMeta(options?.examId || 'rhcsa-1');
   const imagesDir = labLauncher.getImagesDir();
   fs.mkdirSync(imagesDir, { recursive: true });
-  const destPath = options?.destPath || path.join(imagesDir, `${meta.slug}.qcow2.zst`);
-  const url = options?.url || meta.url;
+  const bundleExt = meta.format === 'whpx-bundle'
+    ? `${meta.installDirName || `${meta.slug}-whpx`}.tar.zst`
+    : `${meta.slug}.qcow2.zst`;
+  const destPath = options?.destPath || path.join(imagesDir, bundleExt);
+  const rawUrl = String(options?.url || '').trim();
+  const url = (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
+    ? meta.url
+    : (rawUrl || meta.url);
   const sendProgress = (payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('edutime:download-progress', payload);
@@ -1207,7 +1208,7 @@ ipcMain.handle('UNPACK_EXAM_PACK', async (_event, options) => {
 
 ipcMain.handle('PICK_LOCAL_PACK_FILE', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
-    title: 'Hazır RHCSA / Lab Disk Faylını Seçin (.qcow2.zst və ya .qcow2)',
+    title: 'Hazır RHCSA / Lab Disk və ya WHPX Paket Faylını Seçin (.tar.zst, .qcow2.zst, .qcow2)',
     properties: ['openFile'],
     filters: [
       { name: 'VM Disk və Arxivlər', extensions: ['zst', 'qcow2', 'raw'] },
@@ -1489,9 +1490,14 @@ function createWindow() {
       const host = (u.hostname || '').toLowerCase();
       if (isAllowedPortalHost(host, false)) {
         details.requestHeaders['User-Agent'] =
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/3.2.9';
-        details.requestHeaders['X-EduTime-Desktop'] = '3.2.9';
-      } else if (host.endsWith('google.com') || host.endsWith('gstatic.com') || host.endsWith('googleusercontent.com')) {
+          `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 EduTimeDesktop/${CLIENT_VERSION}`;
+        details.requestHeaders['X-EduTime-Desktop'] = CLIENT_VERSION;
+      } else if (
+        host.endsWith('google.com') ||
+        host.endsWith('gstatic.com') ||
+        host.endsWith('googleusercontent.com') ||
+        host.endsWith('googleapis.com')
+      ) {
         // Keep pure Chrome User-Agent for Google OAuth so security check never rejects embedded client
         details.requestHeaders['User-Agent'] =
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -1500,17 +1506,15 @@ function createWindow() {
     callback({ cancel: false, requestHeaders: details.requestHeaders });
   });
 
-  // Ensure local VM HTTP services (127.0.0.1:5055/9095/8088) satisfy Chromium CORS + Private Network Access
+  // Ensure local VM HTTP/WS services (127.0.0.1:5055/5056/9095/8088) satisfy Chromium CORS + Private Network Access
   session.defaultSession.webRequest.onHeadersReceived(
-    { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
+    { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'ws://127.0.0.1/*', 'ws://localhost/*'] },
     (details, callback) => {
       const responseHeaders = Object.assign({}, details.responseHeaders || {});
       if (!responseHeaders['access-control-allow-origin'] && !responseHeaders['Access-Control-Allow-Origin']) {
         responseHeaders['Access-Control-Allow-Origin'] = ['*'];
       }
-      if (!responseHeaders['access-control-allow-private-network'] && !responseHeaders['Access-Control-Allow-Private-Network']) {
-        responseHeaders['Access-Control-Allow-Private-Network'] = ['true'];
-      }
+      responseHeaders['Access-Control-Allow-Private-Network'] = ['true'];
       if (!responseHeaders['access-control-allow-methods'] && !responseHeaders['Access-Control-Allow-Methods']) {
         responseHeaders['Access-Control-Allow-Methods'] = ['GET, POST, PUT, DELETE, OPTIONS'];
       }
@@ -1531,8 +1535,8 @@ function createWindow() {
       const isSuccess = status >= 200 && status < 300;
       if (!isSuccess) return;
 
-      const isTeacherTestSubmit = method === 'POST' && /\/teachertests\/[a-z0-9]+\/submissions/.test(u);
-      const isCourseAssessmentSubmit = (method === 'POST' || method === 'PUT') && /\/assessments\/[a-z0-9]+\/submissions/.test(u);
+      const isTeacherTestSubmit = method === 'POST' && /\/teacher-?tests\/[a-z0-9_-]+\/submissions/.test(u);
+      const isCourseAssessmentSubmit = (method === 'POST' || method === 'PUT') && /\/assessments\/[a-z0-9_-]+\/submissions/.test(u);
       const isCertOrSimSubmit = method === 'POST' && (/\/cert-exams\/submit/.test(u) || /\/simulators\/log-activity/.test(u));
 
       if (isTeacherTestSubmit || isCourseAssessmentSubmit || isCertOrSimSubmit) {
@@ -1541,11 +1545,11 @@ function createWindow() {
         logDebug('[Lockdown] Exam submission detected (network):', details.url, status,
                  '| lockdownAge=' + Math.round(lockAgeMs / 1000) + 's');
         // HARD-LOCK v3.3: ilk 30 saniyədəki POST = avtomatik yadda saxlama (saymırıq).
-        // Sonrakı POST = real təhvil -> müvafiq testlərdə dərhal kilidi aç.
+        // Sonrakı POST = real təhvil -> kilidi aç (nəticə səhifəsini saxla).
         if (isTeacherTestSubmit && isLockdownActive && lockAgeMs > 30000) {
           logDebug('[Lockdown] Real teacherTest submission -> kilid acilir');
           setTimeout(() => {
-            if (isLockdownActive) stopExamLockdown(resolvePortalUrl('/app/teacher-tests'));
+            if (isLockdownActive) stopExamLockdown(null);
           }, 800);
         }
       }
@@ -1612,8 +1616,91 @@ function createWindow() {
     }, delay);
   };
 
-  mainWindow.webContents.once('dom-ready', () => {
+  let insertedCssKey = null;
+  const ensureDesktopCss = async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      if (insertedCssKey) {
+        await mainWindow.webContents.removeInsertedCSS(insertedCssKey).catch(() => {});
+        insertedCssKey = null;
+      }
+      insertedCssKey = await mainWindow.webContents.insertCSS(`
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+        html.edutime-desktop .app-header,
+        html.edutime-desktop [data-edutime-header="true"],
+        html.edutime-desktop .admin-header-card,
+        html.edutime-desktop .dmca-topbar {
+          padding-right: 148px !important;
+          -webkit-app-region: drag;
+        }
+        html.edutime-desktop .admin-wrapper {
+          padding-top: 44px !important;
+        }
+        html.edutime-desktop .app-header button,
+        html.edutime-desktop .app-header a,
+        html.edutime-desktop .app-header input,
+        html.edutime-desktop .app-header [role="button"],
+        html.edutime-desktop .app-header .ant-btn,
+        html.edutime-desktop .app-header .ant-dropdown-trigger,
+        html.edutime-desktop [data-edutime-header="true"] button,
+        html.edutime-desktop [data-edutime-header="true"] a,
+        html.edutime-desktop [data-edutime-header="true"] input,
+        html.edutime-desktop [data-edutime-header="true"] [role="button"],
+        html.edutime-desktop [data-edutime-header="true"] .ant-btn,
+        html.edutime-desktop [data-edutime-header="true"] .ant-dropdown-trigger,
+        html.edutime-desktop .admin-header-card button,
+        html.edutime-desktop .admin-header-card a,
+        html.edutime-desktop .admin-header-card input,
+        html.edutime-desktop .admin-header-card [role="button"],
+        html.edutime-desktop .admin-header-card .ant-btn,
+        html.edutime-desktop .dmca-topbar button,
+        html.edutime-desktop .dmca-topbar a,
+        html.edutime-desktop .dmca-topbar select,
+        html.edutime-desktop .no-drag {
+          -webkit-app-region: no-drag;
+        }
+        html.edutime-desktop-maximized:not(.edutime-lockdown),
+        html.edutime-desktop-maximized:not(.edutime-lockdown) body {
+          padding-left: 8px !important;
+          padding-right: 8px !important;
+          box-sizing: border-box !important;
+        }
+        html.edutime-lockdown,
+        html.edutime-lockdown body {
+          padding: 0 !important;
+          margin: 0 !important;
+          width: 100vw !important;
+          height: 100vh !important;
+          overflow: hidden !important;
+        }
+      `);
+    } catch (_) {}
+  };
+
+  const syncWindowStateToDom = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const isMax = Boolean(mainWindow.isMaximized());
+    mainWindow.webContents.executeJavaScript(`
+      window.__IS_EDUTIME_DESKTOP__ = true;
+      window.__IS_EDUTIME_LAB__ = true;
+      window.__EDUTIME_CLIENT_VERSION__ = ${JSON.stringify(CLIENT_VERSION)};
+      window.__EDUTIME_DESKTOP_MAXIMIZED__ = ${isMax};
+      if (document.documentElement) {
+        document.documentElement.classList.add('edutime-desktop');
+        document.documentElement.classList.toggle('edutime-desktop-maximized', ${isMax});
+        document.documentElement.classList.toggle('edutime-lockdown', ${Boolean(isLockdownActive)});
+      }
+      try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready', { detail: { version: ${JSON.stringify(CLIENT_VERSION)} } })); } catch(e) {}
+    `).catch(() => {});
+  };
+
+  mainWindow.webContents.on('dom-ready', () => {
     logDebug('mainWindow: dom-ready fired');
+    ensureDesktopCss();
+    syncWindowStateToDom();
     transitionToMainWindow();
   });
 
@@ -1650,78 +1737,28 @@ function createWindow() {
       }, 5000);
     }
     transitionToMainWindow();
-
-    mainWindow.webContents.insertCSS(`
-      ::-webkit-scrollbar { width: 6px; height: 6px; }
-      ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
-      ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 4px; }
-      ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
-      html.edutime-desktop .app-header,
-      html.edutime-desktop [data-edutime-header="true"] {
-        padding-right: 148px !important;
-        -webkit-app-region: drag;
-      }
-      html.edutime-desktop .app-header button,
-      html.edutime-desktop .app-header a,
-      html.edutime-desktop .app-header input,
-      html.edutime-desktop .app-header [role="button"],
-      html.edutime-desktop .app-header .ant-btn,
-      html.edutime-desktop .app-header .ant-dropdown-trigger,
-      html.edutime-desktop [data-edutime-header="true"] button,
-      html.edutime-desktop [data-edutime-header="true"] a,
-      html.edutime-desktop [data-edutime-header="true"] input,
-      html.edutime-desktop [data-edutime-header="true"] [role="button"],
-      html.edutime-desktop [data-edutime-header="true"] .ant-btn,
-      html.edutime-desktop [data-edutime-header="true"] .ant-dropdown-trigger,
-      html.edutime-desktop .no-drag {
-        -webkit-app-region: no-drag;
-      }
-      html.edutime-desktop-maximized:not(.edutime-lockdown),
-      html.edutime-desktop-maximized:not(.edutime-lockdown) body {
-        padding-left: 8px !important;
-        padding-right: 8px !important;
-        box-sizing: border-box !important;
-      }
-      html.edutime-lockdown,
-      html.edutime-lockdown body {
-        padding: 0 !important;
-        margin: 0 !important;
-        width: 100vw !important;
-        height: 100vh !important;
-        overflow: hidden !important;
-      }
-    `);
-
-    const syncWindowStateToDom = () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      const isMax = Boolean(mainWindow.isMaximized());
-      mainWindow.webContents.executeJavaScript(`
-        window.__IS_EDUTIME_DESKTOP__ = true;
-        window.__IS_EDUTIME_LAB__ = true;
-        window.__EDUTIME_CLIENT_VERSION__ = '3.2.9';
-        window.__EDUTIME_DESKTOP_MAXIMIZED__ = ${isMax};
-        if (document.documentElement) {
-          document.documentElement.classList.add('edutime-desktop');
-          document.documentElement.classList.toggle('edutime-desktop-maximized', ${isMax});
-          document.documentElement.classList.toggle('edutime-lockdown', ${Boolean(isLockdownActive)});
-        }
-        try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready')); } catch(e) {}
-      `).catch(() => {});
-    };
+    ensureDesktopCss();
     syncWindowStateToDom();
   });
 
   mainWindow.on('maximize', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    applyNormalTitleBarOverlay(mainWindow);
     mainWindow.webContents.executeJavaScript(
       "document.documentElement && document.documentElement.classList.add('edutime-desktop-maximized');"
     ).catch(() => {});
   });
   mainWindow.on('unmaximize', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    applyNormalTitleBarOverlay(mainWindow);
     mainWindow.webContents.executeJavaScript(
       "document.documentElement && document.documentElement.classList.remove('edutime-desktop-maximized');"
     ).catch(() => {});
+  });
+  mainWindow.on('restore', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    applyNormalTitleBarOverlay(mainWindow);
+    syncWindowStateToDom();
   });
 
   // HARD-LOCK v3.1: ESC ilə tam ekrandan çıxmağın qarşısı
@@ -1822,6 +1859,37 @@ function createWindow() {
     }
   });
 
+  const classifyLockdownUrl = (url) => {
+    const parsed = new URL(url);
+    const host = (parsed.hostname || '').toLowerCase();
+    const isLocalLabHost = isLabExamMode && (host === '127.0.0.1' || host === 'localhost');
+    const allowedHost = isAllowedPortalHost(host, isLocalLabHost);
+    const pathname = (parsed.pathname || '').toLowerCase();
+    const isResultOrFinish =
+      pathname.includes('/results') ||
+      pathname.includes('/result') ||
+      pathname.includes('/exam-result') ||
+      pathname.includes('/lab-results') ||
+      pathname.includes('/completed');
+    const isExamTaking =
+      pathname.includes('/teacher-test') ||
+      pathname.includes('/app/test/') ||
+      pathname.includes('/test/') ||
+      pathname.includes('/app/sinaq/') ||
+      pathname.includes('/sinaq/') ||
+      pathname.includes('/taking') ||
+      pathname.includes('/simulator/') ||
+      pathname.includes('/exam-simulator/') ||
+      pathname.includes('/exam-simulators/') ||
+      pathname.includes('/simulyator/') ||
+      pathname.includes('/cert-exam') ||
+      pathname.includes('/cert-imtahani') ||
+      pathname.includes('/cert-sim') ||
+      (pathname.includes('/course/') && (pathname.includes('/exam/') || pathname.includes('/assignment/') || pathname.includes('/assessment/'))) ||
+      (isLabExamMode && pathname.includes('/exam-tasks'));
+    return { allowedHost, isResultOrFinish, isExamTaking };
+  };
+
   // Handle in-app deep links (edutime-lab:// or edutime://) and strict exam sandbox
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!isLockdownActive && url && (url.startsWith('edutime-lab://') || url.startsWith('edutime://') || url.startsWith('edutime-demo://'))) {
@@ -1831,35 +1899,14 @@ function createWindow() {
     }
     if (!isLockdownActive) return;
     if (url && url.startsWith('file://') && url.includes('launcher.html')) return;
-    let parsed = null;
-    try { parsed = new URL(url); } catch (e) { event.preventDefault(); return; }
-    const host = (parsed.hostname || '').toLowerCase();
-    const isLocalLabHost = isLabExamMode && (host === '127.0.0.1' || host === 'localhost');
-    const allowedHost = isAllowedPortalHost(host, isLocalLabHost);
-    if (!allowedHost) {
+    let info = null;
+    try { info = classifyLockdownUrl(url); } catch (e) { event.preventDefault(); return; }
+    if (!info.allowedHost) {
       logDebug('[Lockdown] Blocked external navigation:', url);
       event.preventDefault();
       return;
     }
-    const pathname = (parsed.pathname || '').toLowerCase();
-    const isAllowedResult =
-      pathname.includes('/results') ||
-      pathname.includes('/result') ||
-      pathname.includes('/exam-result') ||
-      pathname.includes('/lab-results') ||
-      pathname.includes('/completed');
-    const isExamTaking =
-      pathname.includes('/teacher-test') ||
-      pathname.includes('/app/test/') ||
-      pathname.includes('/app/sinaq/') ||
-      pathname.includes('/taking') ||
-      pathname.includes('/simulator/') ||
-      pathname.includes('/exam-simulator/') ||
-      pathname.includes('/cert-exam') ||
-      pathname.includes('/cert-imtahani') ||
-      (pathname.includes('/app/course/') && (pathname.includes('/exam/') || pathname.includes('/assignment/')));
-
-    if (!canUnlockByNavigation && !isAllowedResult && !isExamTaking) {
+    if (!canUnlockByNavigation && !info.isResultOrFinish && !info.isExamTaking) {
       logDebug('[Lockdown] Blocked will-navigate attempt away from active exam to:', url);
       event.preventDefault();
     }
@@ -1880,32 +1927,11 @@ function createWindow() {
     const elapsed = Date.now() - lockdownStartTime;
     if (elapsed < 3000) return; // Cooldown: ignore initial navigation
 
-    let parsed = null;
-    try { parsed = new URL(url); } catch (e) { return; }
-    const host = (parsed.hostname || '').toLowerCase();
-    const isLocalLabHost = isLabExamMode && (host === '127.0.0.1' || host === 'localhost');
-    const allowedHost = isAllowedPortalHost(host, isLocalLabHost);
-    const pathname = (parsed.pathname || '').toLowerCase();
-
-    const isResultOrFinish =
-      pathname.includes('/results') ||
-      pathname.includes('/result') ||
-      pathname.includes('/exam-result') ||
-      pathname.includes('/lab-results') ||
-      pathname.includes('/completed');
-    const isExamTaking =
-      pathname.includes('/teacher-test') ||
-      pathname.includes('/app/test/') ||
-      pathname.includes('/app/sinaq/') ||
-      pathname.includes('/taking') ||
-      pathname.includes('/simulator/') ||
-      pathname.includes('/exam-simulator/') ||
-      pathname.includes('/cert-exam') ||
-      pathname.includes('/cert-imtahani') ||
-      (pathname.includes('/app/course/') && (pathname.includes('/exam/') || pathname.includes('/assignment/')));
+    let info = null;
+    try { info = classifyLockdownUrl(url); } catch (e) { return; }
     const submissionRecent = submissionSeenAt > 0 && (Date.now() - submissionSeenAt) < SUBMISSION_UNLOCK_WINDOW_MS;
 
-    if (!allowedHost) {
+    if (!info.allowedHost) {
       logDebug('[Lockdown] External host navigation detected. Forcing back to exam:', url);
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.clearHistory();
@@ -1914,10 +1940,10 @@ function createWindow() {
       return;
     }
 
-    if (canUnlockByNavigation || (isResultOrFinish && submissionRecent)) {
+    if (canUnlockByNavigation || (info.isResultOrFinish && submissionRecent)) {
       logDebug('[Lockdown] Auto-Unlock triggered by Exam Completion (Results URL):', url);
       stopExamLockdown(url);
-    } else if (!isExamTaking) {
+    } else if (!info.isExamTaking) {
       logDebug('[Lockdown] SPA navigation escaped exam! Clearing history and forcing back to exam:', url);
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.clearHistory();
@@ -2022,9 +2048,10 @@ function createWindow() {
 
     const host = (parsed.hostname || '').toLowerCase();
     const isInternalPortal = isAllowedPortalHost(host, true);
-    const isOAuthOrPayment =
+    const isGoogleOAuth =
       host === 'accounts.google.com' ||
-      host.endsWith('.google.com') ||
+      host.endsWith('.google.com');
+    const isPaymentPopup =
       host.includes('payriff') ||
       host.includes('epoint') ||
       host.includes('epayment') ||
@@ -2041,8 +2068,10 @@ function createWindow() {
           autoHideMenuBar: true,
           modal: false,
           alwaysOnTop: false,
-          width: 1200,
-          height: 800,
+          width: 1280,
+          height: 820,
+          minWidth: 960,
+          minHeight: 640,
           backgroundColor: '#0b0f19',
           webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
@@ -2054,7 +2083,7 @@ function createWindow() {
       };
     }
 
-    if (isOAuthOrPayment) {
+    if (isGoogleOAuth || isPaymentPopup) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -2062,8 +2091,8 @@ function createWindow() {
           autoHideMenuBar: true,
           modal: false,
           alwaysOnTop: false,
-          width: 960,
-          height: 740,
+          width: isGoogleOAuth ? 520 : 960,
+          height: isGoogleOAuth ? 680 : 740,
           backgroundColor: '#ffffff',
           webPreferences: {
             devTools: false,
@@ -2085,13 +2114,32 @@ function createWindow() {
     const notifyPaymentIfMatched = (targetUrl) => {
       try {
         const lower = String(targetUrl || '').toLowerCase();
-        if (lower.includes('payment-result') || lower.includes('paymentresult') || lower.includes('orderid=')) {
+        if (
+          lower.includes('payment-result') ||
+          lower.includes('paymentresult') ||
+          lower.includes('/payment/success') ||
+          lower.includes('/payment/result') ||
+          lower.includes('orderid=')
+        ) {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('edutime:payment-completed', { url: targetUrl });
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.focus();
           }
         }
       } catch (_) {}
     };
+
+    childWindow.webContents.setWindowOpenHandler(({ url: childTarget }) => {
+      try {
+        const u = new URL(childTarget);
+        if (['https:', 'http:'].includes(u.protocol) && !isAllowedPortalHost(u.hostname, true)) {
+          shell.openExternal(u.toString()).catch(() => {});
+          return { action: 'deny' };
+        }
+      } catch (_) {}
+      return { action: 'allow' };
+    });
 
     childWindow.webContents.on('did-navigate', (_e, navUrl) => notifyPaymentIfMatched(navUrl));
     childWindow.webContents.on('did-redirect-navigation', (_e, navUrl) => notifyPaymentIfMatched(navUrl));
@@ -2100,6 +2148,8 @@ function createWindow() {
       if (initialChildUrl.includes('payriff') || initialChildUrl.includes('epoint') || initialChildUrl.includes('payment')) {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('edutime:payment-completed', { url: details?.url || '' });
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.focus();
         }
       }
     });
@@ -2144,8 +2194,24 @@ function cleanupBeforeQuitSync() {
   }
   if (process.platform === 'win32') {
     try {
-      execSync('powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'powershell.exe\'\\" | Where-Object { $_.CommandLine -match \'hook\\.ps1|taskbar\\.ps1\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"', { windowsHide: true, timeout: 3000 });
+      const cleanupPs = `
+$ErrorActionPreference = 'SilentlyContinue'
+Get-CimInstance Win32_Process | Where-Object {
+  ($_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'hook\\.ps1|taskbar\\.ps1') -or
+  ($_.Name -eq 'qemu-system-x86_64.exe' -and $_.CommandLine -match 'EduTime[\\\\/]sessions[\\\\/]sess_') -or
+  ($_.Name -eq 'python.exe' -and ($_.ExecutablePath -like '*\\EduTime\\runtime\\python\\*' -or $_.CommandLine -match 'win_supervisor\\.py|l2hub\\.py|rhcsa_reposerver\\.py'))
+} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+`;
+      const enc = Buffer.from(cleanupPs, 'utf16le').toString('base64');
+      execSync(`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${enc}`, {
+        windowsHide: true,
+        timeout: 4500
+      });
     } catch (_) {}
+  }
+  if (labLauncher && labLauncher.activeSessionDir) {
+    try { fs.rmSync(labLauncher.activeSessionDir, { recursive: true, force: true }); } catch (_) {}
+    labLauncher.activeSessionDir = '';
   }
 }
 

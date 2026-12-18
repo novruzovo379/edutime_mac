@@ -9,44 +9,64 @@ const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
 
+let CLIENT_VERSION = '3.3.1';
+try {
+  CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
+} catch (_) {}
+
 const RUNTIME_MANIFEST_URL = 'https://cdn.edutime.az/labs/runtime-manifest.json';
 const FALLBACK_RUNTIME_MANIFEST = {
   version: '1.0.0',
   url: 'https://cdn.edutime.az/labs/runtime-win64-v1.zip',
   filename: 'runtime-win64-v1.zip',
   size: 50580497,
-  sha256: '6ce1362aefcca7c63ada469ae5996956974f7b91cab50087784461d03e52ea56'
+  sha256: '6ce1362aefcca7c63ada469ae5996956974f7b91cab50087784461d03e52ea56',
+  python: {
+    version: '1.0.0',
+    url: 'https://cdn.edutime.az/labs/python-win64-v1.zip',
+    filename: 'python-win64-v1.zip',
+    size: 18642751,
+    sha256: '0f0bebd0d2f582338e301dd7f6faf2c57e479564c10a44ce61f78a2c37124bfb'
+  }
 };
+
+const WHPX_BUNDLE_PORTS = [9095, 6080, 6081, 14001, 14002, 14100, 14201, 14202, 18080, 18443, 2201, 2202, 2211, 2212, 2213, 2214, 2215];
 
 const PACK_REGISTRY = [
   {
     id: 'rhcsa-1',
     slug: 'rhcsa-exam1',
     group: 'rhcsa-mocks',
+    format: 'whpx-bundle',
+    installDirName: 'rhcsa-exam1-whpx',
     title: 'RHCSA Sınaq İmtahanı 1',
-    desc: 'Real EX200 Sınaq 1 (node1 + node2 klasteri · 3 Saat)',
-    sizeLabel: '2.70 GB',
-    url: 'https://cdn.edutime.az/labs/rhcsa-exam1.qcow2.zst',
+    desc: 'Real EX200 Sınaq 1 (node1 + node2 WHPX · 3 Saat)',
+    sizeLabel: '2.35 GB',
+    url: 'https://cdn.edutime.az/labs/rhcsa-exam1-whpx.tar.zst',
     practiceMode: false
   },
   {
     id: 'rhcsa-2',
     slug: 'rhcsa-exam2',
     group: 'rhcsa-mocks',
+    format: 'whpx-bundle',
+    installDirName: 'rhcsa-exam2-whpx',
     title: 'RHCSA Sınaq İmtahanı 2',
-    desc: 'Real EX200 Sınaq 2 (node1 + node2 klasteri · 3 Saat)',
-    sizeLabel: '2.94 GB',
-    url: 'https://cdn.edutime.az/labs/rhcsa-exam2.qcow2.zst',
+    desc: 'Real EX200 Sınaq 2 (node1 + node2 WHPX · 3 Saat)',
+    sizeLabel: '2.46 GB',
+    url: 'https://cdn.edutime.az/labs/rhcsa-exam2-whpx.tar.zst',
     practiceMode: false
   },
   {
     id: 'rhcsa-3',
     slug: 'rhcsa-exam3',
     group: 'rhcsa-mocks',
+    format: 'whpx-bundle',
+    installDirName: 'rhcsa-exam3-whpx',
     title: 'RHCSA Sınaq İmtahanı 3',
-    desc: 'Real EX200 Sınaq 3 (node1 + node2 klasteri · 3 Saat)',
-    sizeLabel: '2.26 GB',
-    url: 'https://cdn.edutime.az/labs/rhcsa-exam3.qcow2.zst',
+    desc: 'Real EX200 Sınaq 3 (node1 + node2 WHPX · 3 Saat)',
+    sizeLabel: '1.64 GB',
+    url: 'https://cdn.edutime.az/labs/rhcsa-exam3-whpx.tar.zst',
     practiceMode: false
   },
   {
@@ -111,7 +131,7 @@ function sha256File(filePath) {
 
 function fetchJson(targetUrl, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': 'EduTimeDesktop/3.2.9', 'Cache-Control': 'no-cache' } }, (res) => {
+    const req = https.get(targetUrl, { timeout: timeoutMs, headers: { 'User-Agent': `EduTimeDesktop/${CLIENT_VERSION}`, 'Cache-Control': 'no-cache' } }, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -140,6 +160,7 @@ class LocalLabOrchestrator {
     this.activeZstPath = '';
     this.activeDiskPath = '';
     this.activeOverlayPath = '';
+    this.activeSessionDir = '';
     this.activeLabsDir = '';
     this.activeBaseSlug = '';
     this.lastAccel = '';
@@ -243,8 +264,9 @@ class LocalLabOrchestrator {
     this._legacyExam1Purged = true;
     const LEGACY_QCOW2_SIZES = new Set([9764995072, 9777971200, 10907484160, 10921902080]);
     const LEGACY_ZST_SIZES = new Set([3081242720, 2734543291, 2910246694]);
-    const baseNames = ['rhcsa-exam1', 'rhcsa-1'];
+    const baseNames = ['rhcsa-exam1', 'rhcsa-1', 'rhcsa-exam2', 'rhcsa-2', 'rhcsa-exam3', 'rhcsa-3'];
     const homeDir = (() => { try { return os.homedir(); } catch (_) { return ''; } })();
+    const localEduDir = path.resolve(this.getLocalEduTimeDir());
     const skipDeleteRoots = [
       homeDir ? path.resolve(path.join(homeDir, 'Downloads')) : '',
       homeDir ? path.resolve(path.join(homeDir, 'Desktop')) : ''
@@ -253,7 +275,10 @@ class LocalLabOrchestrator {
     for (const dir of this._getAllSearchDirs(userDataDir)) {
       const resolvedDir = path.resolve(dir);
       const isUserFolder = skipDeleteRoots.some((r) => resolvedDir === r || resolvedDir.startsWith(r + path.sep));
+      const isEduOwned = resolvedDir === localEduDir || resolvedDir.startsWith(localEduDir + path.sep);
+      if (isUserFolder) continue;
       for (const name of baseNames) {
+        const isExam1 = name === 'rhcsa-exam1' || name === 'rhcsa-1';
         const qcow2Candidates = [
           path.join(dir, `${name}.qcow2`),
           path.join(dir, name, `${name}.qcow2`),
@@ -261,8 +286,11 @@ class LocalLabOrchestrator {
         ];
         for (const p of qcow2Candidates) {
           try {
-            if (fs.existsSync(p) && LEGACY_QCOW2_SIZES.has(fs.statSync(p).size)) {
-              if (!isUserFolder) this.safeUnlink(p);
+            if (fs.existsSync(p)) {
+              const sz = fs.statSync(p).size;
+              if ((isExam1 && LEGACY_QCOW2_SIZES.has(sz)) || (isEduOwned && sz > 500 * 1024 * 1024)) {
+                this.safeUnlink(p);
+              }
             }
           } catch (_) {}
         }
@@ -272,8 +300,9 @@ class LocalLabOrchestrator {
         ];
         for (const p of zstCandidates) {
           try {
-            if (fs.existsSync(p) && LEGACY_ZST_SIZES.has(fs.statSync(p).size)) {
-              if (!isUserFolder) {
+            if (fs.existsSync(p)) {
+              const sz = fs.statSync(p).size;
+              if ((isExam1 && LEGACY_ZST_SIZES.has(sz)) || (isEduOwned && sz > 500 * 1024 * 1024)) {
                 this.safeUnlink(p);
                 this.safeUnlink(`${p}.part`);
                 this.safeUnlink(`${p}.meta.json`);
@@ -285,9 +314,60 @@ class LocalLabOrchestrator {
     }
   }
 
+  _isWhpxBundleDirValid(bundleDir) {
+    if (!bundleDir) return false;
+    try {
+      const node1 = path.join(bundleDir, 'disks', 'node1.qcow2');
+      const node2 = path.join(bundleDir, 'disks', 'node2-base.qcow2');
+      const sup = path.join(bundleDir, 'app', 'win_supervisor.py');
+      if (!fs.existsSync(node1) || !fs.existsSync(node2) || !fs.existsSync(sup)) return false;
+      return fs.statSync(node1).size > 50 * 1024 * 1024 && fs.statSync(node2).size > 50 * 1024 * 1024;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _getDirSizeBytes(dirPath) {
+    let total = 0;
+    const walk = (d) => {
+      try {
+        for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+          const full = path.join(d, ent.name);
+          if (ent.isDirectory()) walk(full);
+          else if (ent.isFile()) {
+            try { total += fs.statSync(full).size; } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    };
+    walk(dirPath);
+    return total;
+  }
+
+  findInstalledWhpxBundle(examId, userDataDir) {
+    const meta = resolvePackMeta(examId);
+    const dirNames = [
+      meta.installDirName,
+      `${meta.slug}-whpx`,
+      meta.slug
+    ].filter(Boolean);
+    for (const dir of this._getAllSearchDirs(userDataDir)) {
+      for (const name of [...new Set(dirNames)]) {
+        const candidate = path.join(dir, name);
+        if (this._isWhpxBundleDirValid(candidate)) {
+          return candidate;
+        }
+      }
+    }
+    return '';
+  }
+
   findInstalledBaseDisk(examId, userDataDir) {
     this._purgeLegacyRhcsaExam1(userDataDir);
     const meta = resolvePackMeta(examId);
+    if (meta.format === 'whpx-bundle') {
+      return this.findInstalledWhpxBundle(examId, userDataDir);
+    }
     const baseNames = this._getCandidateBaseNames(examId, meta);
     for (const dir of this._getAllSearchDirs(userDataDir)) {
       for (const name of baseNames) {
@@ -312,6 +392,27 @@ class LocalLabOrchestrator {
   findLocalZstArchive(examId, userDataDir) {
     this._purgeLegacyRhcsaExam1(userDataDir);
     const meta = resolvePackMeta(examId);
+    if (meta.format === 'whpx-bundle') {
+      const bundleNames = [
+        meta.installDirName,
+        `${meta.slug}-whpx`
+      ].filter(Boolean);
+      for (const dir of this._getAllSearchDirs(userDataDir)) {
+        for (const name of [...new Set(bundleNames)]) {
+          for (const candidate of [
+            path.join(dir, `${name}.tar.zst`),
+            path.join(dir, name, `${name}.tar.zst`)
+          ]) {
+            try {
+              if (fs.existsSync(candidate) && fs.statSync(candidate).size > 50 * 1024 * 1024) {
+                return candidate;
+              }
+            } catch (_) {}
+          }
+        }
+      }
+      return '';
+    }
     const baseNames = this._getCandidateBaseNames(examId, meta);
     for (const dir of this._getAllSearchDirs(userDataDir)) {
       for (const name of baseNames) {
@@ -338,7 +439,10 @@ class LocalLabOrchestrator {
       const localZstPath = !diskPath ? this.findLocalZstArchive(p.id, userDataDir) : '';
       let sizeBytes = 0;
       if (diskPath) {
-        try { sizeBytes = fs.statSync(diskPath).size; } catch (_) {}
+        try {
+          const st = fs.statSync(diskPath);
+          sizeBytes = st.isDirectory() ? this._getDirSizeBytes(diskPath) : st.size;
+        } catch (_) {}
       } else if (localZstPath) {
         try { sizeBytes = fs.statSync(localZstPath).size; } catch (_) {}
       }
@@ -383,18 +487,43 @@ class LocalLabOrchestrator {
     return '';
   }
 
+  getRuntimePythonPath() {
+    const rt = this.getRuntimeDir();
+    const candidates = [
+      path.join(rt, 'python', 'python.exe'),
+      path.join(rt, 'python.exe')
+    ];
+    for (const p of candidates) {
+      try {
+        if (p && fs.existsSync(p) && fs.statSync(p).size > 1024) return p;
+      } catch (_) {}
+    }
+    return '';
+  }
+
   getRuntimeMetaPath() {
     return path.join(this.getRuntimeDir(), '.runtime-version.json');
   }
 
-  readInstalledRuntimeMeta() {
+  getPythonMetaPath() {
+    return path.join(this.getRuntimeDir(), 'python', '.python-version.json');
+  }
+
+  _readJsonSafe(filePath) {
     try {
-      const p = this.getRuntimeMetaPath();
-      if (fs.existsSync(p)) {
-        return JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (filePath && fs.existsSync(filePath)) {
+        return JSON.parse(fs.readFileSync(filePath, 'utf8'));
       }
     } catch (_) {}
     return null;
+  }
+
+  readInstalledRuntimeMeta() {
+    return this._readJsonSafe(this.getRuntimeMetaPath());
+  }
+
+  readInstalledPythonMeta() {
+    return this._readJsonSafe(this.getPythonMetaPath());
   }
 
   getRuntimeStatus() {
@@ -402,18 +531,23 @@ class LocalLabOrchestrator {
     const imagesDir = this.getImagesDir();
     const qemuPath = this.getRuntimeQemuPath() || pcCheck.findLocalHypervisorPaths().qemuPath;
     const zstdPath = this.getBundledZstdPath();
+    const pythonPath = this.getRuntimePythonPath();
     const meta = this.readInstalledRuntimeMeta();
-    const installed = Boolean(qemuPath && zstdPath);
+    const pyMeta = this.readInstalledPythonMeta();
+    const installed = Boolean(qemuPath && zstdPath && pythonPath);
+    const totalExpected = Number(FALLBACK_RUNTIME_MANIFEST.size || 0) + Number(FALLBACK_RUNTIME_MANIFEST.python?.size || 0);
     return {
       installed,
       ready: installed,
       version: meta?.version || (installed ? FALLBACK_RUNTIME_MANIFEST.version : ''),
+      pythonVersion: pyMeta?.version || (pythonPath ? FALLBACK_RUNTIME_MANIFEST.python?.version : ''),
       sha256: meta?.sha256 || '',
       runtimeDir,
       imagesDir,
       qemuPath,
       zstdPath,
-      expectedSizeMB: Math.round((FALLBACK_RUNTIME_MANIFEST.size / (1024 * 1024)) * 10) / 10
+      pythonPath,
+      expectedSizeMB: Math.round((totalExpected / (1024 * 1024)) * 10) / 10
     };
   }
 
@@ -426,11 +560,23 @@ class LocalLabOrchestrator {
           url: String(remote.url),
           filename: String(remote.filename || 'runtime-win64-v1.zip'),
           size: Number(remote.size || FALLBACK_RUNTIME_MANIFEST.size),
-          sha256: String(remote.sha256).toLowerCase()
+          sha256: String(remote.sha256).toLowerCase(),
+          python: remote.python && remote.python.url
+            ? {
+                version: String(remote.python.version || '1.0.0'),
+                url: String(remote.python.url),
+                filename: String(remote.python.filename || 'python-win64-v1.zip'),
+                size: Number(remote.python.size || FALLBACK_RUNTIME_MANIFEST.python.size),
+                sha256: String(remote.python.sha256 || '').toLowerCase()
+              }
+            : { ...FALLBACK_RUNTIME_MANIFEST.python }
         };
       }
     } catch (_) {}
-    return { ...FALLBACK_RUNTIME_MANIFEST };
+    return {
+      ...FALLBACK_RUNTIME_MANIFEST,
+      python: { ...FALLBACK_RUNTIME_MANIFEST.python }
+    };
   }
 
   async _extractZip(zipPath, targetDir) {
@@ -461,6 +607,96 @@ class LocalLabOrchestrator {
     });
   }
 
+  /**
+   * Download, verify SHA-256, and extract a runtime zip archive into a staging directory.
+   */
+  async _downloadVerifyAndStageZip({ pkgManifest, label, localRoot, stagingDir, emit }) {
+    const zipName = pkgManifest.filename || 'runtime.zip';
+    const zipDest = path.join(localRoot, zipName);
+
+    emit({
+      status: 'downloading',
+      phase: 'downloading_runtime',
+      percent: 0,
+      totalBytes: pkgManifest.size || 0,
+      downloadedBytes: 0,
+      message: `${label} endirilir...`
+    });
+
+    let needDownload = true;
+    if (fs.existsSync(zipDest) && pkgManifest.sha256) {
+      try {
+        const preSha = await sha256File(zipDest);
+        if (preSha.toLowerCase() === String(pkgManifest.sha256).toLowerCase()) {
+          needDownload = false;
+        } else {
+          this.safeUnlink(zipDest);
+        }
+      } catch (_) {}
+    }
+
+    if (needDownload) {
+      const dlRes = await MultiThreadDownloader.start(
+        { url: pkgManifest.url, destPath: zipDest, threads: 8, diskHeadroomBytes: 256 * 1024 * 1024 },
+        (p) => {
+          emit({
+            status: p.status === 'error' ? 'error' : 'downloading',
+            phase: 'downloading_runtime',
+            percent: p.percent || 0,
+            downloadedBytes: p.downloadedBytes || 0,
+            totalBytes: p.totalBytes || pkgManifest.size || 0,
+            speedMBps: p.speedMBps || 0,
+            etaSeconds: p.etaSeconds ?? null,
+            activeThreads: p.activeThreads || 0,
+            message: `${label} endirilir: ${p.percent || 0}%`,
+            error: p.error || ''
+          });
+        }
+      );
+      if (dlRes.status !== 'completed' || !fs.existsSync(zipDest)) {
+        throw new Error(dlRes.error || `${label} arxivi endirilə bilmədi.`);
+      }
+    }
+
+    if (pkgManifest.sha256) {
+      emit({
+        status: 'unpacking',
+        phase: 'verifying_runtime',
+        percent: 96,
+        message: `${label} SHA-256 təhlükəsizlik yoxlaması aparılır...`
+      });
+      const actualSha = await sha256File(zipDest);
+      if (actualSha.toLowerCase() !== String(pkgManifest.sha256).toLowerCase()) {
+        MultiThreadDownloader.cleanupFiles(zipDest);
+        throw new Error(`${label} faylının SHA-256 imzası uyğun gəlmədi (fayl zədələnib). Yenidən cəhd edin.`);
+      }
+    }
+
+    emit({
+      status: 'unpacking',
+      phase: 'extracting_runtime',
+      percent: 98,
+      message: `${label} çıxarılır...`
+    });
+
+    try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+    await this._extractZip(zipDest, stagingDir);
+    return zipDest;
+  }
+
+  _swapDirectoryAtomically(stagingDir, targetDir, backupDir) {
+    try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch (_) {}
+    if (fs.existsSync(targetDir)) {
+      try {
+        fs.renameSync(targetDir, backupDir);
+      } catch (_) {
+        fs.rmSync(targetDir, { recursive: true, force: true });
+      }
+    }
+    fs.renameSync(stagingDir, targetDir);
+    try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch (_) {}
+  }
+
   async ensureRuntimeInstalled(onStatus) {
     if (this._runtimeInstallPromise) {
       return this._runtimeInstallPromise;
@@ -469,6 +705,13 @@ class LocalLabOrchestrator {
       this._runtimeInstallPromise = null;
     });
     return this._runtimeInstallPromise;
+  }
+
+  _isMetaUpToDate(installedMeta, remotePkg) {
+    if (!installedMeta || !remotePkg || !remotePkg.version) return true;
+    if (installedMeta.version !== String(remotePkg.version)) return false;
+    const remoteSha = String(remotePkg.sha256 || '').toLowerCase();
+    return !remoteSha || String(installedMeta.sha256 || '').toLowerCase() === remoteSha;
   }
 
   async _doEnsureRuntimeInstalled(onStatus) {
@@ -485,168 +728,134 @@ class LocalLabOrchestrator {
 
     const existingQemu = this.getRuntimeQemuPath();
     const existingZstd = this.getBundledZstdPath();
+    const existingPython = this.getRuntimePythonPath();
     const installedMeta = this.readInstalledRuntimeMeta();
+    const installedPyMeta = this.readInstalledPythonMeta();
 
     let manifest = null;
     try {
       manifest = await fetchJson(RUNTIME_MANIFEST_URL, 5000);
     } catch (_) {}
 
-    if (existingQemu && existingZstd) {
-      // Offline or no remote manifest update -> reuse local runtime immediately
-      if (!manifest || !manifest.version) {
-        return {
-          ready: true,
-          source: 'offline-cached',
-          version: installedMeta?.version || FALLBACK_RUNTIME_MANIFEST.version,
-          runtimeDir,
-          qemuPath: existingQemu,
-          zstdPath: existingZstd
-        };
-      }
-      const remoteVer = String(manifest.version);
-      const remoteSha = String(manifest.sha256 || '').toLowerCase();
-      if (
-        installedMeta &&
-        installedMeta.version === remoteVer &&
-        (!remoteSha || String(installedMeta.sha256 || '').toLowerCase() === remoteSha)
-      ) {
-        return {
-          ready: true,
-          source: 'cached',
-          version: remoteVer,
-          runtimeDir,
-          qemuPath: existingQemu,
-          zstdPath: existingZstd
-        };
-      }
+    const baseUpToDate = Boolean(existingQemu && existingZstd) &&
+      (!manifest || !manifest.version || this._isMetaUpToDate(installedMeta, manifest));
+    const pyManifestRemote = manifest?.python && manifest.python.url ? manifest.python : null;
+    const pythonUpToDate = Boolean(existingPython) &&
+      (!pyManifestRemote || this._isMetaUpToDate(installedPyMeta, pyManifestRemote));
+
+    if (baseUpToDate && pythonUpToDate) {
+      return {
+        ready: true,
+        source: manifest ? 'cached' : 'offline-cached',
+        version: installedMeta?.version || FALLBACK_RUNTIME_MANIFEST.version,
+        runtimeDir,
+        qemuPath: existingQemu,
+        zstdPath: existingZstd,
+        pythonPath: existingPython
+      };
     }
 
     if (process.platform !== 'win32') {
-      return { ready: false, runtimeDir, qemuPath: '', zstdPath: '', reason: 'Yalnız Windows mühitində runtime endirilir' };
+      return { ready: false, runtimeDir, qemuPath: '', zstdPath: '', pythonPath: '', reason: 'Yalnız Windows mühitində runtime endirilir' };
     }
 
     const activeManifest = (manifest && manifest.url) ? manifest : { ...FALLBACK_RUNTIME_MANIFEST };
-    const zipName = activeManifest.filename || 'runtime-win64-v1.zip';
-    const zipDest = path.join(localRoot, zipName);
-    const stagingDir = path.join(localRoot, 'runtime.tmp');
+    const activePyManifest = pyManifestRemote || { ...FALLBACK_RUNTIME_MANIFEST.python };
 
-    emit({
-      status: 'downloading',
-      phase: 'downloading_runtime',
-      percent: 0,
-      totalBytes: activeManifest.size || 0,
-      downloadedBytes: 0,
-      message: 'Lab mühərriki (QEMU + zstd) endirilir...'
-    });
-
-    // If previous complete zip exists and matches SHA-256, reuse it directly
-    let needDownload = true;
-    if (fs.existsSync(zipDest) && activeManifest.sha256) {
-      try {
-        const preSha = await sha256File(zipDest);
-        if (preSha.toLowerCase() === String(activeManifest.sha256).toLowerCase()) {
-          needDownload = false;
-        } else {
-          this.safeUnlink(zipDest);
-        }
-      } catch (_) {}
-    }
-
-    if (needDownload) {
-      const dlRes = await MultiThreadDownloader.start(
-        { url: activeManifest.url, destPath: zipDest, threads: 8, diskHeadroomBytes: 256 * 1024 * 1024 },
-        (p) => {
-          emit({
-            status: p.status === 'error' ? 'error' : 'downloading',
-            phase: 'downloading_runtime',
-            percent: p.percent || 0,
-            downloadedBytes: p.downloadedBytes || 0,
-            totalBytes: p.totalBytes || activeManifest.size || 0,
-            speedMBps: p.speedMBps || 0,
-            etaSeconds: p.etaSeconds ?? null,
-            activeThreads: p.activeThreads || 0,
-            message: `QEMU + zstd runtime endirilir: ${p.percent || 0}%`,
-            error: p.error || ''
-          });
-        }
-      );
-      if (dlRes.status !== 'completed' || !fs.existsSync(zipDest)) {
-        throw new Error(dlRes.error || 'Runtime arxivi endirilə bilmədi.');
-      }
-    }
-
-    // Verify SHA-256 before extraction
-    if (activeManifest.sha256) {
-      emit({
-        status: 'unpacking',
-        phase: 'verifying_runtime',
-        percent: 96,
-        message: 'Runtime SHA-256 təhlükəsizlik yoxlaması aparılır...'
+    if (!baseUpToDate) {
+      const stagingDir = path.join(localRoot, 'runtime.tmp');
+      const zipDest = await this._downloadVerifyAndStageZip({
+        pkgManifest: activeManifest,
+        label: 'QEMU + zstd runtime',
+        localRoot,
+        stagingDir,
+        emit
       });
-      const actualSha = await sha256File(zipDest);
-      if (actualSha.toLowerCase() !== String(activeManifest.sha256).toLowerCase()) {
-        MultiThreadDownloader.cleanupFiles(zipDest);
-        throw new Error('Runtime faylının SHA-256 imzası uyğun gəlmədi (fayl zədələnib). Yenidən cəhd edin.');
+
+      const stagedQemu = path.join(stagingDir, 'qemu-system-x86_64.exe');
+      const stagedZstd = path.join(stagingDir, 'zstd.exe');
+      if (!fs.existsSync(stagedQemu) || !fs.existsSync(stagedZstd)) {
+        try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+        throw new Error('Runtime arxivində qemu-system-x86_64.exe və ya zstd.exe tapılmadı.');
       }
-    }
 
-    emit({
-      status: 'unpacking',
-      phase: 'extracting_runtime',
-      percent: 98,
-      message: 'QEMU + zstd %LOCALAPPDATA%\\EduTime\\runtime qovluğuna çıxarılır...'
-    });
+      // Preserve existing python subdirectory if base runtime is being replaced
+      const existingPyDir = path.join(runtimeDir, 'python');
+      const stagedPyDir = path.join(stagingDir, 'python');
+      if (fs.existsSync(existingPyDir) && !fs.existsSync(stagedPyDir)) {
+        try { fs.renameSync(existingPyDir, stagedPyDir); } catch (_) {}
+      }
 
-    try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
-    await this._extractZip(zipDest, stagingDir);
-
-    const stagedQemu = path.join(stagingDir, 'qemu-system-x86_64.exe');
-    const stagedZstd = path.join(stagingDir, 'zstd.exe');
-    if (!fs.existsSync(stagedQemu) || !fs.existsSync(stagedZstd)) {
-      try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
-      throw new Error('Runtime arxivində qemu-system-x86_64.exe və ya zstd.exe tapılmadı.');
-    }
-
-    // Replace runtime directory cleanly
-    const backupDir = path.join(localRoot, 'runtime.old');
-    try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch (_) {}
-    if (fs.existsSync(runtimeDir)) {
+      this._swapDirectoryAtomically(stagingDir, runtimeDir, path.join(localRoot, 'runtime.old'));
       try {
-        fs.renameSync(runtimeDir, backupDir);
-      } catch (_) {
-        fs.rmSync(runtimeDir, { recursive: true, force: true });
-      }
+        fs.writeFileSync(
+          this.getRuntimeMetaPath(),
+          JSON.stringify({
+            version: activeManifest.version || '1.0.0',
+            sha256: activeManifest.sha256 || '',
+            size: activeManifest.size || 0,
+            installedAt: new Date().toISOString()
+          }, null, 2),
+          'utf8'
+        );
+      } catch (_) {}
+      MultiThreadDownloader.cleanupFiles(zipDest);
     }
-    fs.renameSync(stagingDir, runtimeDir);
-    try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch (_) {}
 
-    const metaRecord = {
-      version: activeManifest.version || '1.0.0',
-      sha256: activeManifest.sha256 || '',
-      size: activeManifest.size || 0,
-      installedAt: new Date().toISOString()
-    };
-    try {
-      fs.writeFileSync(this.getRuntimeMetaPath(), JSON.stringify(metaRecord, null, 2), 'utf8');
-    } catch (_) {}
+    // Ensure Python 3.12 embeddable runtime in %LOCALAPPDATA%\EduTime\runtime\python\
+    if (!this.getRuntimePythonPath() || !pythonUpToDate) {
+      fs.mkdirSync(runtimeDir, { recursive: true });
+      const pyDir = path.join(runtimeDir, 'python');
+      const pyStaging = path.join(runtimeDir, 'python.tmp');
+      const pyZipDest = await this._downloadVerifyAndStageZip({
+        pkgManifest: activePyManifest,
+        label: 'Python 3.12 runtime',
+        localRoot,
+        stagingDir: pyStaging,
+        emit
+      });
 
-    MultiThreadDownloader.cleanupFiles(zipDest);
+      const stagedPyExe = path.join(pyStaging, 'python.exe');
+      if (!fs.existsSync(stagedPyExe)) {
+        try { fs.rmSync(pyStaging, { recursive: true, force: true }); } catch (_) {}
+        throw new Error('Python runtime arxivində python.exe tapılmadı.');
+      }
+
+      this._swapDirectoryAtomically(pyStaging, pyDir, path.join(runtimeDir, 'python.old'));
+      try {
+        fs.writeFileSync(
+          this.getPythonMetaPath(),
+          JSON.stringify({
+            version: activePyManifest.version || '1.0.0',
+            sha256: activePyManifest.sha256 || '',
+            size: activePyManifest.size || 0,
+            installedAt: new Date().toISOString()
+          }, null, 2),
+          'utf8'
+        );
+      } catch (_) {}
+      MultiThreadDownloader.cleanupFiles(pyZipDest);
+    }
+
+    const finalQemu = this.getRuntimeQemuPath() || path.join(runtimeDir, 'qemu-system-x86_64.exe');
+    const finalZstd = this.getBundledZstdPath() || path.join(runtimeDir, 'zstd.exe');
+    const finalPython = this.getRuntimePythonPath() || path.join(runtimeDir, 'python', 'python.exe');
 
     emit({
       status: 'completed',
       phase: 'runtime_ready',
       percent: 100,
-      message: 'QEMU + zstd runtime hazırdır!'
+      message: 'QEMU + Python + zstd runtime hazırdır!'
     });
 
     return {
       ready: true,
       source: 'downloaded',
-      version: metaRecord.version,
+      version: activeManifest.version || '1.0.0',
       runtimeDir,
-      qemuPath: path.join(runtimeDir, 'qemu-system-x86_64.exe'),
-      zstdPath: path.join(runtimeDir, 'zstd.exe')
+      qemuPath: finalQemu,
+      zstdPath: finalZstd,
+      pythonPath: finalPython
     };
   }
 
@@ -654,11 +863,177 @@ class LocalLabOrchestrator {
     return this.ensureRuntimeInstalled(onStatus);
   }
 
-  async unpackZstToPack({ zstPath, examId, userDataDir, onProgress }) {
+  _extractTarZstWithZstdAndTar(zstPath, stagingDir, longFlag = '--long=29', onProgress = null) {
+    return new Promise((resolve, reject) => {
+      const zstdExe = this.getBundledZstdPath();
+      if (!zstdExe) {
+        return reject(new Error('zstd.exe tapılmadı (%LOCALAPPDATA%\\EduTime\\runtime\\zstd.exe)'));
+      }
+      let zstBytes = 0;
+      try { zstBytes = fs.statSync(zstPath).size; } catch (_) {}
+
+      const zstdArgs = ['-d', '-T0'];
+      if (longFlag) zstdArgs.push(longFlag);
+      zstdArgs.push('-f', zstPath, '-c');
+
+      const tarExe = process.platform === 'win32' ? 'tar.exe' : 'tar';
+      const zstdProc = spawn(zstdExe, zstdArgs, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const tarProc = spawn(tarExe, ['-xf', '-', '-C', stagingDir], { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
+
+      zstdProc.stdout.pipe(tarProc.stdin);
+
+      let stderrTail = '';
+      let settled = false;
+      const appendErr = (buf) => {
+        stderrTail = (stderrTail + buf.toString('utf8')).slice(-1000);
+      };
+      if (zstdProc.stderr) zstdProc.stderr.on('data', appendErr);
+      if (tarProc.stderr) tarProc.stderr.on('data', appendErr);
+
+      const pollTimer = setInterval(() => {
+        if (settled) return;
+        const outBytes = this._getDirSizeBytes(stagingDir);
+        if (typeof onProgress === 'function') {
+          const outGB = (outBytes / (1024 ** 3)).toFixed(2);
+          const zstGB = zstBytes > 0 ? (zstBytes / (1024 ** 3)).toFixed(2) : '?';
+          onProgress({
+            status: 'unpacking',
+            phase: 'unpacking',
+            percent: 99,
+            extractedBytes: outBytes,
+            message: `WHPX paketi açılır (${outGB} GB çıxarıldı / ${zstGB} GB arxivdən)...`
+          });
+        }
+      }, 700);
+
+      const killTimer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          clearInterval(pollTimer);
+          try { zstdProc.kill('SIGKILL'); } catch (_) {}
+          try { tarProc.kill('SIGKILL'); } catch (_) {}
+          reject(new Error('WHPX paketi açılması zaman aşımına düşdü (45 dəq).'));
+        }
+      }, 2700000);
+
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(pollTimer);
+        clearTimeout(killTimer);
+        try { zstdProc.kill('SIGKILL'); } catch (_) {}
+        try { tarProc.kill('SIGKILL'); } catch (_) {}
+        reject(err);
+      };
+
+      zstdProc.once('error', fail);
+      tarProc.once('error', fail);
+      tarProc.stdin.on('error', () => {});
+
+      let zstdCode = null;
+      let tarCode = null;
+      const maybeDone = () => {
+        if (settled || zstdCode === null || tarCode === null) return;
+        settled = true;
+        clearInterval(pollTimer);
+        clearTimeout(killTimer);
+        if (zstdCode !== 0 || tarCode !== 0) {
+          return reject(new Error(stderrTail.trim() || `zstd=${zstdCode}, tar=${tarCode}`));
+        }
+        resolve(stagingDir);
+      };
+
+      zstdProc.once('exit', (code) => {
+        zstdCode = code;
+        if (code !== 0) {
+          try { tarProc.stdin.end(); } catch (_) {}
+        }
+        maybeDone();
+      });
+      tarProc.once('exit', (code) => {
+        tarCode = code;
+        maybeDone();
+      });
+    });
+  }
+
+  async unpackBundleTarZst({ zstPath, examId, userDataDir, onProgress }) {
     if (!this.getBundledZstdPath()) {
       await this.ensureRuntimeInstalled(onProgress);
     }
     const meta = resolvePackMeta(examId);
+    const imagesDir = this.getImagesDir();
+    fs.mkdirSync(imagesDir, { recursive: true });
+    const installName = meta.installDirName || `${meta.slug}-whpx`;
+    const targetDir = path.join(imagesDir, installName);
+    const stagingDir = path.join(imagesDir, `${installName}.unpacking`);
+    const zstSource = zstPath || this.findLocalZstArchive(examId, userDataDir);
+
+    if (this._isWhpxBundleDirValid(targetDir) && (!zstSource || !fs.existsSync(zstSource))) {
+      return { ok: true, bundleDir: targetDir, diskPath: targetDir, slug: meta.slug };
+    }
+    if (!zstSource || !fs.existsSync(zstSource)) {
+      throw new Error('Arxiv faylı tapılmadı: ' + (zstSource || installName));
+    }
+
+    try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+    fs.mkdirSync(stagingDir, { recursive: true });
+
+    let lastErr = null;
+    for (const flag of ['--long=29', '--long=31', '']) {
+      try {
+        await this._extractTarZstWithZstdAndTar(zstSource, stagingDir, flag, onProgress);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+        fs.mkdirSync(stagingDir, { recursive: true });
+      }
+    }
+    if (lastErr) {
+      try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+      throw lastErr;
+    }
+
+    // Handle archives wrapped in a single top-level directory (e.g. rhcsa-exam1-whpx/disks/...)
+    if (!this._isWhpxBundleDirValid(stagingDir)) {
+      const entries = fs.readdirSync(stagingDir, { withFileTypes: true }).filter((e) => e.isDirectory());
+      const nestedValid = entries.find((e) => this._isWhpxBundleDirValid(path.join(stagingDir, e.name)));
+      if (nestedValid) {
+        const nestedPath = path.join(stagingDir, nestedValid.name);
+        for (const item of fs.readdirSync(nestedPath)) {
+          fs.renameSync(path.join(nestedPath, item), path.join(stagingDir, item));
+        }
+        try { fs.rmdirSync(nestedPath); } catch (_) {}
+      }
+    }
+
+    if (!this._isWhpxBundleDirValid(stagingDir)) {
+      try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+      throw new Error('Çıxarılan WHPX paketi natamamdır (disks/node1.qcow2, disks/node2-base.qcow2 və ya app/win_supervisor.py tapılmadı).');
+    }
+
+    this._swapDirectoryAtomically(stagingDir, targetDir, path.join(imagesDir, `${installName}.old`));
+
+    const inOwnImages = path.resolve(zstSource).startsWith(path.resolve(imagesDir));
+    if (inOwnImages) {
+      this.safeUnlink(zstSource);
+      this.safeUnlink(`${zstSource}.part`);
+      this.safeUnlink(`${zstSource}.meta.json`);
+    }
+
+    return { ok: true, bundleDir: targetDir, diskPath: targetDir, slug: meta.slug };
+  }
+
+  async unpackZstToPack({ zstPath, examId, userDataDir, onProgress }) {
+    const meta = resolvePackMeta(examId);
+    if (meta.format === 'whpx-bundle' || String(zstPath || '').toLowerCase().endsWith('.tar.zst')) {
+      return this.unpackBundleTarZst({ zstPath, examId, userDataDir, onProgress });
+    }
+    if (!this.getBundledZstdPath()) {
+      await this.ensureRuntimeInstalled(onProgress);
+    }
     const imagesDir = this.getImagesDir();
     fs.mkdirSync(imagesDir, { recursive: true });
     const targetDisk = path.join(imagesDir, `${meta.slug}.qcow2`);
@@ -714,6 +1089,13 @@ class LocalLabOrchestrator {
     fs.mkdirSync(imagesDir, { recursive: true });
     const targetDisk = path.join(imagesDir, `${meta.slug}.qcow2`);
 
+    if (src.toLowerCase().endsWith('.tar.zst') || meta.format === 'whpx-bundle') {
+      if (!src.toLowerCase().endsWith('.zst')) {
+        throw new Error('Bu paket üçün yalnız .tar.zst arxivi dəstəklənir.');
+      }
+      return this.unpackBundleTarZst({ zstPath: src, examId: meta.id, userDataDir, onProgress });
+    }
+
     if (src.toLowerCase().endsWith('.zst')) {
       return this.unpackZstToPack({ zstPath: src, examId: meta.id, userDataDir, onProgress });
     }
@@ -729,7 +1111,7 @@ class LocalLabOrchestrator {
       return { ok: true, diskPath: targetDisk, slug: meta.slug };
     }
 
-    throw new Error('Yalnız .qcow2.zst və ya .qcow2 faylları dəstəklənir.');
+    throw new Error('Yalnız .tar.zst, .qcow2.zst və ya .qcow2 faylları dəstəklənir.');
   }
 
   async deletePack(examId, userDataDir) {
@@ -739,8 +1121,18 @@ class LocalLabOrchestrator {
     const legacyLabsDir = userDataDir ? path.join(String(userDataDir), 'labs') : '';
     const dirs = [imagesDir, legacyPacksDir, legacyLabsDir].filter(Boolean);
     const targets = [];
+    const dirTargets = [];
+    const installName = meta.installDirName || `${meta.slug}-whpx`;
     for (const d of dirs) {
+      dirTargets.push(
+        path.join(d, installName),
+        path.join(d, `${installName}.unpacking`),
+        path.join(d, `${installName}.old`)
+      );
       targets.push(
+        path.join(d, `${installName}.tar.zst`),
+        path.join(d, `${installName}.tar.zst.part`),
+        path.join(d, `${installName}.tar.zst.meta.json`),
         path.join(d, `${meta.slug}.qcow2`),
         path.join(d, `${meta.slug}.qcow2.unpacking`),
         path.join(d, `${meta.slug}.qcow2.zst`),
@@ -749,6 +1141,14 @@ class LocalLabOrchestrator {
       );
     }
     let deleted = 0;
+    for (const dt of dirTargets) {
+      try {
+        if (fs.existsSync(dt)) {
+          fs.rmSync(dt, { recursive: true, force: true });
+          deleted++;
+        }
+      } catch (_) {}
+    }
     for (const t of targets) {
       if (this.safeUnlink(t)) deleted++;
     }
@@ -867,10 +1267,124 @@ class LocalLabOrchestrator {
     }
   }
 
+  _cleanupWindowsPortsAndOrphans(ports = WHPX_BUNDLE_PORTS, sessionDirHint = '') {
+    if (process.platform !== 'win32') return Promise.resolve();
+    const portList = (Array.isArray(ports) ? ports : []).map((p) => Number(p)).filter((p) => p > 0);
+    const hintEscaped = String(sessionDirHint || '').replace(/'/g, "''");
+    const psScript = `
+$ErrorActionPreference = 'SilentlyContinue'
+$selfPid = $PID
+$ports = @(${portList.join(',')})
+$killed = New-Object System.Collections.Generic.HashSet[int]
+if ($ports.Count -gt 0) {
+  $conns = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ports -contains [int]$_.LocalPort }
+  foreach ($c in $conns) {
+    $ownPid = [int]$c.OwningProcess
+    if ($ownPid -gt 4 -and $ownPid -ne $selfPid -and $killed.Add($ownPid)) {
+      Stop-Process -Id $ownPid -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+$procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue
+foreach ($p in $procs) {
+  $pn = [string]$p.Name
+  $cmd = [string]$p.CommandLine
+  $exe = [string]$p.ExecutablePath
+  $pidVal = [int]$p.ProcessId
+  if ($pidVal -le 4 -or $pidVal -eq $selfPid) { continue }
+  $matchSession = ('${hintEscaped}' -and $cmd -and $cmd.IndexOf('${hintEscaped}', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+  $matchEduSess = ($cmd -and $cmd -match 'EduTime[\\\\/]sessions[\\\\/]sess_')
+  if (($pn -eq 'qemu-system-x86_64.exe' -and ($matchSession -or $matchEduSess)) -or ($pn -eq 'python.exe' -and ($matchSession -or ($exe -like '*\\EduTime\\runtime\\python\\*' -and $cmd -match 'win_supervisor\\.py|l2hub\\.py|rhcsa_reposerver\\.py|websockify')))) {
+    Stop-Process -Id $pidVal -Force -ErrorAction SilentlyContinue
+  }
+}
+`;
+    const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+    return new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+        { timeout: 12000, windowsHide: true },
+        () => resolve()
+      );
+    });
+  }
+
+  _spawnWhpxSupervisor({ pythonPath, bundleDir, sessDir, qemuPath, qemuImgPath, repoCacheDir, examId }) {
+    const supervisorScript = path.join(bundleDir, 'app', 'win_supervisor.py');
+    const env = Object.assign({}, process.env, {
+      RHCSA_RUN_DIR: sessDir,
+      RHCSA_DISKS_DIR: path.join(bundleDir, 'disks'),
+      RHCSA_QEMU_EXE: qemuPath,
+      RHCSA_QEMU_IMG: qemuImgPath,
+      RHCSA_REPO_CACHE: repoCacheDir,
+      FRONTEND_PORT: '9095',
+      PYTHONUNBUFFERED: '1',
+      RHCSA_EXAM_ID: String(examId || 'rhcsa-1')
+    });
+
+    this.lastVmError = '';
+    return new Promise((resolve, reject) => {
+      const child = spawn(pythonPath, [supervisorScript], {
+        detached: false,
+        windowsHide: true,
+        cwd: bundleDir,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      let logTail = '';
+      let settled = false;
+      const appendOut = (buf) => {
+        const text = buf.toString('utf8');
+        logTail = (logTail + text).slice(-1200);
+        for (const line of text.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (trimmed) this._log('[supervisor]', trimmed);
+        }
+      };
+      if (child.stdout) child.stdout.on('data', appendOut);
+      if (child.stderr) child.stderr.on('data', appendOut);
+
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(child);
+        }
+      }, 2500);
+
+      child.once('error', (err) => {
+        clearTimeout(timer);
+        this.lastVmError = err.message || 'WHPX supervisor işə düşmədi';
+        if (!settled) {
+          settled = true;
+          reject(err);
+        } else {
+          this.status = 'stopped';
+          this.vmProcess = null;
+        }
+      });
+
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        const msg = logTail.trim() || `WHPX supervisor dayandı (exit code ${code})`;
+        if (!settled) {
+          settled = true;
+          reject(new Error(msg));
+        } else {
+          if (this.status === 'running') {
+            this.lastVmError = msg;
+          }
+          this.status = 'stopped';
+          this.vmProcess = null;
+        }
+      });
+    });
+  }
+
   _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode) {
     const accelArgs = accelMode === 'whpx'
-      ? ['-accel', 'whpx,kernel-irqchip=off']
-      : ['-accel', 'tcg,thread=multi', '-cpu', 'qemu64'];
+      ? ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'Nehalem']
+      : ['-accel', 'tcg,thread=multi', '-cpu', 'Nehalem'];
 
     const args = [
       '-machine', 'pc',
@@ -957,15 +1471,27 @@ class LocalLabOrchestrator {
     const examId = String(options.examId || 'rhcsa-1');
     const meta = resolvePackMeta(examId);
 
-    // Ensure on-demand runtime (QEMU + zstd) exists in %LOCALAPPDATA%\EduTime\runtime\
+    // Ensure on-demand runtime (QEMU + Python + zstd) exists in %LOCALAPPDATA%\EduTime\runtime\
     const rt = await this.ensureRuntimeInstalled(options.onProgress);
     const qemuPath = rt.qemuPath || pcCheck.findLocalHypervisorPaths(userDataDir).qemuPath;
     if (!qemuPath) {
       throw new Error('QEMU mühərriki quraşdırıla bilmədi. İnternet bağlantısını yoxlayın.');
     }
 
-    // If same pack QEMU VM is already running, reuse it immediately
+    // If same pack VM/supervisor is already running, reuse it immediately
     if (this.vmProcess && !this.vmProcess.killed && this.activeBaseSlug === meta.slug && !options.forceRestart) {
+      if (this.vmType === 'whpx-bundle') {
+        return {
+          started: true,
+          reused: true,
+          engine: 'whpx-bundle',
+          accel: this.lastAccel || 'whpx',
+          sshPort: 2201,
+          webPort: 9095,
+          webUrl: 'http://127.0.0.1:9095',
+          diskPath: this.activeDiskPath
+        };
+      }
       const isTasks = meta.slug.includes('exam-tasks') || Boolean(meta.practiceMode);
       return {
         started: true,
@@ -997,15 +1523,6 @@ class LocalLabOrchestrator {
     }
 
     const lowerImg = (imagePath || meta.slug).toLowerCase();
-    let defaultRamMb = os.totalmem() >= 10 * (1024 ** 3) ? 4096 : 3072;
-    if (lowerImg.includes('exam-tasks-k8s')) {
-      defaultRamMb = os.totalmem() >= 8 * (1024 ** 3) ? 3072 : 2560;
-    } else if (lowerImg.includes('exam-tasks-rhcsa')) {
-      defaultRamMb = 2048;
-    }
-    const ramMb = Number(options.ramMb || defaultRamMb);
-    const cpus = Number(options.cpus || 2);
-
     this.activeZstPath = imagePath.endsWith('.zst') ? imagePath : '';
     this.activeLabsDir = this.getSessionsDir(userDataDir);
 
@@ -1020,8 +1537,74 @@ class LocalLabOrchestrator {
       throw new Error('Lab / imtahan disk faylı tapılmadı. Əvvəlcə paketi yükləyin və ya hazır faylı seçin.');
     }
 
+    const isWhpxBundle = meta.format === 'whpx-bundle' || this._isWhpxBundleDirValid(baseDiskPath);
+    if (isWhpxBundle) {
+      if (!this._isWhpxBundleDirValid(baseDiskPath)) {
+        throw new Error('WHPX imtahan paketi natamamdır (disks/node1.qcow2, disks/node2-base.qcow2 və ya app/win_supervisor.py tapılmadı).');
+      }
+      const pythonPath = rt.pythonPath || this.getRuntimePythonPath();
+      if (!pythonPath) {
+        throw new Error('Python 3.12 runtime tapılmadı (%LOCALAPPDATA%\\EduTime\\runtime\\python\\python.exe).');
+      }
+      const qemuDir = path.dirname(qemuPath);
+      const qemuImgPath = path.join(qemuDir, process.platform === 'win32' ? 'qemu-img.exe' : 'qemu-img');
+      if (!fs.existsSync(qemuImgPath)) {
+        throw new Error('qemu-img.exe tapılmadı.');
+      }
+
+      await this._cleanupWindowsPortsAndOrphans(WHPX_BUNDLE_PORTS, this.getSessionsDir(userDataDir));
+
+      const sessDir = path.join(this.getSessionsDir(userDataDir), `sess_${Date.now().toString(36)}`);
+      const repoCacheDir = path.join(this.getLocalEduTimeDir(), 'cache', 'rhcsa-repo');
+      fs.mkdirSync(sessDir, { recursive: true });
+      fs.mkdirSync(repoCacheDir, { recursive: true });
+
+      this.activeOverlayPath = '';
+      this.activeSessionDir = sessDir;
+      this.activeDiskPath = baseDiskPath;
+      this.activeBaseSlug = meta.slug;
+      this.vmType = 'whpx-bundle';
+      this.status = 'running';
+      this.vmStartedAt = Date.now();
+      this.lastAccel = process.env.RHCSA_QEMU_ACCEL || 'whpx';
+      this._lastLoggedEnvSig = '';
+      this._log(`Launching WHPX bundle supervisor: examId=${examId} bundle=${baseDiskPath} sess=${sessDir}`);
+
+      this.vmProcess = await this._spawnWhpxSupervisor({
+        pythonPath,
+        bundleDir: baseDiskPath,
+        sessDir,
+        qemuPath,
+        qemuImgPath,
+        repoCacheDir,
+        examId
+      });
+      this._log(`WHPX supervisor started (pid=${this.vmProcess?.pid || '?'})`);
+
+      return {
+        started: true,
+        engine: 'whpx-bundle',
+        accel: this.lastAccel,
+        sshPort: 2201,
+        webPort: 9095,
+        webUrl: 'http://127.0.0.1:9095',
+        diskPath: baseDiskPath,
+        sessionDir: sessDir
+      };
+    }
+
+    let defaultRamMb = os.totalmem() >= 10 * (1024 ** 3) ? 4096 : 3072;
+    if (lowerImg.includes('exam-tasks-k8s')) {
+      defaultRamMb = os.totalmem() >= 8 * (1024 ** 3) ? 3072 : 2560;
+    } else if (lowerImg.includes('exam-tasks-rhcsa')) {
+      defaultRamMb = os.totalmem() >= 10 * (1024 ** 3) ? 3072 : 2560;
+    }
+    const ramMb = Number(options.ramMb || defaultRamMb);
+    const cpus = Number(options.cpus || 2);
+
     let bootDiskPath = baseDiskPath;
     this.activeOverlayPath = '';
+    this.activeSessionDir = '';
     if (baseDiskPath.endsWith('.qcow2')) {
       const overlay = await this.createSessionOverlay(qemuPath, baseDiskPath, userDataDir);
       if (overlay) {
@@ -1070,18 +1653,7 @@ class LocalLabOrchestrator {
     this._proxyTargetPort = 0;
     this._envProbeInFlight = false;
     this._envReadyState = null;
-    this._logDebug = null;
     this._lastLoggedEnvSig = '';
-  }
-
-  setLogger(fn) {
-    this._logDebug = typeof fn === 'function' ? fn : null;
-  }
-
-  _log(...args) {
-    if (this._logDebug) {
-      try { this._logDebug('[Lab]', ...args); } catch (_) {}
-    }
   }
 
   _patchSimulatorHtml(html) {
@@ -1202,7 +1774,11 @@ class LocalLabOrchestrator {
     const phase = String(ej.phase || '');
     const vm1 = Boolean(ej.vm1);
     const vm2 = Boolean(ej.vm2);
-    if (phase === 'qemu_up') return 'Ubuntu lab sistemi açılır...';
+    if (phase === 'qemu_up') {
+      return this.vmType === 'whpx-bundle'
+        ? 'node1 və node2 WHPX VM-ləri açılır...'
+        : 'Ubuntu lab sistemi açılır...';
+    }
     if (phase === 'restoring') return 'node1 və node2 snapshot bərpa olunur...';
     if (phase === 'ssh_wait') {
       if (vm1 && !vm2) return 'node1 hazırdır · node2 SSH gözlənilir...';
@@ -1333,12 +1909,12 @@ class LocalLabOrchestrator {
 
   checkWebReady(ports = [9095, 5055, 8088]) {
     return new Promise(async (resolve) => {
-      if (this.vmType === 'qemu' && !this.vmProcess) {
+      if ((this.vmType === 'qemu' || this.vmType === 'whpx-bundle') && !this.vmProcess) {
         this._log(`VM crashed/stopped unexpectedly: ${this.lastVmError || 'no process'}`);
         return resolve({
           ready: false,
           crashed: true,
-          error: this.lastVmError || 'QEMU virtual maşını gözlənilmədən dayandı.'
+          error: this.lastVmError || 'Virtual maşın prosesi gözlənilmədən dayandı.'
         });
       }
       const results = await Promise.all(ports.map((p) => this._probeSinglePort(p)));
@@ -1381,16 +1957,34 @@ class LocalLabOrchestrator {
     });
   }
 
+  async waitAndRmDir(dirPath, maxAttempts = 12, intervalMs = 400) {
+    if (!dirPath) return false;
+    for (let i = 0; i < maxAttempts; i++) {
+      if (!fs.existsSync(dirPath)) return true;
+      try {
+        fs.rmSync(dirPath, { recursive: true, force: true });
+        if (!fs.existsSync(dirPath)) return true;
+      } catch (_) {}
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+    return !fs.existsSync(dirPath);
+  }
+
   async wipeLabArtifacts(explicitDir = '') {
     const targets = new Set();
+    const dirTargets = new Set();
     if (this.activeOverlayPath) targets.add(this.activeOverlayPath);
+    if (this.activeSessionDir) dirTargets.add(this.activeSessionDir);
     const dirs = [explicitDir, this.activeLabsDir, this.getSessionsDir()].filter(Boolean);
     for (const d of dirs) {
       try {
         if (fs.existsSync(d)) {
-          for (const f of fs.readdirSync(d)) {
-            if (/\.(qcow2|raw|zst|part|json|ova)$/i.test(f)) {
-              targets.add(path.join(d, f));
+          for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+            const full = path.join(d, ent.name);
+            if (ent.isDirectory() && ent.name.startsWith('sess_')) {
+              dirTargets.add(full);
+            } else if (/\.(qcow2|raw|zst|part|json|ova)$/i.test(ent.name)) {
+              targets.add(full);
             }
           }
         }
@@ -1399,11 +1993,15 @@ class LocalLabOrchestrator {
     for (const t of targets) {
       await this.waitAndUnlink(t, 12, 350);
     }
+    for (const dt of dirTargets) {
+      await this.waitAndRmDir(dt, 12, 350);
+    }
     this.activeOverlayPath = '';
+    this.activeSessionDir = '';
     this.activeDiskPath = '';
     this.activeZstPath = '';
     this.activeBaseSlug = '';
-    return { wipedCount: targets.size };
+    return { wipedCount: targets.size + dirTargets.size };
   }
 
   async stopLab(options = {}) {
@@ -1411,6 +2009,8 @@ class LocalLabOrchestrator {
       return this._stoppingPromise;
     }
     this._stoppingPromise = (async () => {
+      const prevSessionDir = this.activeSessionDir;
+      const prevVmType = this.vmType;
       this.status = 'stopped';
       this.vmStartedAt = 0;
       this._envProbeInFlight = false;
@@ -1427,6 +2027,9 @@ class LocalLabOrchestrator {
           });
         }
         this.vmProcess = null;
+      }
+      if (process.platform === 'win32' && (prevVmType === 'whpx-bundle' || prevSessionDir)) {
+        await this._cleanupWindowsPortsAndOrphans(WHPX_BUNDLE_PORTS, prevSessionDir);
       }
       this.vmType = null;
 

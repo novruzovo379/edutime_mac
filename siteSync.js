@@ -427,8 +427,8 @@ async function fetchCksExamResults() {
   try {
     const res = await requestJson('http://127.0.0.1:8088/api/results', 'GET', null, {}, 5000);
     const d = res.data || {};
-    if (res.status < 200 || res.status >= 300 || typeof d !== 'object') {
-      return { hasResults: false };
+    if (res.status !== 200 || typeof d !== 'object') {
+      return { hasResults: false, status: res.status };
     }
     const verdicts = Array.isArray(d.questions)
       ? d.questions
@@ -439,9 +439,9 @@ async function fetchCksExamResults() {
           : Array.isArray(d.tasks)
             ? d.tasks
             : [];
-    const hasResults = d.total !== undefined || d.earned !== undefined || verdicts.length > 0;
+    const hasResults = d.total !== undefined || d.earned !== undefined;
     if (!hasResults) {
-      return { hasResults: false };
+      return { hasResults: false, status: res.status };
     }
     const earnedPoints = Number(d.earned ?? d.earnedPoints ?? 0);
     const maxPoints = Number(d.total ?? d.maxPoints ?? 100);
@@ -449,7 +449,11 @@ async function fetchCksExamResults() {
     const totalQuestions = Number(d.totalQuestions ?? verdicts.length ?? 0);
     const correctAnswers = Number(
       d.correctAnswers ??
-      verdicts.filter((v) => v && (v.passed === true || String(v.result || v.status || '').toUpperCase() === 'PASS')).length
+      verdicts.filter((v) => v && (
+        v.passed === true ||
+        String(v.verdict || '').toLowerCase() === 'correct' ||
+        String(v.result || v.status || '').toUpperCase() === 'PASS'
+      )).length
     );
     const passed = d.passed !== undefined ? Boolean(d.passed) : score >= 67;
     return {
@@ -491,10 +495,18 @@ async function syncLabResultToSite(options = {}) {
 
   let payload = null;
   if (isCksExam) {
+    let cRes = { hasResults: false };
     if (autoGradeIfMissing) {
       await requestJson('http://127.0.0.1:5055/stop', 'POST', {}, {}, 8000).catch(() => {});
+      const deadline = Date.now() + 60000;
+      while (Date.now() < deadline) {
+        cRes = await fetchCksExamResults();
+        if (cRes.hasResults) break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    } else {
+      cRes = await fetchCksExamResults();
     }
-    const cRes = await fetchCksExamResults();
     if (!cRes.hasResults && !terminatedByProctor) {
       return { ok: false, skipped: true, reason: 'Exam not graded yet' };
     }

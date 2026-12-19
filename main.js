@@ -130,6 +130,10 @@ function mapLabTargetToPortalUrl(cleanSiteBase, { examId = 'rhcsa-1', lesson = '
     const qs = q.toString();
     return `${base}/app/exam-simulator/${eid}${qs ? `?${qs}` : ''}`;
   }
+  if (eid === 'cks' || eid === 'cks-exam' || eid === 'cks-mock-01') {
+    const qs = q.toString();
+    return `${base}/app/exam-simulator/cks${qs ? `?${qs}` : ''}`;
+  }
   const grp = eid === 'docker' ? 'docker' : (eid.includes('k8s') || eid.includes('cka') ? 'cka' : 'rhcsa');
   q.set('group', grp);
   return `${base}/app/exam-tasks?${q.toString()}`;

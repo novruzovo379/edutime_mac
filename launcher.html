@@ -301,6 +301,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:12px;">
         <div style="font-family:monospace;font-size:16px;font-weight:900;color:#38bdf8;" id="examTimer">03:00:00</div>
+        <button id="shareResultsBtn" class="btn btn-primary" style="padding:7px 14px;" onclick="shareExamResultsNow()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>Nəticələri Paylaş</button>
         <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false, { autoGradeIfMissing: false })"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Çıx</button>
       </div>
     </div>
@@ -1083,6 +1084,33 @@
         });
       } catch (_) {
         return null;
+      }
+    }
+
+    async function shareExamResultsNow() {
+      const btn = document.getElementById('shareResultsBtn');
+      const prevHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Paylaşılır...';
+      }
+      try {
+        const res = await syncResultsNow({ autoGradeIfMissing: true, allowPartial: true });
+        if (res && res.ok) {
+          const pts = (res.earnedPoints !== undefined && res.maxPoints !== undefined)
+            ? ` (${res.earnedPoints}/${res.maxPoints})`
+            : '';
+          showToast(`Nəticə saytda paylaşıldı: ${res.score ?? 0}%${pts}`);
+        } else if (res && res.skipped) {
+          showToast('Hələ qiymətləndirilmiş nəticə yoxdur. İmtahanı bitirib yoxlayın.');
+        } else {
+          showToast('Nəticə paylaşıla bilmədi: ' + (res?.error || res?.response?.message || 'Sayt sessiyasını yoxlayın'));
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = prevHtml;
+        }
       }
     }
 

@@ -56,6 +56,7 @@ let secondaryBlockWindows = [];
 let watchdogInterval = null;
 let keyboardHookProcess = null;
 let isLockdownActive = false;
+let isExamChromeHidden = false;
 let isLabExamMode = false;
 let pendingLabLockdownConfig = null;
 let activeExitPin = '';
@@ -743,12 +744,13 @@ function startExamLockdown(config = {}) {
     mainWindow.setFullScreen(true);
     mainWindow.setKiosk(true);
     try {
+      isExamChromeHidden = true;
       if (typeof mainWindow.setTitleBarOverlay === 'function') {
-        mainWindow.setTitleBarOverlay({ height: 0, color: '#050807', symbolColor: '#050807' });
+        mainWindow.setTitleBarOverlay({ height: 0, color: '#00000000', symbolColor: '#00000000' });
       }
     } catch (e) {}
     mainWindow.webContents.executeJavaScript(
-      "document.documentElement && document.documentElement.classList.add('edutime-lockdown');"
+      "document.documentElement && document.documentElement.classList.add('edutime-lockdown','edutime-exam-chrome-hidden');"
     ).catch(() => {});
     mainWindow.focus();
 
@@ -849,8 +851,31 @@ function startExamLockdown(config = {}) {
   return { success: true };
 }
 
+function applyExamTitleBarHidden(win, hidden) {
+  const hide = Boolean(hidden);
+  isExamChromeHidden = hide;
+  if (!win || win.isDestroyed()) return;
+  try {
+    if (hide) {
+      if (typeof win.setTitleBarOverlay === 'function') {
+        win.setTitleBarOverlay({ height: 0, color: '#00000000', symbolColor: '#00000000' });
+      }
+      win.webContents.executeJavaScript(
+        "document.documentElement && document.documentElement.classList.add('edutime-exam-chrome-hidden');"
+      ).catch(() => {});
+    } else {
+      win.webContents.executeJavaScript(
+        "document.documentElement && document.documentElement.classList.remove('edutime-exam-chrome-hidden');"
+      ).catch(() => {});
+      if (!isLockdownActive) {
+        applyNormalTitleBarOverlay(win);
+      }
+    }
+  } catch (_) {}
+}
+
 function applyNormalTitleBarOverlay(win) {
-  if (!win || win.isDestroyed() || isLockdownActive) return;
+  if (!win || win.isDestroyed() || isLockdownActive || isExamChromeHidden) return;
   try {
     if (typeof win.setTitleBarOverlay === 'function') {
       win.setTitleBarOverlay({ height: 36, color: '#0b1120', symbolColor: '#94a3b8' });
@@ -866,6 +891,7 @@ function stopExamLockdown(redirectUrl = null) {
   if (!isLockdownActive) return { success: true };
   logDebug('[Lockdown] stopExamLockdown initiated. RedirectUrl:', redirectUrl);
   isLockdownActive = false;
+  isExamChromeHidden = false;
   isLabExamMode = false;
   canUnlockByNavigation = false;
   activeExamUrl = '';
@@ -929,7 +955,7 @@ function stopExamLockdown(redirectUrl = null) {
       mainWindow.focus();
 
       mainWindow.webContents.executeJavaScript(
-        "document.documentElement && document.documentElement.classList.remove('edutime-lockdown');"
+        "document.documentElement && document.documentElement.classList.remove('edutime-lockdown','edutime-exam-chrome-hidden');"
       ).catch(() => {});
       if (redirectUrl && typeof redirectUrl === 'string' && redirectUrl.startsWith('http') && !redirectUrl.includes('404')) {
         mainWindow.loadURL(redirectUrl);
@@ -1034,6 +1060,8 @@ ipcMain.handle('OPEN_LAUNCHER', async (_event, options) => {
     if (opts.lesson) q.set('lesson', String(opts.lesson));
     if (opts.siteUrl) q.set('siteUrl', String(opts.siteUrl));
     if (opts.mode) q.set('mode', String(opts.mode));
+    if (opts.autoStart === true || String(opts.autoStart) === '1') q.set('autoStart', '1');
+    if (opts.returnUrl) q.set('returnUrl', String(opts.returnUrl));
     loadTarget(mainWindow, `launcher://lab?${q.toString()}`);
     return { success: true, mode: 'launcher-fallback' };
   }
@@ -1275,6 +1303,11 @@ ipcMain.handle('WIPE_LAB_ARTIFACTS', async () => {
   return labLauncher.wipeLabArtifacts(labLauncher.getSessionsDir(app.getPath('userData')));
 });
 
+ipcMain.handle('SET_EXAM_CHROME_HIDDEN', async (_event, hidden) => {
+  applyExamTitleBarHidden(mainWindow, Boolean(hidden));
+  return { ok: true };
+});
+
 ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
   try {
     const opts = Object.assign({
@@ -1289,6 +1322,9 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     const isPractice = opts.practiceMode !== undefined
       ? Boolean(opts.practiceMode)
       : Boolean(meta && meta.practiceMode);
+    if (!isPractice) {
+      applyExamTitleBarHidden(mainWindow, true);
+    }
     const labInfo = await labLauncher.prepareAndStartLab(opts);
     if (!isPractice) {
       // Engage lockdown only once VM HTTP/env endpoints are actually ready (prevents kiosk freeze during 45-60s QEMU boot)
@@ -1302,6 +1338,7 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     return { success: true, lab: labInfo };
   } catch (err) {
     pendingLabLockdownConfig = null;
+    applyExamTitleBarHidden(mainWindow, false);
     return { success: false, error: err.message || 'Lab başlatma xətası' };
   }
 });
@@ -1341,6 +1378,7 @@ ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
   }
   canUnlockByNavigation = true;
   stopExamLockdown();
+  applyExamTitleBarHidden(mainWindow, false);
   return { success: true, syncResult, ...wipeRes };
 });
 
@@ -1690,14 +1728,16 @@ function createWindow() {
         html.edutime-desktop .no-drag {
           -webkit-app-region: no-drag;
         }
-        html.edutime-desktop-maximized:not(.edutime-lockdown),
-        html.edutime-desktop-maximized:not(.edutime-lockdown) body {
+        html.edutime-desktop-maximized:not(.edutime-lockdown):not(.edutime-exam-chrome-hidden),
+        html.edutime-desktop-maximized:not(.edutime-lockdown):not(.edutime-exam-chrome-hidden) body {
           padding-left: 8px !important;
           padding-right: 8px !important;
           box-sizing: border-box !important;
         }
         html.edutime-lockdown,
-        html.edutime-lockdown body {
+        html.edutime-lockdown body,
+        html.edutime-exam-chrome-hidden,
+        html.edutime-exam-chrome-hidden body {
           padding: 0 !important;
           margin: 0 !important;
           width: 100vw !important;
@@ -1705,7 +1745,9 @@ function createWindow() {
           overflow: hidden !important;
         }
         html.edutime-lockdown .app-header,
-        html.edutime-lockdown [data-edutime-header="true"] {
+        html.edutime-lockdown [data-edutime-header="true"],
+        html.edutime-exam-chrome-hidden .app-header,
+        html.edutime-exam-chrome-hidden [data-edutime-header="true"] {
           display: none !important;
           height: 0 !important;
           visibility: hidden !important;
@@ -1726,6 +1768,7 @@ function createWindow() {
         document.documentElement.classList.add('edutime-desktop');
         document.documentElement.classList.toggle('edutime-desktop-maximized', ${isMax});
         document.documentElement.classList.toggle('edutime-lockdown', ${Boolean(isLockdownActive)});
+        document.documentElement.classList.toggle('edutime-exam-chrome-hidden', ${Boolean(isExamChromeHidden || isLockdownActive)});
       }
       try { window.dispatchEvent(new CustomEvent('edutime:desktop-ready', { detail: { version: ${JSON.stringify(CLIENT_VERSION)} } })); } catch(e) {}
     `).catch(() => {});

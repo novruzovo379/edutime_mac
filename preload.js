@@ -58,6 +58,7 @@ const api = {
   openPortal: (targetUrl) => ipcRenderer.invoke('OPEN_PORTAL_URL', targetUrl || ''),
   openLauncher: (options) => ipcRenderer.invoke('OPEN_LAUNCHER', options || {}),
   openExternal: (url) => ipcRenderer.invoke('OPEN_EXTERNAL_URL', url || ''),
+  setExamChromeHidden: (hidden) => ipcRenderer.invoke('SET_EXAM_CHROME_HIDDEN', Boolean(hidden)),
   quitApp: () => ipcRenderer.invoke('QUIT_APP'),
   getDesktopConfig: () => ipcRenderer.invoke('GET_DESKTOP_CONFIG'),
 

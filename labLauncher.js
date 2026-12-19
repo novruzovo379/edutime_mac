@@ -9,7 +9,7 @@ const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
 
-let CLIENT_VERSION = '3.3.2';
+let CLIENT_VERSION = '3.3.3';
 try {
   CLIENT_VERSION = require('./package.json').version || CLIENT_VERSION;
 } catch (_) {}
@@ -91,6 +91,24 @@ const PACK_REGISTRY = [
     defaultLesson: 'cka-1'
   },
   {
+    id: 'cks-exam',
+    slug: 'cks-exam',
+    group: 'k8s-mocks',
+    category: 'mocks',
+    title: 'CKS Real Sınaq İmtahanı',
+    desc: 'Real CKS hands-on (3-node Kind klasteri · 2 Saat)',
+    sizeLabel: '12.50 GB',
+    url: 'https://cdn.edutime.az/labs/cks-exam.qcow2.zst',
+    archiveSizeBytes: 13425745237,
+    archiveSha256: '8E3915113805B5D618AD130E1E139A9A5460E119DE94D7DCCFEACA6322135528',
+    imageFile: 'cks-exam.qcow2',
+    imageSizeBytes: 38595198976,
+    imageSha256: '90C21031BCE647B7DD2FB0B5C189D373A8ACD5DAD62D5E9BD3FF3404904C00D7',
+    ramMb: 6144,
+    cpus: 4,
+    practiceMode: false
+  },
+  {
     id: 'docker',
     slug: 'exam-tasks-k8s',
     group: 'labs',
@@ -107,8 +125,11 @@ function resolvePackMeta(examId) {
   const norm = String(examId || 'rhcsa-1').toLowerCase().trim();
   const byId = PACK_REGISTRY.find((p) => p.id === norm);
   if (byId) return byId;
+  if (norm === 'cks' || norm === 'cks-exam' || norm === 'cks-mock-01') {
+    return PACK_REGISTRY.find((p) => p.id === 'cks-exam');
+  }
   if (norm.startsWith('docker')) return PACK_REGISTRY.find((p) => p.id === 'docker');
-  if (norm.startsWith('cka') || norm.startsWith('ckad') || norm.startsWith('cks') || norm.includes('k8s')) {
+  if (norm.startsWith('cka') || norm.startsWith('ckad') || norm.includes('k8s')) {
     return PACK_REGISTRY.find((p) => p.id === 'exam-tasks-k8s');
   }
   if (norm.includes('exam-tasks-rhcsa') || norm.includes('tasks-rhcsa')) {
@@ -1315,23 +1336,42 @@ foreach ($p in $procs) {
     const appDir = path.join(bundleDir, 'app');
     if (!fs.existsSync(appDir)) return;
 
-    // 1. Patch virsh.py: resilient Windows overlay deletion + orphan QEMU cleanup on destroy/rebuild
+    // 1. Patch virsh.py: resilient Windows overlay deletion + conditional orphan QEMU cleanup on destroy/rebuild
     try {
       const virshPath = path.join(appDir, 'virsh.py');
       if (fs.existsSync(virshPath)) {
         let virshSrc = fs.readFileSync(virshPath, 'utf8');
-        if (!virshSrc.includes('_EDUTIME_VIRSH_REBUILD_FIX_V1')) {
+        if (!virshSrc.includes('_EDUTIME_VIRSH_REBUILD_FIX_V2')) {
           let changed = false;
 
-          const oldOverlayRe = /        if recreate and os\.path\.exists\(overlay_file\):\r?\n(?:            .*\r?\n){1,8}?                    time\.sleep\([^)]+\)\r?\n        if not os\.path\.isfile\(overlay_file\):/;
+          const oldOverlayRe = /        if recreate and os\.path\.exists\(overlay_file\):[\s\S]*?        if not os\.path\.isfile\(overlay_file\):/;
           const newOverlayBlock = [
             '        if recreate and os.path.exists(overlay_file):',
-            '            # _EDUTIME_VIRSH_REBUILD_FIX_V1',
-            '            for _ in range(30):',
+            '            # _EDUTIME_VIRSH_REBUILD_FIX_V2',
+            '            _ps_swept = False',
+            '            for _attempt in range(30):',
             '                try:',
             '                    os.remove(overlay_file)',
             '                    break',
             '                except OSError:',
+            '                    if IS_WIN and not _ps_swept:',
+            '                        _ps_swept = True',
+            '                        try:',
+            '                            _run_leaf = os.path.basename(os.path.normpath(RUN_DIR)).replace("\'", "\'\'")',
+            '                            _vm_tag = str(vm_name).replace("\'", "\'\'")',
+            '                            _ps_cmd = (',
+            '                                "Get-CimInstance Win32_Process -Filter \\"Name LIKE \'qemu%\'\\" "',
+            '                                "| Where-Object { $_.CommandLine -like \'*" + _run_leaf + "*\' -and $_.CommandLine -like \'*" + _vm_tag + "*\' } "',
+            '                                "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+            '                            )',
+            '                            subprocess.run(',
+            '                                ["powershell", "-NoProfile", "-Command", _ps_cmd],',
+            '                                capture_output=True,',
+            '                                timeout=6,',
+            '                                creationflags=CREATE_NO_WINDOW,',
+            '                            )',
+            '                        except Exception:',
+            '                            pass',
             '                    time.sleep(0.25)',
             '            if os.path.exists(overlay_file):',
             '                _stale_overlay = f"{overlay_file}.stale.{int(time.time() * 1000)}"',
@@ -1348,14 +1388,13 @@ foreach ($p in $procs) {
             changed = true;
           }
 
-          const oldDestroyAnchor = '        for _ in range(25):\n            if not _is_pid_alive(pid):\n                break\n            time.sleep(0.1)\n    if os.path.exists(cfg["pid"]):';
-          const oldDestroyAnchorCrlf = oldDestroyAnchor.replace(/\n/g, '\r\n');
+          const oldDestroyBlockRe = /        for _ in range\(25\):\r?\n            if not _is_pid_alive\(pid\):\r?\n                break\r?\n            time\.sleep\(0\.1\)(?:\r?\n    if IS_WIN:[\s\S]*?except Exception:\r?\n            pass)?\r?\n    if os\.path\.exists\(cfg\["pid"\]\):/;
           const destroyWinCleanup = [
             '        for _ in range(25):',
             '            if not _is_pid_alive(pid):',
             '                break',
             '            time.sleep(0.1)',
-            '    if IS_WIN:',
+            '    if IS_WIN and (not pid or _is_pid_alive(pid)):',
             '        try:',
             '            _run_leaf = os.path.basename(os.path.normpath(RUN_DIR)).replace("\'", "\'\'")',
             '            _vm_tag = str(vm_name).replace("\'", "\'\'")',
@@ -1370,16 +1409,13 @@ foreach ($p in $procs) {
             '                timeout=6,',
             '                creationflags=CREATE_NO_WINDOW,',
             '            )',
-            '            time.sleep(0.3)',
+            '            time.sleep(0.2)',
             '        except Exception:',
             '            pass',
             '    if os.path.exists(cfg["pid"]):'
           ].join('\n');
-          if (virshSrc.includes(oldDestroyAnchor)) {
-            virshSrc = virshSrc.replace(oldDestroyAnchor, destroyWinCleanup);
-            changed = true;
-          } else if (virshSrc.includes(oldDestroyAnchorCrlf)) {
-            virshSrc = virshSrc.replace(oldDestroyAnchorCrlf, destroyWinCleanup);
+          if (oldDestroyBlockRe.test(virshSrc)) {
+            virshSrc = virshSrc.replace(oldDestroyBlockRe, destroyWinCleanup);
             changed = true;
           }
 
@@ -1392,20 +1428,20 @@ foreach ($p in $procs) {
       console.warn('[labLauncher] virsh.py patch error:', e?.message || e);
     }
 
-    // 2. Patch backend.py: reboot before RHCSA check, sync flush, live wait, and rebuild SSH/error handling
+    // 2. Patch backend.py: reboot before RHCSA check, sync flush, live wait, and rebuild SSH/error/log handling
     try {
       const backendPath = path.join(appDir, 'backend.py');
       if (fs.existsSync(backendPath)) {
         let backendSrc = fs.readFileSync(backendPath, 'utf8');
-        if (!backendSrc.includes('_EDUTIME_BACKEND_REBOOT_REBUILD_V1')) {
+        if (!backendSrc.includes('_EDUTIME_BACKEND_REBOOT_REBUILD_V2')) {
           let changed = false;
 
           if (isRhcsa) {
-            const oldRebootFlag = 'REBOOT_BEFORE_CHECK = os.environ.get("RHCSA_REBOOT_BEFORE_CHECK", "0") == "1"';
-            if (backendSrc.includes(oldRebootFlag)) {
+            const rebootFlagRe = /REBOOT_BEFORE_CHECK\s*=\s*os\.environ\.get\("RHCSA_REBOOT_BEFORE_CHECK",\s*"[01]"\)\s*==\s*"1"(?:[^\r\n]*)?/;
+            if (rebootFlagRe.test(backendSrc)) {
               backendSrc = backendSrc.replace(
-                oldRebootFlag,
-                'REBOOT_BEFORE_CHECK = os.environ.get("RHCSA_REBOOT_BEFORE_CHECK", "1") == "1"  # _EDUTIME_BACKEND_REBOOT_REBUILD_V1'
+                rebootFlagRe,
+                'REBOOT_BEFORE_CHECK = os.environ.get("RHCSA_REBOOT_BEFORE_CHECK", "1") == "1"  # _EDUTIME_BACKEND_REBOOT_REBUILD_V2'
               );
               changed = true;
             }
@@ -1413,7 +1449,7 @@ foreach ($p in $procs) {
             const oldRebootFnsRe = /def _reboot_vm_now\(sid, vm_id\):[\s\S]*?return False/;
             const newRebootFns = [
               'def _reboot_vm_now(sid, vm_id):',
-              '    # _EDUTIME_BACKEND_REBOOT_REBUILD_V1',
+              '    # _EDUTIME_BACKEND_REBOOT_REBUILD_V2',
               '    vm_name = VM_NAMES.get(vm_id, vm_id)',
               '    _emit_progress(sid, vm_id, f"[{vm_name}] Disk keşi yazılır (sync)...")',
               '    try:',
@@ -1452,10 +1488,10 @@ foreach ($p in $procs) {
             }
           }
 
-          const oldRebuildRe = /    if action == "rebuild":\r?\n(?:        .*\r?\n){1,9}?        \}/;
+          const oldRebuildRe = /    if action == "rebuild":\r?\n(?:        .*\r?\n){1,28}?        \}/;
           const newRebuildBlock = [
             '    if action == "rebuild":',
-            '        # _EDUTIME_BACKEND_REBOOT_REBUILD_V1',
+            '        # _EDUTIME_BACKEND_REBOOT_REBUILD_V2',
             '        ex = str(EXAM_ID)',
             '        for _k in [k for k in list(sessions) if k.endswith(f":{vm_id}")]:',
             '            try:',
@@ -1468,6 +1504,7 @@ foreach ($p in $procs) {
             '            _readiness_state[vm_id]["serial_ok"] = False',
             '        with _revert_lock:',
             '            mode = _restore_vm(vm_name, ex)',
+            '        print(f"[rebuild] vm={vm_name} exam={ex} mode={mode}", flush=True)',
             '        if mode == "error":',
             '            return {',
             '                "ok": False,',
@@ -1543,6 +1580,20 @@ foreach ($p in $procs) {
       }
     } catch (e) {
       console.warn('[labLauncher] backend.py patch error:', e?.message || e);
+    }
+
+    // 3. Patch app/public/index.html directly on disk so native confirm()/exit never run even on proxy fallback or 304 cache
+    try {
+      const indexHtmlPath = path.join(appDir, 'public', 'index.html');
+      if (fs.existsSync(indexHtmlPath)) {
+        const rawHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+        const { html: patchedHtml, patched } = this._patchSimulatorHtml(rawHtml);
+        if (patched) {
+          fs.writeFileSync(indexHtmlPath, patchedHtml, 'utf8');
+        }
+      }
+    } catch (e) {
+      console.warn('[labLauncher] public/index.html disk patch error:', e?.message || e);
     }
   }
 
@@ -1625,13 +1676,41 @@ foreach ($p in $procs) {
     });
   }
 
+  _httpRequestJson(urlStr, method = 'GET', timeoutMs = 4000) {
+    return new Promise((resolve) => {
+      const parsed = new URL(urlStr);
+      const req = http.request(
+        {
+          hostname: parsed.hostname,
+          port: parsed.port,
+          path: parsed.pathname + parsed.search,
+          method,
+          timeout: timeoutMs
+        },
+        (resp) => {
+          let body = '';
+          resp.on('data', (c) => { body += c.toString('utf8'); });
+          resp.on('end', () => {
+            let data = null;
+            try { data = JSON.parse(body); } catch (_) {}
+            resolve({ status: resp.statusCode || 0, data, raw: body });
+          });
+        }
+      );
+      req.on('timeout', () => { req.destroy(); resolve({ status: 0, data: null, raw: '' }); });
+      req.on('error', () => resolve({ status: 0, data: null, raw: '' }));
+      req.end();
+    });
+  }
+
   _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode) {
+    const machineArg = accelMode === 'whpx' ? 'pc,hpet=off' : 'pc';
     const accelArgs = accelMode === 'whpx'
       ? ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'Nehalem']
       : ['-accel', 'tcg,thread=multi', '-cpu', 'Nehalem'];
 
     const args = [
-      '-machine', 'pc',
+      '-machine', machineArg,
       '-m', String(ramMb),
       '-smp', String(cpus),
       ...accelArgs,
@@ -1838,13 +1917,20 @@ foreach ($p in $procs) {
     }
 
     let defaultRamMb = os.totalmem() >= 10 * (1024 ** 3) ? 4096 : 3072;
-    if (lowerImg.includes('exam-tasks-k8s')) {
+    let defaultCpus = 2;
+    if (meta.ramMb) {
+      defaultRamMb = meta.ramMb;
+    } else if (lowerImg.includes('exam-tasks-k8s')) {
       defaultRamMb = os.totalmem() >= 8 * (1024 ** 3) ? 3072 : 2560;
     } else if (lowerImg.includes('exam-tasks-rhcsa')) {
       defaultRamMb = os.totalmem() >= 10 * (1024 ** 3) ? 3072 : 2560;
     }
+    if (meta.cpus) {
+      defaultCpus = meta.cpus;
+    }
     const ramMb = Number(options.ramMb || defaultRamMb);
-    const cpus = Number(options.cpus || 2);
+    const cpus = Number(options.cpus || defaultCpus);
+    this.activeExamId = meta.id;
 
     let bootDiskPath = baseDiskPath;
     this.activeOverlayPath = '';
@@ -1854,7 +1940,11 @@ foreach ($p in $procs) {
       if (overlay) {
         bootDiskPath = overlay;
         this.activeOverlayPath = overlay;
+      } else if (meta.id === 'cks-exam') {
+        throw new Error('CKS imtahanı üçün təmiz sessiya overlay diski yaradıla bilmədi.');
       }
+    } else if (meta.id === 'cks-exam') {
+      throw new Error('CKS imtahanı üçün qcow2 əsas disk tələb olunur.');
     }
     this.activeDiskPath = bootDiskPath;
     this.activeBaseSlug = meta.slug;
@@ -1875,15 +1965,20 @@ foreach ($p in $procs) {
       this._log(`QEMU started with accel=tcg (pid=${this.vmProcess?.pid || '?'})`);
     }
 
+    const isCksExam = meta.id === 'cks-exam';
     const isTasks = lowerImg.includes('exam-tasks') || Boolean(meta.practiceMode);
+    const webPort = isCksExam ? 8088 : (isTasks ? 5055 : 9095);
+    const webUrl = isCksExam
+      ? 'http://127.0.0.1:8088/'
+      : (isTasks ? 'http://127.0.0.1:5055' : 'http://127.0.0.1:9095');
     return {
       started: true,
       engine: `qemu-${this.lastAccel}`,
       accel: this.lastAccel,
       sshPort: 2222,
-      webPort: isTasks ? 5055 : 9095,
-      webUrl: isTasks ? 'http://127.0.0.1:5055' : 'http://127.0.0.1:9095',
-      fallbackWebUrl: 'http://127.0.0.1:8088',
+      webPort,
+      webUrl,
+      fallbackWebUrl: 'http://127.0.0.1:8088/',
       diskPath: bootDiskPath
     };
   }
@@ -1921,29 +2016,84 @@ foreach ($p in $procs) {
       }
       patched = true;
     }
-    if ((out.includes('exam-win') || out.includes('finish-dlg') || out.includes('vcpAct')) && !out.includes('__EDUTIME_RHCSA_PATCH_V2__')) {
+    if ((out.includes('exam-win') || out.includes('finish-dlg') || out.includes('vcpAct')) && !out.includes('__EDUTIME_RHCSA_PATCH_V3__')) {
+      // Remove any older V2 injected script block cleanly before appending V3
+      const oldV2Re = /<script>\s*window\.__EDUTIME_RHCSA_PATCH_V2__\s*=\s*true;[\s\S]*?<\/script>/g;
+      if (oldV2Re.test(out)) {
+        out = out.replace(oldV2Re, '');
+        patched = true;
+      }
+
+      // Directly strip native confirm() calls in vcpAct('rebuild'), resetAllVMsToZero(), and switchExamDirect()
+      if (out.includes('if(!confirm(`⚠️ ${_nodeName} VM-i')) {
+        out = out.replace(
+          /if\(!confirm\(`⚠️ \$\{_nodeName\} VM-i[^`]*`\)\)return;/g,
+          "if(typeof window.__edutimeHandleRebuild==='function'){window.__edutimeHandleRebuild(_vmId);return;}"
+        );
+        patched = true;
+      }
+      if (out.includes('if(!confirm("⚠️ Hər iki VM-i')) {
+        out = out.replace(
+          /if\(!confirm\("⚠️ Hər iki VM-i[^"]*"\)\)\s*return;/g,
+          "if(typeof window.__edutimeHandleResetAll==='function'){window.__edutimeHandleResetAll();return;}"
+        );
+        patched = true;
+      }
+      if (out.includes('if (!confirm(`RHCSA Exam ${num}-ə keçmək')) {
+        out = out.replace(
+          /if\s*\(!confirm\(`RHCSA Exam \$\{num\}-ə keçmək[^`]*`\)\)\s*\{\s*return;\s*\}/g,
+          "if(!window.__edutimeBypassSwitchConfirm && typeof window.__edutimeHandleSwitchExam==='function'){window.__edutimeHandleSwitchExam(num);return;}"
+        );
+        patched = true;
+      }
+
       const rhcsaFixScript = `<script>
-window.__EDUTIME_RHCSA_PATCH_V2__ = true;
+window.__EDUTIME_RHCSA_PATCH_V3__ = true;
 (function () {
-  if (window.__edutimeRhcsaPatched) return;
-  window.__edutimeRhcsaPatched = true;
+  if (window.__edutimeRhcsaPatchedV3) return;
+  window.__edutimeRhcsaPatchedV3 = true;
+
+  var _modalHandlers = { onConfirm: null, onCancel: null };
 
   function ensureModalRoot() {
     var root = document.getElementById('edutime-safe-dialog');
     if (root) return root;
     root = document.createElement('div');
     root.id = 'edutime-safe-dialog';
-    root.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+    root.style.cssText = 'position:fixed;inset:0;z-index:2147483000;pointer-events:auto;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
     root.innerHTML =
-      '<div style="width:100%;max-width:440px;background:#0f172a;border:1px solid rgba(148,163,184,0.28);border-radius:14px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.65);color:#f8fafc;">' +
+      '<div style="width:100%;max-width:440px;background:#0f172a;border:1px solid rgba(148,163,184,0.32);border-radius:14px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.75);color:#f8fafc;pointer-events:auto;">' +
         '<h3 id="edutime-sd-title" style="margin:0 0 10px;font-size:17px;font-weight:700;color:#fff;"></h3>' +
         '<p id="edutime-sd-msg" style="margin:0 0 20px;font-size:13.5px;line-height:1.55;color:#cbd5e1;white-space:pre-line;"></p>' +
         '<div style="display:flex;gap:10px;justify-content:flex-end;">' +
-          '<button id="edutime-sd-cancel" type="button" style="padding:8px 16px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">Ləğv et</button>' +
-          '<button id="edutime-sd-ok" type="button" style="padding:8px 18px;border-radius:8px;border:1px solid #ef4444;background:#dc2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Təsdiqlə</button>' +
+          '<button id="edutime-sd-cancel" type="button" style="padding:8px 18px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">Xeyr</button>' +
+          '<button id="edutime-sd-ok" type="button" style="padding:8px 20px;border-radius:8px;border:1px solid #ef4444;background:#dc2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Bəli</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(root);
+
+    var okBtn = document.getElementById('edutime-sd-ok');
+    var cancelBtn = document.getElementById('edutime-sd-cancel');
+    if (okBtn) {
+      okBtn.addEventListener('click', function (ev) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        root.style.display = 'none';
+        var cb = _modalHandlers.onConfirm;
+        _modalHandlers.onConfirm = null;
+        _modalHandlers.onCancel = null;
+        if (typeof cb === 'function') cb();
+      });
+    }
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function (ev) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        root.style.display = 'none';
+        var cb = _modalHandlers.onCancel;
+        _modalHandlers.onConfirm = null;
+        _modalHandlers.onCancel = null;
+        if (typeof cb === 'function') cb();
+      });
+    }
     return root;
   }
 
@@ -1956,18 +2106,13 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
     titleEl.textContent = opts.title || 'Bildiriş';
     msgEl.textContent = opts.message || '';
     cancelBtn.style.display = opts.confirm ? 'inline-flex' : 'none';
+    cancelBtn.textContent = opts.cancelLabel || 'Xeyr';
     okBtn.textContent = opts.okLabel || (opts.confirm ? 'Bəli' : 'OK');
     okBtn.style.background = opts.danger === false ? '#2563eb' : '#dc2626';
     okBtn.style.borderColor = opts.danger === false ? '#3b82f6' : '#ef4444';
+    _modalHandlers.onConfirm = opts.onConfirm || null;
+    _modalHandlers.onCancel = opts.onCancel || null;
     root.style.display = 'flex';
-    okBtn.onclick = function () {
-      root.style.display = 'none';
-      if (typeof opts.onConfirm === 'function') opts.onConfirm();
-    };
-    cancelBtn.onclick = function () {
-      root.style.display = 'none';
-      if (typeof opts.onCancel === 'function') opts.onCancel();
-    };
   }
 
   // Override native window.alert so Kiosk alwaysOnTop screen-lock never freezes behind OS alerts
@@ -2071,7 +2216,7 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
     var attempts = 0;
     var timer = setInterval(function () {
       attempts++;
-      fetch((typeof BACKEND !== 'undefined' ? BACKEND : '') + '/api/env/ready')
+      fetch((typeof BACKEND !== 'undefined' ? BACKEND : '') + '/api/env/ready', { cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           var isUp = vmId === 'vm1' ? Boolean(d && d.vm1) : Boolean(d && d.vm2);
@@ -2109,6 +2254,121 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
     } catch (e) {}
   }
 
+  window.__edutimeHandleRebuild = function (vmId) {
+    var boxEl = document.getElementById('vcp-box');
+    var _vmId = vmId || (boxEl && boxEl.dataset && boxEl.dataset.vmid) || (typeof _vcpActiveVm !== 'undefined' ? _vcpActiveVm : 'vm1') || 'vm1';
+    var _nodeName = _vmId === 'vm1' ? 'node1' : 'node2';
+    if (typeof closeDlg === 'function') closeDlg('vm-ctrl-dlg');
+    showSafeModal({
+      title: 'VM Rebuild (Sıfırla)',
+      message: '⚠️ ' + _nodeName + ' VM-i imtahanın ilkin (0) vəziyyətinə qaytarmaq istəyirsiniz?\\nBütün dəyişikliklər sıfırlanacaq!',
+      confirm: true,
+      okLabel: 'Bəli',
+      cancelLabel: 'Xeyr',
+      onConfirm: function () {
+        if (typeof showVMActionMsg === 'function') {
+          showVMActionMsg('Rebuild', '⏳ ' + _nodeName + ' 0 vəziyyətinə qaytarılır...');
+        }
+        var backendBase = typeof BACKEND !== 'undefined' ? BACKEND : '';
+        var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        var reqTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 95000) : null;
+        fetch(backendBase + '/api/vm/' + _vmId + '/rebuild', {
+          method: 'POST',
+          signal: ctrl ? ctrl.signal : undefined
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (reqTimer) clearTimeout(reqTimer);
+            var bodyEl = document.getElementById('vma-body');
+            if (data && data.ok) {
+              disconnectVmTab(_vmId);
+              if (bodyEl) {
+                bodyEl.textContent = '✅ ' + data.msg + '\\n\\n⏳ VM-in açılması gözlənilir...';
+              }
+              pollVmAfterRebuild(_vmId, _nodeName);
+            } else {
+              if (bodyEl) bodyEl.textContent = '❌ ' + ((data && data.msg) || 'Rebuild uğursuz oldu');
+            }
+          })
+          .catch(function (err) {
+            if (reqTimer) clearTimeout(reqTimer);
+            var bodyEl = document.getElementById('vma-body');
+            var msg = (err && err.name === 'AbortError')
+              ? 'Rebuild sorğusu vaxt aşımına düşdü (95s). Zəhmət olmasa yenidən cəhd edin.'
+              : (err && err.message ? err.message : 'Server xətası');
+            if (bodyEl) bodyEl.textContent = '❌ ' + msg;
+          });
+      }
+    });
+  };
+
+  window.__edutimeHandleResetAll = function () {
+    showSafeModal({
+      title: 'Bütün VM-ləri Sıfırla',
+      message: '⚠️ Hər iki VM-i (node1 və node2) imtahanın ilkin (0) vəziyyətinə qaytarmaq istəyirsiniz?\\nBütün dəyişikliklər sıfırlanacaq!',
+      confirm: true,
+      okLabel: 'Bəli',
+      cancelLabel: 'Xeyr',
+      onConfirm: function () {
+        if (typeof closeDlg === 'function') closeDlg('vm-sel-dlg');
+        if (typeof showVMActionMsg === 'function') showVMActionMsg('Reset All', '⏳ Hər iki VM 0 vəziyyətinə qaytarılır...');
+        var backendBase = typeof BACKEND !== 'undefined' ? BACKEND : '';
+        var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        var reqTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 125000) : null;
+        fetch(backendBase + '/api/exam/reset', {
+          method: 'POST',
+          signal: ctrl ? ctrl.signal : undefined
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (reqTimer) clearTimeout(reqTimer);
+            var bodyEl = document.getElementById('vma-body');
+            if (bodyEl) bodyEl.textContent = (data && data.ok) ? ('✅ ' + data.msg) : ('❌ ' + ((data && data.msg) || 'Xəta'));
+            if (data && data.ok) {
+              disconnectVmTab('vm1');
+              disconnectVmTab('vm2');
+            }
+          })
+          .catch(function (err) {
+            if (reqTimer) clearTimeout(reqTimer);
+            var bodyEl = document.getElementById('vma-body');
+            if (bodyEl) bodyEl.textContent = '❌ ' + (err && err.message ? err.message : 'Server xətası');
+          });
+      }
+    });
+  };
+
+  window.__edutimeHandleSwitchExam = function (num) {
+    showSafeModal({
+      title: 'İmtahanı Dəyiş',
+      message: 'RHCSA Exam ' + num + '-ə keçmək istəyirsiniz? Node 1 və Node 2 Exam ' + num + ' təmiz snapshot-una qaytarılacaq.',
+      confirm: true,
+      okLabel: 'Bəli',
+      cancelLabel: 'Xeyr',
+      onConfirm: function () {
+        if (typeof window.__edutimeOrigSwitchExam === 'function') {
+          window.__edutimeBypassSwitchConfirm = true;
+          try { window.__edutimeOrigSwitchExam(num); } finally { window.__edutimeBypassSwitchConfirm = false; }
+        }
+      }
+    });
+  };
+
+  // Capture-phase interceptor on #vcp-row-rebuild so native confirm() can NEVER be triggered
+  if (!window.__edutimeRebuildCaptureBound) {
+    window.__edutimeRebuildCaptureBound = true;
+    document.addEventListener('click', function (ev) {
+      var row = ev && ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('#vcp-row-rebuild') : null;
+      if (!row) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      var boxEl = document.getElementById('vcp-box');
+      var vmId = (boxEl && boxEl.dataset && boxEl.dataset.vmid) || (typeof _vcpActiveVm !== 'undefined' ? _vcpActiveVm : 'vm1') || 'vm1';
+      window.__edutimeHandleRebuild(vmId);
+    }, true);
+  }
+
   function installOverrides() {
     // 1. Wrap initTermTab & bind existing tabs for Ctrl+C / Ctrl+Shift+C / Ctrl+V
     if (typeof window.initTermTab === 'function' && !window.initTermTab.__edutimeWrapped) {
@@ -2126,105 +2386,44 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
       }
     } catch (e) {}
 
-    // 2. Replace confirm() in vcpAct('rebuild') so screen-locked mode works cleanly
+    // 2. Wrap vcpAct('rebuild')
     if (typeof window.vcpAct === 'function' && !window.vcpAct.__edutimeWrapped) {
       var origVcpAct = window.vcpAct;
       window.vcpAct = function (action, vmId) {
-        if (action !== 'rebuild') {
-          return origVcpAct.apply(this, arguments);
+        if (action === 'rebuild') {
+          window.__edutimeHandleRebuild(vmId);
+          return;
         }
-        var boxEl = document.getElementById('vcp-box');
-        var _vmId = vmId || (boxEl && boxEl.dataset && boxEl.dataset.vmid) || (typeof _vcpActiveVm !== 'undefined' ? _vcpActiveVm : 'vm1') || 'vm1';
-        var _nodeName = _vmId === 'vm1' ? 'node1' : 'node2';
-        if (typeof closeDlg === 'function') closeDlg('vm-ctrl-dlg');
-        showSafeModal({
-          title: 'VM Rebuild (Sıfırla)',
-          message: '⚠️ ' + _nodeName + ' VM-i imtahanın ilkin (0) vəziyyətinə qaytarmaq istəyirsiniz?\\nBütün dəyişikliklər sıfırlanacaq!',
-          confirm: true,
-          okLabel: 'Rebuild Et',
-          onConfirm: function () {
-            if (typeof showVMActionMsg === 'function') {
-              showVMActionMsg('Rebuild', '⏳ ' + _nodeName + ' 0 vəziyyətinə qaytarılır...');
-            }
-            var backendBase = typeof BACKEND !== 'undefined' ? BACKEND : '';
-            fetch(backendBase + '/api/vm/' + _vmId + '/rebuild', { method: 'POST' })
-              .then(function (r) { return r.json(); })
-              .then(function (data) {
-                var bodyEl = document.getElementById('vma-body');
-                if (data && data.ok) {
-                  disconnectVmTab(_vmId);
-                  if (bodyEl) {
-                    bodyEl.textContent = '✅ ' + data.msg + '\\n\\n⏳ VM-in açılması gözlənilir...';
-                  }
-                  pollVmAfterRebuild(_vmId, _nodeName);
-                } else {
-                  if (bodyEl) bodyEl.textContent = '❌ ' + ((data && data.msg) || 'Rebuild uğursuz oldu');
-                }
-              })
-              .catch(function (err) {
-                var bodyEl = document.getElementById('vma-body');
-                if (bodyEl) bodyEl.textContent = '❌ ' + (err && err.message ? err.message : 'Server xətası');
-              });
-          }
-        });
+        return origVcpAct.apply(this, arguments);
       };
       window.vcpAct.__edutimeWrapped = true;
     }
 
-    // 3. Replace confirm() in resetAllVMsToZero()
+    // 3. Wrap resetAllVMsToZero()
     if (typeof window.resetAllVMsToZero === 'function' && !window.resetAllVMsToZero.__edutimeWrapped) {
       window.resetAllVMsToZero = function () {
-        showSafeModal({
-          title: 'Bütün VM-ləri Sıfırla',
-          message: '⚠️ Hər iki VM-i (node1 və node2) imtahanın ilkin (0) vəziyyətinə qaytarmaq istəyirsiniz?\\nBütün dəyişikliklər sıfırlanacaq!',
-          confirm: true,
-          okLabel: 'Hamısını Sıfırla',
-          onConfirm: function () {
-            if (typeof closeDlg === 'function') closeDlg('vm-sel-dlg');
-            if (typeof showVMActionMsg === 'function') showVMActionMsg('Reset All', '⏳ Hər iki VM 0 vəziyyətinə qaytarılır...');
-            var backendBase = typeof BACKEND !== 'undefined' ? BACKEND : '';
-            fetch(backendBase + '/api/exam/reset', { method: 'POST' })
-              .then(function (r) { return r.json(); })
-              .then(function (data) {
-                var bodyEl = document.getElementById('vma-body');
-                if (bodyEl) bodyEl.textContent = (data && data.ok) ? ('✅ ' + data.msg) : ('❌ ' + ((data && data.msg) || 'Xəta'));
-                if (data && data.ok) {
-                  disconnectVmTab('vm1');
-                  disconnectVmTab('vm2');
-                }
-              })
-              .catch(function (err) {
-                var bodyEl = document.getElementById('vma-body');
-                if (bodyEl) bodyEl.textContent = '❌ ' + (err && err.message ? err.message : 'Server xətası');
-              });
-          }
-        });
+        window.__edutimeHandleResetAll();
       };
       window.resetAllVMsToZero.__edutimeWrapped = true;
     }
 
-    // 4. Replace confirm() in switchExamDirect(num)
+    // 4. Wrap switchExamDirect(num)
     if (typeof window.switchExamDirect === 'function' && !window.switchExamDirect.__edutimeWrapped) {
-      var origSwitch = window.switchExamDirect;
+      window.__edutimeOrigSwitchExam = window.switchExamDirect;
       window.switchExamDirect = function (num) {
         var cur = new URLSearchParams(window.location.search).get('exam') || '1';
         if (cur === String(num)) return;
-        showSafeModal({
-          title: 'İmtahanı Dəyiş',
-          message: 'RHCSA Exam ' + num + '-ə keçmək istəyirsiniz? Node 1 və Node 2 Exam ' + num + ' təmiz snapshot-una qaytarılacaq.',
-          confirm: true,
-          okLabel: 'Keçid Et',
-          onConfirm: function () {
-            var oldConfirm = window.confirm;
-            window.confirm = function () { return true; };
-            try { origSwitch(num); } finally { window.confirm = oldConfirm; }
-          }
-        });
+        window.__edutimeHandleSwitchExam(num);
       };
       window.switchExamDirect.__edutimeWrapped = true;
     }
 
-    // 5. Update finish confirm text to mention reboot + notify parent when results render + fix Exit Exam
+    // 5. Keep .finish-btn crisp & readable in RHCSA top bar + update finish copy
+    var finishBtn = document.querySelector('.finish-btn');
+    if (finishBtn) {
+      finishBtn.style.flexShrink = '0';
+      finishBtn.style.whiteSpace = 'nowrap';
+    }
     var finishConfirmP = document.querySelector('#finish-confirm p');
     if (finishConfirmP && !finishConfirmP.dataset.eduUpdated) {
       finishConfirmP.dataset.eduUpdated = '1';
@@ -2287,12 +2486,12 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
     };
   }
 
+  // Run synchronously right away, plus on DOMContentLoaded & short delay as safety
+  try { installOverrides(); } catch (e) {}
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', installOverrides);
-  } else {
-    installOverrides();
   }
-  setTimeout(installOverrides, 400);
+  setTimeout(installOverrides, 250);
 })();
 </script>`;
       if (out.includes('</body>')) {
@@ -2313,12 +2512,23 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
 
     return new Promise((resolve) => {
       const server = http.createServer((req, res) => {
-        const isHtmlCandidate = req.method === 'GET' && (!req.url || req.url === '/' || req.url.startsWith('/?') || req.url.includes('.html'));
+        const isHtmlCandidate = req.method === 'GET' && (
+          !req.url ||
+          req.url === '/' ||
+          req.url.startsWith('/?') ||
+          req.url === '/exam' ||
+          req.url.startsWith('/exam?') ||
+          req.url === '/slots' ||
+          req.url.includes('.html')
+        );
         const fwdHeaders = Object.assign({}, req.headers, {
           host: `127.0.0.1:${targetPort}`
         });
         if (isHtmlCandidate) {
           fwdHeaders['accept-encoding'] = 'identity';
+          fwdHeaders['cache-control'] = 'no-cache';
+          delete fwdHeaders['if-none-match'];
+          delete fwdHeaders['if-modified-since'];
         }
         const upReq = http.request(
           {
@@ -2340,6 +2550,8 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
                 const outHeaders = Object.assign({}, upRes.headers);
                 delete outHeaders['content-encoding'];
                 delete outHeaders['transfer-encoding'];
+                delete outHeaders['etag'];
+                delete outHeaders['last-modified'];
                 outHeaders['content-length'] = String(buf.length);
                 outHeaders['cache-control'] = 'no-store';
                 res.writeHead(upRes.statusCode || 200, outHeaders);
@@ -2532,7 +2744,7 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
     });
   }
 
-  checkWebReady(ports = [9095, 5055, 8088]) {
+  checkWebReady(ports = [9095, 5055, 8088], examId = '') {
     return new Promise(async (resolve) => {
       if ((this.vmType === 'qemu' || this.vmType === 'whpx-bundle') && !this.vmProcess) {
         this._log(`VM crashed/stopped unexpectedly: ${this.lastVmError || 'no process'}`);
@@ -2540,6 +2752,37 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
           ready: false,
           crashed: true,
           error: this.lastVmError || 'Virtual maşın prosesi gözlənilmədən dayandı.'
+        });
+      }
+      const resolvedId = examId ? resolvePackMeta(examId)?.id : this.activeExamId;
+      if (resolvedId === 'cks-exam') {
+        const [statusRes, webRes] = await Promise.all([
+          this._httpRequestJson('http://127.0.0.1:5055/status', 'GET', 2000),
+          this._httpRequestJson('http://127.0.0.1:8088/', 'GET', 2000)
+        ]);
+        const agentReady = Boolean(statusRes.data && statusRes.data.ready === true && statusRes.data.isReady === true);
+        const uiReady = webRes.status === 200;
+        const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
+        if (agentReady && uiReady) {
+          this._log(`CKS exam ready on http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
+          return resolve({
+            ready: true,
+            port: 8088,
+            url: 'http://127.0.0.1:8088/',
+            directUrl: 'http://127.0.0.1:8088/',
+            accel: this.lastAccel,
+            activeBaseSlug: this.activeBaseSlug || '',
+            uptimeSec: sec
+          });
+        }
+        return resolve({
+          ready: false,
+          crashed: false,
+          statusText: agentReady ? 'Facilitator UI gözlənilir...' : 'CKS 3-node Kind klasteri açılır...',
+          accel: this.lastAccel,
+          activeBaseSlug: this.activeBaseSlug || '',
+          uptimeSec: sec,
+          url: ''
         });
       }
       const results = await Promise.all(ports.map((p) => this._probeSinglePort(p)));
@@ -2636,8 +2879,20 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
     this._stoppingPromise = (async () => {
       const prevSessionDir = this.activeSessionDir;
       const prevVmType = this.vmType;
+      const prevExamId = this.activeExamId;
+      let cksResults = null;
+      if (prevExamId === 'cks-exam' && this.vmProcess && !options.skipGuestStop) {
+        try {
+          await this._httpRequestJson('http://127.0.0.1:5055/stop', 'POST', 6000);
+          const res = await this._httpRequestJson('http://127.0.0.1:8088/api/results', 'GET', 4000);
+          if (res && res.status === 200 && res.data) {
+            cksResults = res.data;
+          }
+        } catch (_) {}
+      }
       this.status = 'stopped';
       this.vmStartedAt = 0;
+      this.activeExamId = '';
       this._envProbeInFlight = false;
       this._envReadyState = null;
       this._closeSanitizerProxy();
@@ -2662,7 +2917,7 @@ window.__EDUTIME_RHCSA_PATCH_V2__ = true;
       if (shouldWipe) {
         wiped = await this.wipeLabArtifacts(options.sessionsDir || options.labsDir || '');
       }
-      return { stopped: true, wiped: shouldWipe, ...wiped };
+      return { stopped: true, wiped: shouldWipe, results: cksResults, ...wiped };
     })().finally(() => {
       this._stoppingPromise = null;
     });

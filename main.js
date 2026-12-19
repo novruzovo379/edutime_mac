@@ -740,7 +740,7 @@ function startExamLockdown(config = {}) {
     mainWindow.setKiosk(true);
     try {
       if (typeof mainWindow.setTitleBarOverlay === 'function') {
-        mainWindow.setTitleBarOverlay({ height: 0 });
+        mainWindow.setTitleBarOverlay({ height: 0, color: '#050807', symbolColor: '#050807' });
       }
     } catch (e) {}
     mainWindow.webContents.executeJavaScript(
@@ -1159,7 +1159,8 @@ ipcMain.handle('ENSURE_QEMU_ENGINE', async () => {
 
 ipcMain.handle('CHECK_LAB_WEB_READY', async (_event, options) => {
   const ports = Array.isArray(options?.ports) ? options.ports : [9095, 5055, 8088];
-  const res = await labLauncher.checkWebReady(ports);
+  const examId = options?.examId ? String(options.examId) : '';
+  const res = await labLauncher.checkWebReady(ports, examId);
   if (res && res.crashed) {
     pendingLabLockdownConfig = null;
   } else if (res && res.ready && pendingLabLockdownConfig) {
@@ -1329,7 +1330,8 @@ ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
 
   let wipeRes = { stopped: true };
   try {
-    wipeRes = await labLauncher.stopLab({ wipeFiles: shouldWipe, sessionsDir });
+    const skipGuestStop = Boolean(options?.skipGuestStop || (syncMeta?.autoGradeIfMissing && syncResult));
+    wipeRes = await labLauncher.stopLab({ wipeFiles: shouldWipe, skipGuestStop, sessionsDir });
   } catch (err) {
     logDebug('[Lab] stopLab error:', err?.message || err);
   }
@@ -1697,6 +1699,12 @@ function createWindow() {
           width: 100vw !important;
           height: 100vh !important;
           overflow: hidden !important;
+        }
+        html.edutime-lockdown .app-header,
+        html.edutime-lockdown [data-edutime-header="true"] {
+          display: none !important;
+          height: 0 !important;
+          visibility: hidden !important;
         }
       `);
     } catch (_) {}

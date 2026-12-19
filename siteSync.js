@@ -423,6 +423,50 @@ async function fetchLocalTasksResults() {
   }
 }
 
+async function fetchCksExamResults() {
+  try {
+    const res = await requestJson('http://127.0.0.1:8088/api/results', 'GET', null, {}, 5000);
+    const d = res.data || {};
+    if (res.status < 200 || res.status >= 300 || typeof d !== 'object') {
+      return { hasResults: false };
+    }
+    const verdicts = Array.isArray(d.questions)
+      ? d.questions
+      : Array.isArray(d.verdicts)
+        ? d.verdicts
+        : Array.isArray(d.results)
+          ? d.results
+          : Array.isArray(d.tasks)
+            ? d.tasks
+            : [];
+    const hasResults = d.total !== undefined || d.earned !== undefined || verdicts.length > 0;
+    if (!hasResults) {
+      return { hasResults: false };
+    }
+    const earnedPoints = Number(d.earned ?? d.earnedPoints ?? 0);
+    const maxPoints = Number(d.total ?? d.maxPoints ?? 100);
+    const score = maxPoints > 0 ? Math.round((earnedPoints / maxPoints) * 100) : 0;
+    const totalQuestions = Number(d.totalQuestions ?? verdicts.length ?? 0);
+    const correctAnswers = Number(
+      d.correctAnswers ??
+      verdicts.filter((v) => v && (v.passed === true || String(v.result || v.status || '').toUpperCase() === 'PASS')).length
+    );
+    const passed = d.passed !== undefined ? Boolean(d.passed) : score >= 67;
+    return {
+      hasResults: true,
+      score,
+      earnedPoints,
+      maxPoints,
+      correctAnswers,
+      totalQuestions,
+      passed,
+      verdicts
+    };
+  } catch (err) {
+    return { hasResults: false, error: err.message };
+  }
+}
+
 async function syncLabResultToSite(options = {}) {
   const {
     labId = 'rhcsa-1',
@@ -439,13 +483,48 @@ async function syncLabResultToSite(options = {}) {
   } = options;
 
   const lowerLabId = String(labId || '').toLowerCase();
-  const isTasks = lowerLabId.startsWith('exam-tasks') || lowerLabId.startsWith('docker') || lowerLabId.startsWith('cka');
+  const isCksExam = lowerLabId === 'cks' || lowerLabId === 'cks-exam' || lowerLabId === 'cks-mock-01';
+  const isTasks = !isCksExam && (lowerLabId.startsWith('exam-tasks') || lowerLabId.startsWith('docker') || lowerLabId.startsWith('cka'));
   const saved = loadSavedSession(userDataDir);
   const token = authToken || (saved && saved.token) || '';
   const base = sanitizeSiteBase(siteBase || (saved && saved.siteBase));
 
   let payload = null;
-  if (isTasks) {
+  if (isCksExam) {
+    if (autoGradeIfMissing) {
+      await requestJson('http://127.0.0.1:5055/stop', 'POST', {}, {}, 8000).catch(() => {});
+    }
+    const cRes = await fetchCksExamResults();
+    if (!cRes.hasResults && !terminatedByProctor) {
+      return { ok: false, skipped: true, reason: 'Exam not graded yet' };
+    }
+    const score = cRes.hasResults ? cRes.score : 0;
+    const earnedPoints = cRes.hasResults ? cRes.earnedPoints : 0;
+    const maxPoints = cRes.hasResults ? cRes.maxPoints : 100;
+    const passed = !terminatedByProctor && Boolean(cRes.passed);
+    payload = {
+      examId: 'cks-exam',
+      examTitle: 'CKS (Certified Kubernetes Security Specialist) - Sınaq İmtahanı',
+      provider: 'Kubernetes CKS',
+      action: passed ? 'passed' : 'failed',
+      score,
+      totalQuestions: cRes.totalQuestions || 0,
+      correctAnswers: cRes.correctAnswers || 0,
+      passed,
+      durationMinutes: Math.max(1, Math.round((Date.now() - startedAt) / 60000)),
+      details: {
+        mode: 'mock_exam',
+        source: 'edutimelab_desktop',
+        sessionKey,
+        earnedPoints,
+        maxPoints,
+        earned: earnedPoints,
+        total: maxPoints,
+        verdicts: cRes.verdicts || [],
+        proctoring: proctoring || { violationsCount: 0, terminatedByProctor: Boolean(terminatedByProctor), evidenceUrls: [] }
+      }
+    };
+  } else if (isTasks) {
     const tRes = await fetchLocalTasksResults();
     if (!tRes.hasResults) {
       return { ok: false, skipped: true, reason: 'No completed tasks yet' };
@@ -544,5 +623,6 @@ module.exports = {
   triggerMockExamGradeAndWait,
   fetchMockExamResults,
   fetchLocalTasksResults,
+  fetchCksExamResults,
   syncLabResultToSite
 };

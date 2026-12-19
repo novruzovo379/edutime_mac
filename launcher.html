@@ -301,6 +301,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:12px;">
         <div style="font-family:monospace;font-size:16px;font-weight:900;color:#38bdf8;" id="examTimer">03:00:00</div>
+        <button id="shareResultsBtn" class="btn btn-primary" style="padding:7px 14px;" onclick="shareExamResultsNow()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>Nəticələri Paylaş</button>
         <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false, { autoGradeIfMissing: false })"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Çıx</button>
       </div>
     </div>
@@ -365,7 +366,8 @@
       { id: 'docker', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.container, title: 'Docker Konteynerləşdirmə (1–3)', desc: 'Real Docker Engine CLI Sandbox · 3 Modul / 72 Sual', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true, defaultLesson: 'docker-1' },
       { id: 'rhcsa-1', category: 'mocks', badge: 'REAL EX200 SINAQ 1', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 1', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '2.35 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam1-whpx.tar.zst', practice: false },
       { id: 'rhcsa-2', category: 'mocks', badge: 'REAL EX200 SINAQ 2', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 2', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '2.46 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam2-whpx.tar.zst', practice: false },
-      { id: 'rhcsa-3', category: 'mocks', badge: 'REAL EX200 SINAQ 3', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 3', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '1.64 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam3-whpx.tar.zst', practice: false }
+      { id: 'rhcsa-3', category: 'mocks', badge: 'REAL EX200 SINAQ 3', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 3', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '1.64 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam3-whpx.tar.zst', practice: false },
+      { id: 'cks-exam', category: 'mocks', badge: 'REAL CKS SINAQ', badgeClass: 'badge-mock', icon: SVG_ICONS.cluster, title: 'CKS Real Sınaq İmtahanı', desc: '3-Node Kind Klasteri · 2 Saat · Admin İcazəli', size: '12.50 GB', url: 'https://cdn.edutime.az/labs/cks-exam.qcow2.zst', practice: false }
     ];
 
     let currentTab = 'labs';
@@ -918,7 +920,8 @@
     }
 
     async function launchPack(packId) {
-      const pack = PACKS.find(p => p.id === packId);
+      const normId = (packId === 'cks' || packId === 'cks-mock-01') ? 'cks-exam' : packId;
+      const pack = PACKS.find(p => p.id === normId);
       if (pack && !isPackPermitted(pack)) {
         showToast('Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
         return;
@@ -929,22 +932,27 @@
         showToast('Xəta: ' + (rtErr.message || rtErr));
         return;
       }
-      currentExamId = packId;
-      const isPractice = Boolean(pack ? pack.practice : (packId.startsWith('exam-tasks') || packId === 'docker'));
+      currentExamId = normId;
+      const isCksExam = normId === 'cks-exam';
+      const isPractice = Boolean(pack ? pack.practice : (normId.startsWith('exam-tasks') || normId === 'docker'));
 
       document.getElementById('vmBootOverlay').style.display = 'flex';
       document.getElementById('labWebFrame').style.display = 'none';
       const retryBtn = document.getElementById('vmBootRetryBtn');
       if (retryBtn) retryBtn.style.display = 'none';
-      document.getElementById('vmBootTitle').textContent = `${pack?.title || packId} Başladılır...`;
-      document.getElementById('vmBootSub').textContent = 'QEMU virtual maşını açılır. Konsol hazır olan kimi avtomatik görünəcək.';
+      document.getElementById('vmBootTitle').textContent = `${pack?.title || normId} Başladılır...`;
+      document.getElementById('vmBootSub').textContent = isCksExam
+        ? 'QEMU virtual maşını və 3-node Kind klasteri açılır (~110s). Hazır olan kimi avtomatik görünəcək.'
+        : 'QEMU virtual maşını açılır. Konsol hazır olan kimi avtomatik görünəcək.';
       document.getElementById('vmBootElapsed').textContent = 'Gözlənilir: 0s';
 
       document.body.classList.add('exam-active');
       document.getElementById('launcherView').style.display = 'none';
       document.getElementById('examWorkspace').style.display = 'flex';
-      document.getElementById('examEngineBadge').textContent = pack?.title || packId.toUpperCase();
-      document.getElementById('liveStatusBadge').textContent = isPractice ? 'Praktiki Lab' : 'RHCSA Real İmtahan';
+      document.getElementById('examEngineBadge').textContent = pack?.title || normId.toUpperCase();
+      document.getElementById('liveStatusBadge').textContent = isPractice
+        ? 'Praktiki Lab'
+        : (isCksExam ? 'CKS Real İmtahan' : 'RHCSA Real İmtahan');
 
       // Keep timer fixed at 03:00:00 while QEMU boots; start counting down only once VM is ready & iframe loads
       clearInterval(examTimerInt);
@@ -955,7 +963,7 @@
       try {
         examStartedAtMs = Date.now();
         const res = await window.eduTimeAPI.startLocalLabExam({
-          examId: packId,
+          examId: normId,
           practiceMode: isPractice,
           exitPin: '123456'
         });
@@ -967,15 +975,15 @@
         resultSyncInt = setInterval(() => { syncResultsNow(); }, 25000);
 
         clearInterval(vmReadyPollInt);
-        const expectedPorts = isPractice ? [5055] : [9095, 8088];
-        const MAX_WAIT_SEC = isPractice ? 150 : 180;
+        const expectedPorts = isCksExam ? [5055, 8088] : (isPractice ? [5055] : [9095, 8088]);
+        const MAX_WAIT_SEC = isPractice ? 150 : (isCksExam ? 240 : 180);
         let pollInFlight = false;
         vmReadyPollInt = setInterval(async () => {
           if (pollInFlight) return;
           pollInFlight = true;
           try {
             const sec = Math.floor((Date.now() - examStartedAtMs) / 1000);
-            const probe = await window.eduTimeAPI.checkLabWebReady({ ports: expectedPorts });
+            const probe = await window.eduTimeAPI.checkLabWebReady({ ports: expectedPorts, examId: normId });
             if (probe && probe.statusText) {
               document.getElementById('vmBootElapsed').textContent = `${probe.statusText} (${sec}s)`;
             } else {
@@ -1030,8 +1038,8 @@
               const effectiveLesson = lessonParam || pack?.defaultLesson || '';
               if (isPractice && effectiveLesson) {
                 finalUrl += `/?lesson=${encodeURIComponent(effectiveLesson)}&sid=${encodeURIComponent(sessionParam)}`;
-              } else if (!isPractice) {
-                const examNum = packId.includes('2') ? 2 : (packId.includes('3') ? 3 : 1);
+              } else if (!isPractice && !isCksExam) {
+                const examNum = normId.includes('2') ? 2 : (normId.includes('3') ? 3 : 1);
                 finalUrl += `/?exam=${examNum}`;
               }
               const frameEl = document.getElementById('labWebFrame');
@@ -1076,6 +1084,33 @@
         });
       } catch (_) {
         return null;
+      }
+    }
+
+    async function shareExamResultsNow() {
+      const btn = document.getElementById('shareResultsBtn');
+      const prevHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Paylaşılır...';
+      }
+      try {
+        const res = await syncResultsNow({ autoGradeIfMissing: true, allowPartial: true });
+        if (res && res.ok) {
+          const pts = (res.earnedPoints !== undefined && res.maxPoints !== undefined)
+            ? ` (${res.earnedPoints}/${res.maxPoints})`
+            : '';
+          showToast(`Nəticə saytda paylaşıldı: ${res.score ?? 0}%${pts}`);
+        } else if (res && res.skipped) {
+          showToast('Hələ qiymətləndirilmiş nəticə yoxdur. İmtahanı bitirib yoxlayın.');
+        } else {
+          showToast('Nəticə paylaşıla bilmədi: ' + (res?.error || res?.response?.message || 'Sayt sessiyasını yoxlayın'));
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = prevHtml;
+        }
       }
     }
 
@@ -1177,7 +1212,8 @@
       }
       if (!siteUrlParam) siteUrlParam = 'https://edutime.az';
       if (initialExamParam) {
-        const p = PACKS.find(x => x.id === initialExamParam);
+        const mappedParam = (initialExamParam === 'cks' || initialExamParam === 'cks-mock-01') ? 'cks-exam' : initialExamParam;
+        const p = PACKS.find(x => x.id === mappedParam);
         if (p) switchTab(p.category);
       }
       if (window.eduTimeAPI?.getSavedSiteSession) {

@@ -97,7 +97,7 @@ const PACK_REGISTRY = [
     category: 'mocks',
     title: 'CKS Real Sınaq İmtahanı',
     desc: 'Real CKS hands-on (3-node Kind klasteri · 2 Saat)',
-    sizeLabel: '~12.9 GB',
+    sizeLabel: '12.89 GB',
     url: 'https://cdn.edutime.az/labs/cks-exam.qcow2.zst',
     archiveSizeBytes: 13425745237,
     archiveSha256: '8E3915113805B5D618AD130E1E139A9A5460E119DE94D7DCCFEACA6322135528',

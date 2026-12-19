@@ -161,16 +161,93 @@
     .btn-danger { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
     .btn-locked { background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.3); color: #cbd5e1; flex: 1; }
 
-    /* Workspace VM Screen */
-    body.exam-active .titlebar { display: none !important; }
-    #examWorkspace { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
-    .exam-topbar {
-      height: 42px; background: #050807; border-bottom: 1px solid rgba(16, 185, 129, 0.25);
-      padding: 0 14px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    /* Workspace VM Screen (zero-gap fullscreen, no topbar) */
+    body.exam-active .titlebar,
+    body.autostart-mode .titlebar { display: none !important; height: 0 !important; }
+    body.exam-active #launcherView,
+    body.autostart-mode #launcherView { display: none !important; }
+    #examWorkspace {
+      display: none;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      border: none;
+      background: #000;
+      overflow: hidden;
+      z-index: 100;
     }
-    .status-pill {
-      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
-      background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);
+    #labWebFrame {
+      position: fixed;
+      inset: 0;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      border: none;
+      background: #000;
+      display: none;
+    }
+    #vmBootOverlay {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 20px;
+      text-align: center;
+    }
+    .boot-spinner {
+      position: relative;
+      width: 320px;
+      height: 320px;
+      overflow: hidden;
+      z-index: 1;
+    }
+    .boot-spinner img {
+      position: absolute;
+      left: -240px;
+      top: -129px;
+      width: 800px;
+      height: 600px;
+      max-width: none;
+      mix-blend-mode: screen;
+    }
+    .boot-title {
+      margin: 8px 0 0;
+      font-size: 25px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.2px;
+    }
+    .boot-bar {
+      width: min(340px, 80vw);
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(0, 207, 255, 0.14);
+      overflow: hidden;
+      margin-top: 16px;
+    }
+    .boot-bar b {
+      display: block;
+      height: 100%;
+      width: 40%;
+      border-radius: 4px;
+      background: #00cfff;
+      box-shadow: 0 0 10px #00cfff;
+      animation: bootSlide 1.7s cubic-bezier(.6,0,.4,1) infinite;
+    }
+    @keyframes bootSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+    @media (max-height: 620px), (max-width: 600px) {
+      .boot-spinner { transform: scale(0.75); margin: -32px 0; }
+      .boot-title { font-size: 21px; }
     }
 
     #toastMsg {
@@ -182,6 +259,19 @@
   </style>
 </head>
 <body>
+  <script>
+    (function () {
+      try {
+        var qs = new URLSearchParams(window.location.search);
+        if (qs.get('autoStart') === '1') {
+          document.body.classList.add('autostart-mode', 'exam-active');
+          if (window.eduTimeAPI && typeof window.eduTimeAPI.setExamChromeHidden === 'function') {
+            window.eduTimeAPI.setExamChromeHidden(true);
+          }
+        }
+      } catch (_) {}
+    })();
+  </script>
   <div class="titlebar">
     <div class="brand">
       <div class="brand-badge">ET</div>
@@ -292,34 +382,22 @@
     </div>
   </div>
 
-  <!-- ACTIVE VM WORKSPACE -->
+  <!-- ACTIVE VM WORKSPACE (zero-gap fullscreen, NO exam-topbar) -->
   <div id="examWorkspace">
-    <div class="exam-topbar">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span class="status-pill" id="liveStatusBadge" style="display:inline-flex;align-items:center;gap:6px;">Lokal QEMU Aktivdir</span>
-        <strong id="examEngineBadge" style="font-size:13px;">RHCSA VM</strong>
-      </div>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <div style="font-family:monospace;font-size:16px;font-weight:900;color:#38bdf8;" id="examTimer">03:00:00</div>
-        <button id="shareResultsBtn" class="btn btn-primary" style="padding:7px 14px;" onclick="shareExamResultsNow()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>Nəticələri Paylaş</button>
-        <button class="btn btn-danger" style="padding:7px 14px;" onclick="finishExamAndUnlock(false, { autoGradeIfMissing: false })"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Çıx</button>
+    <div id="vmBootOverlay">
+      <div class="boot-spinner"><img src="./loading-spinner.gif" alt="Yüklənir" /></div>
+      <h3 id="vmBootTitle" class="boot-title">Virtual Maşın Başladılır...</h3>
+      <div class="boot-bar"><b></b></div>
+      <p id="vmBootSub" style="margin-top:12px;font-size:13.5px;color:#00cfff;opacity:0.9;max-width:540px;line-height:1.5;">
+        Mühit hazırlanır. Konsol hazır olan kimi avtomatik açılacaq.
+      </p>
+      <div id="vmBootElapsed" style="margin-top:8px;font-size:12px;color:#7fb2e5;font-family:monospace;">Gözlənilir: 0s</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:16px;">
+        <button id="vmBootRetryBtn" class="btn btn-amber" style="display:none;" onclick="retryCurrentPack()">Yenidən Cəhd Et</button>
+        <button class="btn btn-secondary" style="padding:8px 16px;font-size:12.5px;" onclick="finishExamAndUnlock(true)">Dayandır və Geri Qayıt</button>
       </div>
     </div>
-    <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
-      <div id="vmBootOverlay" style="position:absolute;inset:0;background:#000000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;padding:24px;text-align:center;">
-        <div style="color:#34d399;"><svg class="ico-svg-xl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
-        <h3 id="vmBootTitle" style="font-size:18px;font-weight:800;">Virtual Maşın Başladılır...</h3>
-        <p id="vmBootSub" style="font-size:13px;color:#94a3b8;max-width:540px;line-height:1.5;">
-          QEMU virtual maşını işə salınır. Konsol hazır olan kimi avtomatik açılacaq.
-        </p>
-        <div id="vmBootElapsed" style="font-size:12px;color:#38bdf8;font-family:monospace;">Gözlənilir: 0s</div>
-        <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
-          <button id="vmBootRetryBtn" class="btn btn-amber" style="display:none;" onclick="retryCurrentPack()">Yenidən Cəhd Et</button>
-          <button class="btn btn-danger" onclick="finishExamAndUnlock(true)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Dayandır və Geri Qayıt</button>
-        </div>
-      </div>
-      <iframe id="labWebFrame" allow="clipboard-read; clipboard-write; fullscreen" style="width:100%;height:100%;border:none;background:#000;display:none;"></iframe>
-    </div>
+    <iframe id="labWebFrame" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
   </div>
 
   <div id="toastMsg"></div>
@@ -339,10 +417,26 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const initialExamParam = (params.get('examId') || '').toLowerCase();
+    const isAutoStart = params.get('autoStart') === '1';
     const lessonParam = params.get('lesson') || '';
     const sessionParam = params.get('session') || ('sess_' + Date.now().toString(36));
     let tokenParam = params.get('token') || '';
     let siteUrlParam = params.get('siteUrl') || params.get('siteBase') || '';
+    const returnUrlParam = params.get('returnUrl') || '';
+
+    if (isAutoStart) {
+      document.body.classList.add('autostart-mode', 'exam-active');
+      const ws = document.getElementById('examWorkspace');
+      if (ws) ws.style.display = 'flex';
+      const lv = document.getElementById('launcherView');
+      if (lv) lv.style.display = 'none';
+      const normAuto = (initialExamParam === 'cks' || initialExamParam === 'cks-mock-01') ? 'cks-exam' : initialExamParam;
+      const bt = document.getElementById('vmBootTitle');
+      if (bt) bt.textContent = normAuto === 'cks-exam' ? 'CKS Klasteri Hazırlanır...' : 'RHCSA Mühiti Hazırlanır...';
+      if (window.eduTimeAPI?.setExamChromeHidden) {
+        window.eduTimeAPI.setExamChromeHidden(true).catch(() => {});
+      }
+    }
 
     const SVG_ICONS = {
       gear: '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
@@ -375,11 +469,42 @@
     let packStatusCache = {};
     let accessState = { allowed: false, isAuthenticated: false, isAdmin: false, allowedMocks: [], userEmail: '' };
     let isBusyOperation = false;
-    let examTimerInt = null;
+    let bootPhraseInt = null;
     let vmReadyPollInt = null;
     let resultSyncInt = null;
     let examStartedAtMs = Date.now();
-    let examSecondsLeft = 10800;
+
+    function getExamPortalReturnUrl(examId) {
+      if (returnUrlParam && /^https?:\/\//i.test(returnUrlParam)) return returnUrlParam;
+      const base = (siteUrlParam || 'https://edutime.az').replace(/\/+$/, '');
+      const eid = String(examId || '').toLowerCase();
+      if (eid === 'cks-exam' || eid === 'cks' || eid === 'cks-mock-01') {
+        return `${base}/app/exam-simulator/cks`;
+      }
+      if (eid === 'rhcsa-1' || eid === 'rhcsa-2' || eid === 'rhcsa-3') {
+        return `${base}/app/exam-simulator/${eid}`;
+      }
+      return `${base}/app/exam-simulators`;
+    }
+
+    function startBootPhrases(isCks) {
+      clearInterval(bootPhraseInt);
+      const phrases = isCks
+        ? ['Təhlükəsizlik mühiti hazırlanır', '3-node Kind klasteri başladılır', 'Siyasətlər (policies) tətbiq olunur', 'Sual mühiti yoxlanılır']
+        : ['Red Hat mühiti hazırlanır', 'Virtual laboratoriya qurulur', 'Sistem servisləri işə salınır', 'İmtahan mühiti yoxlanılır'];
+      let idx = 0;
+      const subEl = document.getElementById('vmBootSub');
+      if (subEl) subEl.textContent = phrases[0];
+      bootPhraseInt = setInterval(() => {
+        idx = (idx + 1) % phrases.length;
+        if (subEl) subEl.textContent = phrases[idx];
+      }, 2800);
+    }
+
+    function stopBootPhrases() {
+      clearInterval(bootPhraseInt);
+      bootPhraseInt = null;
+    }
 
     if (params.get('session')) {
       const sb = document.getElementById('sessionBadge');
@@ -940,25 +1065,18 @@
       document.getElementById('labWebFrame').style.display = 'none';
       const retryBtn = document.getElementById('vmBootRetryBtn');
       if (retryBtn) retryBtn.style.display = 'none';
-      document.getElementById('vmBootTitle').textContent = `${pack?.title || normId} Başladılır...`;
-      document.getElementById('vmBootSub').textContent = isCksExam
-        ? 'QEMU virtual maşını və 3-node Kind klasteri açılır (~110s). Hazır olan kimi avtomatik görünəcək.'
-        : 'QEMU virtual maşını açılır. Konsol hazır olan kimi avtomatik görünəcək.';
+      document.getElementById('vmBootTitle').textContent = isCksExam
+        ? 'CKS Klasteri Hazırlanır...'
+        : (isPractice ? `${pack?.title || normId} Başladılır...` : 'RHCSA Mühiti Hazırlanır...');
+      startBootPhrases(isCksExam);
       document.getElementById('vmBootElapsed').textContent = 'Gözlənilir: 0s';
 
       document.body.classList.add('exam-active');
       document.getElementById('launcherView').style.display = 'none';
       document.getElementById('examWorkspace').style.display = 'flex';
-      document.getElementById('examEngineBadge').textContent = pack?.title || normId.toUpperCase();
-      document.getElementById('liveStatusBadge').textContent = isPractice
-        ? 'Praktiki Lab'
-        : (isCksExam ? 'CKS Real İmtahan' : 'RHCSA Real İmtahan');
-
-      // Keep timer fixed at 02:00:00 (CKS) or 03:00:00 while QEMU boots; start counting down only once VM is ready & iframe loads
-      clearInterval(examTimerInt);
-      examTimerInt = null;
-      examSecondsLeft = isCksExam ? 7200 : 10800;
-      document.getElementById('examTimer').textContent = isCksExam ? '02:00:00' : '03:00:00';
+      if (!isPractice && window.eduTimeAPI?.setExamChromeHidden) {
+        window.eduTimeAPI.setExamChromeHidden(true).catch(() => {});
+      }
 
       try {
         examStartedAtMs = Date.now();
@@ -1043,16 +1161,10 @@
                 finalUrl += `/?exam=${examNum}`;
               }
               const frameEl = document.getElementById('labWebFrame');
-              let timerStarted = false;
-              const beginCountdownOnce = () => {
-                if (timerStarted) return;
-                timerStarted = true;
-                examStartedAtMs = Date.now();
-                startExamTimer();
-              };
-              frameEl.onload = beginCountdownOnce;
+              frameEl.onload = () => { examStartedAtMs = Date.now(); };
               frameEl.src = finalUrl;
               frameEl.style.display = 'block';
+              stopBootPhrases();
               document.getElementById('vmBootOverlay').style.display = 'none';
             }
           } finally {
@@ -1087,39 +1199,12 @@
       }
     }
 
-    async function shareExamResultsNow() {
-      const btn = document.getElementById('shareResultsBtn');
-      const prevHtml = btn ? btn.innerHTML : '';
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Paylaşılır...';
-      }
-      try {
-        const res = await syncResultsNow({ autoGradeIfMissing: true, allowPartial: true });
-        if (res && res.ok) {
-          const pts = (res.earnedPoints !== undefined && res.maxPoints !== undefined)
-            ? ` (${res.earnedPoints}/${res.maxPoints})`
-            : '';
-          showToast(`Nəticə saytda paylaşıldı: ${res.score ?? 0}%${pts}`);
-        } else if (res && res.skipped) {
-          showToast('Hələ qiymətləndirilmiş nəticə yoxdur. İmtahanı bitirib yoxlayın.');
-        } else {
-          showToast('Nəticə paylaşıla bilmədi: ' + (res?.error || res?.response?.message || 'Sayt sessiyasını yoxlayın'));
-        }
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.innerHTML = prevHtml;
-        }
-      }
-    }
-
     let isFinishingExam = false;
     async function finishExamAndUnlock(forced = false, opts = {}) {
       if (isFinishingExam) return;
       isFinishingExam = true;
       try {
-        clearInterval(examTimerInt);
+        stopBootPhrases();
         clearInterval(vmReadyPollInt);
         clearInterval(resultSyncInt);
 
@@ -1161,7 +1246,18 @@
           stopRes = await window.eduTimeAPI.stopLocalLabExam({ wipeFiles: true, syncMeta });
         } catch (_) {}
 
-        document.body.classList.remove('exam-active');
+        if (window.eduTimeAPI?.setExamChromeHidden) {
+          await window.eduTimeAPI.setExamChromeHidden(false).catch(() => {});
+        }
+
+        const isMockExam = currentExamId === 'cks-exam' || currentExamId === 'rhcsa-1' || currentExamId === 'rhcsa-2' || currentExamId === 'rhcsa-3';
+        if ((isMockExam || isAutoStart) && siteUrlParam && window.eduTimeAPI?.openPortal) {
+          const dest = getExamPortalReturnUrl(currentExamId);
+          window.eduTimeAPI.openPortal(dest);
+          return;
+        }
+
+        document.body.classList.remove('exam-active', 'autostart-mode');
         document.getElementById('examWorkspace').style.display = 'none';
         document.getElementById('launcherView').style.display = 'flex';
 
@@ -1179,27 +1275,15 @@
       if (!msg || typeof msg !== 'object') return;
       if (!document.body.classList.contains('exam-active')) return;
       if (msg.type === 'EDUTIME_MOCK_GRADED' || msg.type === 'EDUTIME_TASK_FINISH') {
-        syncResultsNow();
+        syncResultsNow().then((res) => {
+          if (res && res.skipped) {
+            setTimeout(() => { syncResultsNow(); }, 2500);
+          }
+        });
       } else if (msg.type === 'EDUTIME_MOCK_EXIT') {
         finishExamAndUnlock(false, { autoGradeIfMissing: false });
       }
     });
-
-    function startExamTimer() {
-      clearInterval(examTimerInt);
-      examSecondsLeft = currentExamId === 'cks-exam' ? 7200 : 10800;
-      const fmtTimer = (sec) => {
-        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
-        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
-        const s = String(sec % 60).padStart(2, '0');
-        return `${h}:${m}:${s}`;
-      };
-      document.getElementById('examTimer').textContent = fmtTimer(examSecondsLeft);
-      examTimerInt = setInterval(() => {
-        examSecondsLeft = Math.max(0, examSecondsLeft - 1);
-        document.getElementById('examTimer').textContent = fmtTimer(examSecondsLeft);
-      }, 1000);
-    }
 
     window.addEventListener('DOMContentLoaded', async () => {
       if (window.eduTimeAPI?.getDesktopConfig) {
@@ -1229,6 +1313,24 @@
       await refreshRuntimeStatus();
       await refreshAccessState();
       await refreshPackCards();
+      if (isAutoStart && initialExamParam) {
+        const mappedAuto = (initialExamParam === 'cks' || initialExamParam === 'cks-mock-01') ? 'cks-exam' : initialExamParam;
+        const st = packStatusCache[mappedAuto];
+        if (st && st.installed) {
+          await launchPack(mappedAuto);
+          return;
+        }
+        if (window.eduTimeAPI?.setExamChromeHidden) {
+          await window.eduTimeAPI.setExamChromeHidden(false).catch(() => {});
+        }
+        if (window.eduTimeAPI?.openPortal) {
+          window.eduTimeAPI.openPortal(getExamPortalReturnUrl(mappedAuto));
+          return;
+        }
+        document.body.classList.remove('autostart-mode', 'exam-active');
+        document.getElementById('examWorkspace').style.display = 'none';
+        document.getElementById('launcherView').style.display = 'flex';
+      }
       runDiagnostics();
     });
   </script>

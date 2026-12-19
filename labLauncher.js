@@ -1995,9 +1995,297 @@ foreach ($p in $procs) {
     this._lastLoggedEnvSig = '';
   }
 
-  _patchSimulatorHtml(html) {
+  _patchSimulatorHtml(html, targetPort = 0) {
     let out = String(html || '');
     let patched = false;
+
+    const isCksTarget = Number(targetPort) === 8088 || (
+      this.activeExamId === 'cks-exam' &&
+      !out.includes('exam-win') &&
+      !out.includes('finish-dlg') &&
+      !out.includes('vcpAct')
+    );
+    if (isCksTarget && !out.includes('__EDUTIME_CKS_BRIDGE_V1__')) {
+      const cksBridgeScript = `<script>
+window.__EDUTIME_CKS_BRIDGE_V1__ = true;
+(function () {
+  if (window.__edutimeCksBridgeInit) return;
+  window.__edutimeCksBridgeInit = true;
+
+  var isGraded = false;
+  var lastPostedFp = '';
+  var exitInProgress = false;
+  var pollTimer = null;
+
+  function fetchJsonSafe(url, timeoutMs) {
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var t = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 3500) : null;
+    return fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (t) clearTimeout(t);
+      if (!r.ok) return null;
+      return r.json().catch(function () { return null; });
+    }).catch(function () {
+      if (t) clearTimeout(t);
+      return null;
+    });
+  }
+
+  function postGradedIfChanged(stateStr, resData) {
+    var earned = (resData && (resData.earned !== undefined ? resData.earned : resData.earnedPoints));
+    var total = (resData && (resData.total !== undefined ? resData.total : resData.maxPoints));
+    var list = (resData && (resData.questions || resData.verdicts || resData.results || resData.tasks)) || [];
+    var fp = String(stateStr || '') + ':' + String(earned) + ':' + String(total) + ':' + String(Array.isArray(list) ? list.length : 0);
+    if (fp === lastPostedFp) return;
+    lastPostedFp = fp;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          type: 'EDUTIME_MOCK_GRADED',
+          examId: 'cks-exam'
+        }, '*');
+      }
+    } catch (e) {}
+  }
+
+  var checking = false;
+  function checkCksStateAndResults() {
+    if (checking) return;
+    checking = true;
+    Promise.resolve().then(function () {
+      return fetchJsonSafe('/api/session', 3000).then(function (s) {
+        return s || fetchJsonSafe('/simulator/api/session', 3000);
+      });
+    }).then(function (sess) {
+      return fetchJsonSafe('/api/results', 3500).then(function (r) {
+        return r || fetchJsonSafe('/simulator/api/results', 3500);
+      }).then(function (resData) {
+        var stateStr = sess && sess.state ? String(sess.state).toLowerCase() : '';
+        var endedState = stateStr === 'stopped' || stateStr === 'ended' || stateStr === 'finished' || stateStr === 'completed';
+        var hasNumericResult = Boolean(resData && typeof resData === 'object' && (
+          typeof resData.earned === 'number' ||
+          typeof resData.total === 'number' ||
+          typeof resData.earnedPoints === 'number' ||
+          typeof resData.maxPoints === 'number'
+        ));
+        if (endedState || hasNumericResult) {
+          isGraded = true;
+          postGradedIfChanged(stateStr, resData);
+          ensureButtons();
+        }
+      });
+    }).catch(function () {}).then(function () {
+      checking = false;
+    });
+  }
+
+  function doCksExit(completed) {
+    if (exitInProgress) return;
+    exitInProgress = true;
+    var b1 = document.getElementById('edutime-cks-topbar-exit');
+    var b2 = document.getElementById('edutime-cks-results-exit');
+    [b1, b2].forEach(function (b) {
+      if (b) {
+        b.disabled = true;
+        b.textContent = 'Çıxılır...';
+        b.style.opacity = '0.7';
+      }
+    });
+    if (window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage({
+          type: 'EDUTIME_MOCK_EXIT',
+          examId: 'cks-exam',
+          completed: Boolean(completed)
+        }, '*');
+      } catch (e) {}
+      return;
+    }
+    if (window.eduTimeAPI && typeof window.eduTimeAPI.stopLocalLabExam === 'function') {
+      try { window.eduTimeAPI.stopLocalLabExam({ wipeFiles: true }); } catch (e) {}
+    }
+  }
+
+  function ensureExitModal() {
+    var root = document.getElementById('edutime-cks-exit-modal');
+    if (root) return root;
+    root = document.createElement('div');
+    root.id = 'edutime-cks-exit-modal';
+    root.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(2,6,23,0.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+    root.innerHTML =
+      '<div style="width:100%;max-width:420px;background:#0f172a;border:1px solid rgba(148,163,184,0.35);border-radius:14px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.75);color:#f8fafc;">' +
+        '<h3 style="margin:0 0 10px;font-size:17px;font-weight:700;color:#fff;">İmtahandan Çıxış</h3>' +
+        '<p style="margin:0 0 20px;font-size:13.5px;line-height:1.55;color:#cbd5e1;">İmtahandan çıxmaq istəyirsiniz? Virtual maşın bağlanacaq və sayta qayıdacaqsınız.</p>' +
+        '<div style="display:flex;gap:10px;justify-content:flex-end;">' +
+          '<button id="edutime-cks-modal-no" type="button" style="padding:8px 18px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">Xeyr</button>' +
+          '<button id="edutime-cks-modal-yes" type="button" style="padding:8px 20px;border-radius:8px;border:1px solid #ef4444;background:#dc2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Bəli, Çıx</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(root);
+    var noBtn = document.getElementById('edutime-cks-modal-no');
+    var yesBtn = document.getElementById('edutime-cks-modal-yes');
+    if (noBtn) noBtn.addEventListener('click', function () { root.style.display = 'none'; });
+    if (yesBtn) yesBtn.addEventListener('click', function () {
+      root.style.display = 'none';
+      doCksExit(false);
+    });
+    return root;
+  }
+
+  function requestCksExit() {
+    if (isGraded) {
+      doCksExit(true);
+      return;
+    }
+    var m = ensureExitModal();
+    m.style.display = 'flex';
+  }
+
+  function isResultsViewVisible() {
+    if (isGraded) return true;
+    try {
+      var loc = (window.location.pathname || '') + ' ' + (window.location.hash || '');
+      if (/result/i.test(loc)) return true;
+      var txt = (document.body && document.body.innerText) ? document.body.innerText.slice(0, 4000) : '';
+      if (/\\bexam\\s*results\\b|\\bnəticə(lər)?\\b/i.test(txt) && /\\bscore\\b|\\\/\\s*100\\b|\\bbal\\b/i.test(txt)) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function ensureButtons() {
+    if (!document.body) return;
+    // 1. Compact Exit button next to CKS green "Finish Exam" button
+    var buttons = document.querySelectorAll('button');
+    var finishBtn = null;
+    for (var i = 0; i < buttons.length; i++) {
+      var b = buttons[i];
+      if (!b || b.id === 'edutime-cks-topbar-exit' || b.id === 'edutime-cks-results-exit') continue;
+      var label = (b.textContent || '').trim();
+      if (/finish\\s*exam|imtahanı\\s*bitir/i.test(label)) {
+        finishBtn = b;
+        break;
+      }
+    }
+    if (finishBtn && finishBtn.parentElement) {
+      var topExit = document.getElementById('edutime-cks-topbar-exit');
+      if (!topExit) {
+        topExit = document.createElement('button');
+        topExit.id = 'edutime-cks-topbar-exit';
+        topExit.type = 'button';
+        topExit.style.cssText = 'margin-left:8px;padding:0 12px;height:30px;border-radius:6px;border:1px solid rgba(248,113,113,0.55);background:rgba(220,38,38,0.88);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;';
+        topExit.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          requestCksExit();
+        });
+        if (finishBtn.nextSibling) {
+          finishBtn.parentElement.insertBefore(topExit, finishBtn.nextSibling);
+        } else {
+          finishBtn.parentElement.appendChild(topExit);
+        }
+      }
+      var cs = null;
+      try { cs = window.getComputedStyle(finishBtn); } catch (e) {}
+      if (cs && cs.height && parseFloat(cs.height) >= 22 && parseFloat(cs.height) <= 44) {
+        topExit.style.height = cs.height;
+      }
+      if (!exitInProgress) {
+        topExit.textContent = isGraded ? 'Sayta Qayıt' : 'Çıx';
+        topExit.style.background = isGraded ? 'linear-gradient(135deg,#10b981,#059669)' : 'rgba(220,38,38,0.88)';
+        topExit.style.borderColor = isGraded ? '#34d399' : 'rgba(248,113,113,0.55)';
+      }
+    }
+
+    // 2. Prominent bottom-right Exit button on results screen
+    var showResBtn = isResultsViewVisible();
+    var resBtn = document.getElementById('edutime-cks-results-exit');
+    if (showResBtn) {
+      if (!resBtn) {
+        resBtn = document.createElement('button');
+        resBtn.id = 'edutime-cks-results-exit';
+        resBtn.type = 'button';
+        resBtn.textContent = 'Sayta Qayıt / İmtahandan Çıx';
+        resBtn.style.cssText = 'position:fixed;right:22px;bottom:22px;z-index:2147483500;padding:11px 20px;border-radius:10px;border:1px solid rgba(52,211,153,0.7);background:linear-gradient(135deg,#10b981 0%,#0284c7 100%);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,0.55);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+        resBtn.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          doCksExit(isGraded);
+        });
+        document.body.appendChild(resBtn);
+      }
+      resBtn.style.display = 'inline-flex';
+    } else if (resBtn) {
+      resBtn.style.display = 'none';
+    }
+  }
+
+  // Wrap fetch to catch finish/stop/submit calls quickly
+  if (typeof window.fetch === 'function' && !window.fetch.__edutimeCksWrapped) {
+    var origFetch = window.fetch;
+    window.fetch = function (input) {
+      var urlStr = '';
+      try { urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : ''); } catch (e) {}
+      var p = origFetch.apply(this, arguments);
+      if (/\\/(finish|stop|submit|grade|session)\\b/i.test(urlStr)) {
+        p.then(function () {
+          setTimeout(checkCksStateAndResults, 1200);
+          setTimeout(checkCksStateAndResults, 3500);
+          setTimeout(checkCksStateAndResults, 7000);
+        }).catch(function () {});
+      }
+      return p;
+    };
+    window.fetch.__edutimeCksWrapped = true;
+  }
+
+  // Intercept links/buttons trying to navigate to /app/exam-simulators inside iframe
+  document.addEventListener('click', function (ev) {
+    try {
+      var el = ev.target && ev.target.closest ? ev.target.closest('a,button') : null;
+      if (!el) return;
+      var href = el.getAttribute && el.getAttribute('href') ? el.getAttribute('href') : '';
+      if (href && href.indexOf('/app/exam-simulators') !== -1) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        doCksExit(isGraded);
+      }
+    } catch (e) {}
+  }, true);
+
+  // Override window.close() inside iframe
+  try {
+    window.close = function () { doCksExit(isGraded); };
+  } catch (e) {}
+
+  function init() {
+    ensureButtons();
+    checkCksStateAndResults();
+    try {
+      var obs = new MutationObserver(function () { ensureButtons(); });
+      obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
+    } catch (e) {}
+    setInterval(ensureButtons, 1000);
+    if (!pollTimer) pollTimer = setInterval(checkCksStateAndResults, 3000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>`;
+      if (out.includes('</body>')) {
+        out = out.replace('</body>', cksBridgeScript + '</body>');
+      } else {
+        out += cksBridgeScript;
+      }
+      patched = true;
+      return { html: out, patched };
+    }
     // Fix broken rhcsa-exam1.qcow2 build string: new URLSearchParams(...).'1' -> .get('exam') || '1'
     const fixedParams = out.replace(
       /new\s+URLSearchParams\(([^)]+)\)\s*\.\s*['"]1['"]/g,
@@ -2418,11 +2706,38 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
       window.switchExamDirect.__edutimeWrapped = true;
     }
 
-    // 5. Keep .finish-btn crisp & readable in RHCSA top bar + update finish copy
+    // 5. Keep .finish-btn crisp & readable in RHCSA top bar + update finish copy + add compact Exit button
     var finishBtn = document.querySelector('.finish-btn');
     if (finishBtn) {
       finishBtn.style.flexShrink = '0';
       finishBtn.style.whiteSpace = 'nowrap';
+      if (finishBtn.parentElement && !document.getElementById('edutime-rhcsa-topbar-exit')) {
+        var topExitBtn = document.createElement('button');
+        topExitBtn.id = 'edutime-rhcsa-topbar-exit';
+        topExitBtn.type = 'button';
+        topExitBtn.textContent = 'Çıx';
+        topExitBtn.style.cssText = 'margin-left:8px;padding:0 12px;height:28px;border-radius:6px;border:1px solid rgba(248,113,113,0.55);background:rgba(220,38,38,0.88);color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;';
+        topExitBtn.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          showSafeModal({
+            title: 'İmtahandan Çıxış',
+            message: 'İmtahandan çıxmaq istəyirsiniz? Virtual maşın bağlanacaq və sayta qayıdacaqsınız.',
+            okText: 'Bəli, Çıx',
+            cancelText: 'Xeyr',
+            onConfirm: function () {
+              if (typeof window.handleExitExam === 'function') {
+                window.handleExitExam();
+              }
+            }
+          });
+        });
+        if (finishBtn.nextSibling) {
+          finishBtn.parentElement.insertBefore(topExitBtn, finishBtn.nextSibling);
+        } else {
+          finishBtn.parentElement.appendChild(topExitBtn);
+        }
+      }
     }
     var finishConfirmP = document.querySelector('#finish-confirm p');
     if (finishConfirmP && !finishConfirmP.dataset.eduUpdated) {
@@ -2512,6 +2827,9 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
 
     return new Promise((resolve) => {
       const server = http.createServer((req, res) => {
+        const rawPath = String(req.url || '/').split('?')[0].toLowerCase();
+        const isStaticAsset = /\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|eot|map|json|wasm)$/.test(rawPath);
+        const isApiOrWs = rawPath.startsWith('/api/') || rawPath.startsWith('/simulator/api/') || rawPath.startsWith('/websockify') || rawPath.startsWith('/vnc');
         const isHtmlCandidate = req.method === 'GET' && (
           !req.url ||
           req.url === '/' ||
@@ -2519,7 +2837,8 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
           req.url === '/exam' ||
           req.url.startsWith('/exam?') ||
           req.url === '/slots' ||
-          req.url.includes('.html')
+          req.url.includes('.html') ||
+          (Number(targetPort) === 8088 && !isApiOrWs && !isStaticAsset)
         );
         const fwdHeaders = Object.assign({}, req.headers, {
           host: `127.0.0.1:${targetPort}`
@@ -2545,7 +2864,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
               upRes.on('data', (c) => chunks.push(c));
               upRes.on('end', () => {
                 const rawHtml = Buffer.concat(chunks).toString('utf8');
-                const { html: cleanHtml } = this._patchSimulatorHtml(rawHtml);
+                const { html: cleanHtml } = this._patchSimulatorHtml(rawHtml, targetPort);
                 const buf = Buffer.from(cleanHtml, 'utf8');
                 const outHeaders = Object.assign({}, upRes.headers);
                 delete outHeaders['content-encoding'];
@@ -2764,11 +3083,13 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         const uiReady = webRes.status === 200;
         const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
         if (agentReady && uiReady) {
-          this._log(`CKS exam ready on http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
+          const proxiedUrl = await this._ensureSanitizerProxy(8088);
+          const finalUrl = proxiedUrl.endsWith('/') ? proxiedUrl : `${proxiedUrl}/`;
+          this._log(`CKS exam ready on ${finalUrl} -> http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
           return resolve({
             ready: true,
             port: 8088,
-            url: 'http://127.0.0.1:8088/',
+            url: finalUrl,
             directUrl: 'http://127.0.0.1:8088/',
             accel: this.lastAccel,
             activeBaseSlug: this.activeBaseSlug || '',

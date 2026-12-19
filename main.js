@@ -1159,7 +1159,8 @@ ipcMain.handle('ENSURE_QEMU_ENGINE', async () => {
 
 ipcMain.handle('CHECK_LAB_WEB_READY', async (_event, options) => {
   const ports = Array.isArray(options?.ports) ? options.ports : [9095, 5055, 8088];
-  const res = await labLauncher.checkWebReady(ports);
+  const examId = options?.examId ? String(options.examId) : '';
+  const res = await labLauncher.checkWebReady(ports, examId);
   if (res && res.crashed) {
     pendingLabLockdownConfig = null;
   } else if (res && res.ready && pendingLabLockdownConfig) {
@@ -1329,7 +1330,8 @@ ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
 
   let wipeRes = { stopped: true };
   try {
-    wipeRes = await labLauncher.stopLab({ wipeFiles: shouldWipe, sessionsDir });
+    const skipGuestStop = Boolean(options?.skipGuestStop || (syncMeta?.autoGradeIfMissing && syncResult));
+    wipeRes = await labLauncher.stopLab({ wipeFiles: shouldWipe, skipGuestStop, sessionsDir });
   } catch (err) {
     logDebug('[Lab] stopLab error:', err?.message || err);
   }

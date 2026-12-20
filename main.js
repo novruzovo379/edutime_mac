@@ -127,7 +127,9 @@ function mapLabTargetToPortalUrl(cleanSiteBase, { examId = 'rhcsa-1', lesson = '
   if (token) q.set('authToken', token);
   if (autoEngine) q.set('desktopEngine', '1');
 
-  if (eid === 'rhcsa-1' || eid === 'rhcsa-2' || eid === 'rhcsa-3') {
+  const isRhcsaMock = eid === 'rhcsa-1' || eid === 'rhcsa-2' || eid === 'rhcsa-3';
+  const isRhcsaLesson = /^rhcsa-(?:[1-9]|1[0-7])$/.test(lesson);
+  if (isRhcsaMock && !isRhcsaLesson) {
     const qs = q.toString();
     return `${base}/app/exam-simulator/${eid}${qs ? `?${qs}` : ''}`;
   }

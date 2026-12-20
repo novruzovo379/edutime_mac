@@ -488,13 +488,16 @@ async function syncLabResultToSite(options = {}) {
 
   const lowerLabId = String(labId || '').toLowerCase();
   const isCksExam = lowerLabId === 'cks' || lowerLabId === 'cks-exam' || lowerLabId === 'cks-mock-01';
-  const isTasks = !isCksExam && (lowerLabId.startsWith('exam-tasks') || lowerLabId.startsWith('docker') || lowerLabId.startsWith('cka'));
+  const isCkaExam = lowerLabId === 'cka' || lowerLabId === 'cka-exam' || lowerLabId === 'cka-mock-01';
+  const isCkadExam = lowerLabId === 'ckad' || lowerLabId === 'ckad-exam' || lowerLabId === 'ckad-mock-01';
+  const isK8sMock = isCksExam || isCkaExam || isCkadExam;
+  const isTasks = !isK8sMock && (lowerLabId.startsWith('exam-tasks') || lowerLabId.startsWith('docker') || lowerLabId.startsWith('cka'));
   const saved = loadSavedSession(userDataDir);
   const token = authToken || (saved && saved.token) || '';
   const base = sanitizeSiteBase(siteBase || (saved && saved.siteBase));
 
   let payload = null;
-  if (isCksExam) {
+  if (isK8sMock) {
     let cRes = { hasResults: false };
     if (autoGradeIfMissing) {
       await requestJson('http://127.0.0.1:5055/stop', 'POST', {}, {}, 8000).catch(() => {});
@@ -514,10 +517,16 @@ async function syncLabResultToSite(options = {}) {
     const earnedPoints = cRes.hasResults ? cRes.earnedPoints : 0;
     const maxPoints = cRes.hasResults ? cRes.maxPoints : 100;
     const passed = !terminatedByProctor && Boolean(cRes.passed);
+    const canonicalExamId = isCkaExam ? 'cka-exam' : isCkadExam ? 'ckad-exam' : 'cks-exam';
+    const canonicalTitle = isCkaExam
+      ? 'CKA (Certified Kubernetes Administrator) - Sınaq İmtahanı'
+      : isCkadExam
+      ? 'CKAD (Certified Kubernetes Application Developer) - Sınaq İmtahanı'
+      : 'CKS (Certified Kubernetes Security Specialist) - Sınaq İmtahanı';
     payload = {
-      examId: 'cks-exam',
-      examTitle: 'CKS (Certified Kubernetes Security Specialist) - Sınaq İmtahanı',
-      provider: 'Kubernetes CKS',
+      examId: canonicalExamId,
+      examTitle: canonicalTitle,
+      provider: isCkaExam ? 'Kubernetes CKA' : isCkadExam ? 'Kubernetes CKAD' : 'Kubernetes CKS',
       action: passed ? 'passed' : 'failed',
       score,
       totalQuestions: cRes.totalQuestions || 0,

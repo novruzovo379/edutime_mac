@@ -2432,14 +2432,36 @@ window.__EDUTIME_CKS_BRIDGE_V1__ = true;
     window.close = function () { doCksExit(isGraded); };
   } catch (e) {}
 
+  // Ensure any vnc.html iframe uses resize=remote
+  function ensureVncRemoteResize() {
+    try {
+      var iframes = document.querySelectorAll('iframe');
+      for (var i = 0; i < iframes.length; i++) {
+        var ifr = iframes[i];
+        var src = ifr && ifr.getAttribute ? (ifr.getAttribute('src') || '') : '';
+        if (!src || src.indexOf('vnc') === -1) continue;
+        var nextSrc = src;
+        if (/([?&])resize=[^&]*/i.test(nextSrc)) {
+          nextSrc = nextSrc.replace(/([?&])resize=[^&]*/i, '$1resize=remote');
+        } else {
+          nextSrc += (nextSrc.indexOf('?') === -1 ? '?' : '&') + 'resize=remote';
+        }
+        if (nextSrc !== src) {
+          ifr.setAttribute('src', nextSrc);
+        }
+      }
+    } catch (e) {}
+  }
+
   function init() {
     ensureButtons();
+    ensureVncRemoteResize();
     checkCksStateAndResults();
     try {
-      var obs = new MutationObserver(function () { ensureButtons(); });
+      var obs = new MutationObserver(function () { ensureButtons(); ensureVncRemoteResize(); });
       obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
     } catch (e) {}
-    setInterval(ensureButtons, 1000);
+    setInterval(function () { ensureButtons(); ensureVncRemoteResize(); }, 1000);
     if (!pollTimer) pollTimer = setInterval(checkCksStateAndResults, 3000);
   }
 
@@ -2999,9 +3021,27 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
 
     return new Promise((resolve) => {
       const server = http.createServer((req, res) => {
-        const rawPath = String(req.url || '/').split('?')[0].toLowerCase();
+        const rawUrl = String(req.url || '/');
+        const rawPath = rawUrl.split('?')[0].toLowerCase();
+
+        // Force resize=remote on /desktop/vnc.html (or /vnc.html) via 302 so window.location.search inside noVNC has resize=remote
+        if (Number(targetPort) === 8088 && req.method === 'GET' && rawPath.endsWith('/vnc.html')) {
+          if (!/[?&]resize=remote(?:&|$)/i.test(rawUrl)) {
+            let redirectUrl = rawUrl;
+            if (/([?&])resize=[^&]*/i.test(redirectUrl)) {
+              redirectUrl = redirectUrl.replace(/([?&])resize=[^&]*/i, '$1resize=remote');
+            } else {
+              redirectUrl += (redirectUrl.includes('?') ? '&' : '?') + 'resize=remote';
+            }
+            res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'no-store' });
+            res.end();
+            return;
+          }
+        }
+
+        const isJsAsset = rawPath.endsWith('.js');
         const isStaticAsset = /\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|eot|map|json|wasm)$/.test(rawPath);
-        const isApiOrWs = rawPath.startsWith('/api/') || rawPath.startsWith('/simulator/api/') || rawPath.startsWith('/websockify') || rawPath.startsWith('/vnc');
+        const isApiOrWs = rawPath.startsWith('/api/') || rawPath.startsWith('/simulator/api/') || rawPath.startsWith('/websockify');
         const isHtmlCandidate = req.method === 'GET' && (
           !req.url ||
           req.url === '/' ||
@@ -3012,10 +3052,11 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
           req.url.includes('.html') ||
           (Number(targetPort) === 8088 && !isApiOrWs && !isStaticAsset)
         );
+        const isVncPatchCandidate = Number(targetPort) === 8088 && req.method === 'GET' && (isHtmlCandidate || isJsAsset);
         const fwdHeaders = Object.assign({}, req.headers, {
           host: `127.0.0.1:${targetPort}`
         });
-        if (isHtmlCandidate) {
+        if (isHtmlCandidate || isVncPatchCandidate) {
           fwdHeaders['accept-encoding'] = 'identity';
           fwdHeaders['cache-control'] = 'no-cache';
           delete fwdHeaders['if-none-match'];
@@ -3031,13 +3072,22 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
           },
           (upRes) => {
             const ctype = String(upRes.headers['content-type'] || '').toLowerCase();
-            if (isHtmlCandidate && ctype.includes('text/html')) {
+            if ((isHtmlCandidate && ctype.includes('text/html')) || (isVncPatchCandidate && (ctype.includes('text/html') || ctype.includes('javascript')))) {
               const chunks = [];
               upRes.on('data', (c) => chunks.push(c));
               upRes.on('end', () => {
-                const rawHtml = Buffer.concat(chunks).toString('utf8');
-                const { html: cleanHtml } = this._patchSimulatorHtml(rawHtml, targetPort);
-                const buf = Buffer.from(cleanHtml, 'utf8');
+                let text = Buffer.concat(chunks).toString('utf8');
+                if (Number(targetPort) === 8088) {
+                  text = text
+                    .replace(/resize=scale\b/gi, 'resize=remote')
+                    .replace(/resize\s*:\s*(['"])scale\1/gi, 'resize:$1remote$1')
+                    .replace(/vnc\.html\?(?!resize=)/gi, 'vnc.html?resize=remote&')
+                    .replace(/vnc\.html(["'])/gi, 'vnc.html?resize=remote$1');
+                }
+                const cleanBody = ctype.includes('text/html')
+                  ? this._patchSimulatorHtml(text, targetPort).html
+                  : text;
+                const buf = Buffer.from(cleanBody, 'utf8');
                 const outHeaders = Object.assign({}, upRes.headers);
                 delete outHeaders['content-encoding'];
                 delete outHeaders['transfer-encoding'];

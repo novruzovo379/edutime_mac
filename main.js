@@ -135,6 +135,14 @@ function mapLabTargetToPortalUrl(cleanSiteBase, { examId = 'rhcsa-1', lesson = '
     const qs = q.toString();
     return `${base}/app/exam-simulator/cks${qs ? `?${qs}` : ''}`;
   }
+  if (eid === 'cka' || eid === 'cka-exam' || eid === 'cka-mock-01') {
+    const qs = q.toString();
+    return `${base}/app/exam-simulator/cka${qs ? `?${qs}` : ''}`;
+  }
+  if (eid === 'ckad' || eid === 'ckad-exam' || eid === 'ckad-mock-01') {
+    const qs = q.toString();
+    return `${base}/app/exam-simulator/ckad${qs ? `?${qs}` : ''}`;
+  }
   const grp = eid === 'docker' ? 'docker' : (eid.includes('k8s') || eid.includes('cka') ? 'cka' : 'rhcsa');
   q.set('group', grp);
   return `${base}/app/exam-tasks?${q.toString()}`;

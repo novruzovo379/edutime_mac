@@ -424,15 +424,31 @@
     let siteUrlParam = params.get('siteUrl') || params.get('siteBase') || '';
     const returnUrlParam = params.get('returnUrl') || '';
 
+    function normalizeMockPackId(raw) {
+      const n = String(raw || '').toLowerCase().trim();
+      if (n === 'cks' || n === 'cks-exam' || n === 'cks-mock-01') return 'cks-exam';
+      if (n === 'cka' || n === 'cka-exam' || n === 'cka-mock-01') return 'cka-exam';
+      if (n === 'ckad' || n === 'ckad-exam' || n === 'ckad-mock-01') return 'ckad-exam';
+      return n;
+    }
+
     if (isAutoStart) {
       document.body.classList.add('autostart-mode', 'exam-active');
       const ws = document.getElementById('examWorkspace');
       if (ws) ws.style.display = 'flex';
       const lv = document.getElementById('launcherView');
       if (lv) lv.style.display = 'none';
-      const normAuto = (initialExamParam === 'cks' || initialExamParam === 'cks-mock-01') ? 'cks-exam' : initialExamParam;
+      const normAuto = normalizeMockPackId(initialExamParam);
       const bt = document.getElementById('vmBootTitle');
-      if (bt) bt.textContent = normAuto === 'cks-exam' ? 'CKS Klasteri Hazırlanır...' : 'RHCSA Mühiti Hazırlanır...';
+      if (bt) {
+        bt.textContent = normAuto === 'cks-exam'
+          ? 'CKS Klasteri Hazırlanır...'
+          : normAuto === 'cka-exam'
+          ? 'CKA Klasteri Hazırlanır...'
+          : normAuto === 'ckad-exam'
+          ? 'CKAD Klasteri Hazırlanır...'
+          : 'RHCSA Mühiti Hazırlanır...';
+      }
       if (window.eduTimeAPI?.setExamChromeHidden) {
         window.eduTimeAPI.setExamChromeHidden(true).catch(() => {});
       }
@@ -461,7 +477,9 @@
       { id: 'rhcsa-1', category: 'mocks', badge: 'REAL EX200 SINAQ 1', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 1', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '2.35 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam1-whpx.tar.zst', practice: false },
       { id: 'rhcsa-2', category: 'mocks', badge: 'REAL EX200 SINAQ 2', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 2', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '2.46 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam2-whpx.tar.zst', practice: false },
       { id: 'rhcsa-3', category: 'mocks', badge: 'REAL EX200 SINAQ 3', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 3', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '1.64 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam3-whpx.tar.zst', practice: false },
-      { id: 'cks-exam', category: 'mocks', badge: 'REAL CKS SINAQ', badgeClass: 'badge-mock', icon: SVG_ICONS.cluster, title: 'CKS Real Sınaq İmtahanı', desc: '3-Node Kind Klasteri · 2 Saat · Admin İcazəli', size: '12.89 GB', url: 'https://cdn.edutime.az/labs/cks-exam.qcow2.zst', practice: false }
+      { id: 'cks-exam', category: 'mocks', badge: 'REAL CKS SINAQ', badgeClass: 'badge-mock', icon: SVG_ICONS.cluster, title: 'CKS Real Sınaq İmtahanı', desc: '3-Node Kind Klasteri · 2 Saat · Admin İcazəli', size: '12.89 GB', url: 'https://cdn.edutime.az/labs/cks-exam.qcow2.zst', practice: false },
+      { id: 'cka-exam', category: 'mocks', badge: 'REAL CKA SINAQ', badgeClass: 'badge-mock', icon: SVG_ICONS.cluster, title: 'CKA Real Sınaq İmtahanı', desc: '3-Node Kind Klasteri · 2 Saat · Admin İcazəli', size: '12.78 GB', url: 'https://cdn.edutime.az/labs/cka-exam.qcow2.zst', practice: false },
+      { id: 'ckad-exam', category: 'mocks', badge: 'REAL CKAD SINAQ', badgeClass: 'badge-mock', icon: SVG_ICONS.cluster, title: 'CKAD Real Sınaq İmtahanı', desc: '1-Node K3s Klasteri · 2 Saat · Admin İcazəli', size: '5.50 GB', url: 'https://cdn.edutime.az/labs/ckad-exam.qcow2.zst', practice: false }
     ];
 
     let currentTab = 'labs';
@@ -477,20 +495,25 @@
     function getExamPortalReturnUrl(examId) {
       if (returnUrlParam && /^https?:\/\//i.test(returnUrlParam)) return returnUrlParam;
       const base = (siteUrlParam || 'https://edutime.az').replace(/\/+$/, '');
-      const eid = String(examId || '').toLowerCase();
-      if (eid === 'cks-exam' || eid === 'cks' || eid === 'cks-mock-01') {
-        return `${base}/app/exam-simulator/cks`;
-      }
+      const eid = normalizeMockPackId(examId);
+      if (eid === 'cks-exam') return `${base}/app/exam-simulator/cks`;
+      if (eid === 'cka-exam') return `${base}/app/exam-simulator/cka`;
+      if (eid === 'ckad-exam') return `${base}/app/exam-simulator/ckad`;
       if (eid === 'rhcsa-1' || eid === 'rhcsa-2' || eid === 'rhcsa-3') {
         return `${base}/app/exam-simulator/${eid}`;
       }
       return `${base}/app/exam-simulators`;
     }
 
-    function startBootPhrases(isCks) {
+    function startBootPhrases(packId) {
       clearInterval(bootPhraseInt);
-      const phrases = isCks
+      const pid = normalizeMockPackId(packId);
+      const phrases = pid === 'cks-exam'
         ? ['Təhlükəsizlik mühiti hazırlanır', '3-node Kind klasteri başladılır', 'Siyasətlər (policies) tətbiq olunur', 'Sual mühiti yoxlanılır']
+        : pid === 'cka-exam'
+        ? ['CKA mühiti hazırlanır', '3-node Kind klasteri başladılır', 'Klaster komponentləri yoxlanılır', 'Sual mühiti hazırlanır']
+        : pid === 'ckad-exam'
+        ? ['CKAD mühiti hazırlanır', 'K3s klasteri başladılır', 'Konteyner mühiti qurulur', 'Sual mühiti yoxlanılır']
         : ['Red Hat mühiti hazırlanır', 'Virtual laboratoriya qurulur', 'Sistem servisləri işə salınır', 'İmtahan mühiti yoxlanılır'];
       let idx = 0;
       const subEl = document.getElementById('vmBootSub');
@@ -1045,7 +1068,7 @@
     }
 
     async function launchPack(packId) {
-      const normId = (packId === 'cks' || packId === 'cks-mock-01') ? 'cks-exam' : packId;
+      const normId = normalizeMockPackId(packId);
       const pack = PACKS.find(p => p.id === normId);
       if (pack && !isPackPermitted(pack)) {
         showToast('Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
@@ -1058,17 +1081,21 @@
         return;
       }
       currentExamId = normId;
-      const isCksExam = normId === 'cks-exam';
+      const isK8sMock = normId === 'cks-exam' || normId === 'cka-exam' || normId === 'ckad-exam';
       const isPractice = Boolean(pack ? pack.practice : (normId.startsWith('exam-tasks') || normId === 'docker'));
 
       document.getElementById('vmBootOverlay').style.display = 'flex';
       document.getElementById('labWebFrame').style.display = 'none';
       const retryBtn = document.getElementById('vmBootRetryBtn');
       if (retryBtn) retryBtn.style.display = 'none';
-      document.getElementById('vmBootTitle').textContent = isCksExam
+      document.getElementById('vmBootTitle').textContent = normId === 'cks-exam'
         ? 'CKS Klasteri Hazırlanır...'
+        : normId === 'cka-exam'
+        ? 'CKA Klasteri Hazırlanır...'
+        : normId === 'ckad-exam'
+        ? 'CKAD Klasteri Hazırlanır...'
         : (isPractice ? `${pack?.title || normId} Başladılır...` : 'RHCSA Mühiti Hazırlanır...');
-      startBootPhrases(isCksExam);
+      startBootPhrases(normId);
       document.getElementById('vmBootElapsed').textContent = 'Gözlənilir: 0s';
 
       document.body.classList.add('exam-active');
@@ -1093,8 +1120,8 @@
         resultSyncInt = setInterval(() => { syncResultsNow(); }, 25000);
 
         clearInterval(vmReadyPollInt);
-        const expectedPorts = isCksExam ? [5055, 8088] : (isPractice ? [5055] : [9095, 8088]);
-        const MAX_WAIT_SEC = isPractice ? 150 : (isCksExam ? 240 : 180);
+        const expectedPorts = isK8sMock ? [5055, 8088] : (isPractice ? [5055] : [9095, 8088]);
+        const MAX_WAIT_SEC = isPractice ? 150 : (isK8sMock ? 240 : 180);
         let pollInFlight = false;
         vmReadyPollInt = setInterval(async () => {
           if (pollInFlight) return;
@@ -1156,7 +1183,7 @@
               const effectiveLesson = lessonParam || pack?.defaultLesson || '';
               if (isPractice && effectiveLesson) {
                 finalUrl += `/?lesson=${encodeURIComponent(effectiveLesson)}&sid=${encodeURIComponent(sessionParam)}`;
-              } else if (!isPractice && !isCksExam) {
+              } else if (!isPractice && !isK8sMock) {
                 const examNum = normId.includes('2') ? 2 : (normId.includes('3') ? 3 : 1);
                 finalUrl += `/?exam=${examNum}`;
               }
@@ -1230,8 +1257,8 @@
           if (titleEl) titleEl.textContent = autoGradeIfMissing ? 'Nəticələr hesablanır...' : 'İmtahan bağlanır...';
           if (subEl) {
             subEl.textContent = autoGradeIfMissing
-              ? (currentExamId === 'cks-exam'
-                ? 'CKS tapşırıqları yoxlanılır və sayta yazılır. Zəhmət olmasa gözləyin.'
+              ? ((currentExamId === 'cks-exam' || currentExamId === 'cka-exam' || currentExamId === 'ckad-exam')
+                ? 'Kubernetes tapşırıqları yoxlanılır və sayta yazılır. Zəhmət olmasa gözləyin.'
                 : 'node1 və node2 tapşırıqları yoxlanılır və sayta yazılır. Zəhmət olmasa gözləyin.')
               : 'Virtual maşınlar dayandırılır və nəticələr yadda saxlanılır. Zəhmət olmasa gözləyin.';
           }
@@ -1250,7 +1277,7 @@
           await window.eduTimeAPI.setExamChromeHidden(false).catch(() => {});
         }
 
-        const isMockExam = currentExamId === 'cks-exam' || currentExamId === 'rhcsa-1' || currentExamId === 'rhcsa-2' || currentExamId === 'rhcsa-3';
+        const isMockExam = currentExamId === 'cks-exam' || currentExamId === 'cka-exam' || currentExamId === 'ckad-exam' || currentExamId === 'rhcsa-1' || currentExamId === 'rhcsa-2' || currentExamId === 'rhcsa-3';
         if ((isMockExam || isAutoStart) && siteUrlParam && window.eduTimeAPI?.openPortal) {
           const dest = getExamPortalReturnUrl(currentExamId);
           window.eduTimeAPI.openPortal(dest);
@@ -1302,7 +1329,7 @@
       }
       if (!siteUrlParam) siteUrlParam = 'https://edutime.az';
       if (initialExamParam) {
-        const mappedParam = (initialExamParam === 'cks' || initialExamParam === 'cks-mock-01') ? 'cks-exam' : initialExamParam;
+        const mappedParam = normalizeMockPackId(initialExamParam);
         const p = PACKS.find(x => x.id === mappedParam);
         if (p) switchTab(p.category);
       }
@@ -1314,7 +1341,7 @@
       await refreshAccessState();
       await refreshPackCards();
       if (isAutoStart && initialExamParam) {
-        const mappedAuto = (initialExamParam === 'cks' || initialExamParam === 'cks-mock-01') ? 'cks-exam' : initialExamParam;
+        const mappedAuto = normalizeMockPackId(initialExamParam);
         const st = packStatusCache[mappedAuto];
         if (st && st.installed) {
           await launchPack(mappedAuto);

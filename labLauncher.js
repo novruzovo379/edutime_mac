@@ -31,6 +31,7 @@ const FALLBACK_RUNTIME_MANIFEST = {
 };
 
 const WHPX_BUNDLE_PORTS = [9095, 6080, 6081, 14001, 14002, 14100, 14201, 14202, 18080, 18443, 2201, 2202, 2211, 2212, 2213, 2214, 2215];
+const K8S_MOCK_IDS = ['cks-exam', 'cka-exam', 'ckad-exam'];
 
 const PACK_REGISTRY = [
   {
@@ -109,6 +110,42 @@ const PACK_REGISTRY = [
     practiceMode: false
   },
   {
+    id: 'cka-exam',
+    slug: 'cka-exam',
+    group: 'k8s-mocks',
+    category: 'mocks',
+    title: 'CKA Real Sınaq İmtahanı',
+    desc: 'Real CKA hands-on (3-node Kind klasteri · 2 Saat)',
+    sizeLabel: '12.78 GB',
+    url: 'https://cdn.edutime.az/labs/cka-exam.qcow2.zst',
+    archiveSizeBytes: 13720574384,
+    archiveSha256: '44CDBEC39759B80B2CE1DA116A175E03F81D369347DC8957176CD928A4337BF9',
+    imageFile: 'cka-exam.qcow2',
+    imageSizeBytes: 39343554560,
+    imageSha256: '29834EC6E61B9AAE5150AFF95CEDF763FD33335209FABF1C948797F8278D69F0',
+    ramMb: 6144,
+    cpus: 4,
+    practiceMode: false
+  },
+  {
+    id: 'ckad-exam',
+    slug: 'ckad-exam',
+    group: 'k8s-mocks',
+    category: 'mocks',
+    title: 'CKAD Real Sınaq İmtahanı',
+    desc: 'Real CKAD hands-on (1-node K3s klasteri · 2 Saat)',
+    sizeLabel: '5.50 GB',
+    url: 'https://cdn.edutime.az/labs/ckad-exam.qcow2.zst',
+    archiveSizeBytes: 5902960250,
+    archiveSha256: '81764AD409D3DE9BE6A5B4959765355410348D8AAFE4007D4D2001057E722E25',
+    imageFile: 'ckad-exam.qcow2',
+    imageSizeBytes: 16592338944,
+    imageSha256: 'F2BCD74AEE2B2012F59C9F09292602FB718CEC07BF6264C1B56B94AF160E2BAB',
+    ramMb: 4096,
+    cpus: 4,
+    practiceMode: false
+  },
+  {
     id: 'docker',
     slug: 'exam-tasks-k8s',
     group: 'labs',
@@ -127,6 +164,12 @@ function resolvePackMeta(examId) {
   if (byId) return byId;
   if (norm === 'cks' || norm === 'cks-exam' || norm === 'cks-mock-01') {
     return PACK_REGISTRY.find((p) => p.id === 'cks-exam');
+  }
+  if (norm === 'cka' || norm === 'cka-exam' || norm === 'cka-mock-01') {
+    return PACK_REGISTRY.find((p) => p.id === 'cka-exam');
+  }
+  if (norm === 'ckad' || norm === 'ckad-exam' || norm === 'ckad-mock-01') {
+    return PACK_REGISTRY.find((p) => p.id === 'ckad-exam');
   }
   if (norm.startsWith('docker')) return PACK_REGISTRY.find((p) => p.id === 'docker');
   if (norm.startsWith('cka') || norm.startsWith('ckad') || norm.includes('k8s')) {
@@ -1940,11 +1983,11 @@ foreach ($p in $procs) {
       if (overlay) {
         bootDiskPath = overlay;
         this.activeOverlayPath = overlay;
-      } else if (meta.id === 'cks-exam') {
-        throw new Error('CKS imtahanı üçün təmiz sessiya overlay diski yaradıla bilmədi.');
+      } else if (K8S_MOCK_IDS.includes(meta.id)) {
+        throw new Error(`${meta.title || meta.id} üçün təmiz sessiya overlay diski yaradıla bilmədi.`);
       }
-    } else if (meta.id === 'cks-exam') {
-      throw new Error('CKS imtahanı üçün qcow2 əsas disk tələb olunur.');
+    } else if (K8S_MOCK_IDS.includes(meta.id)) {
+      throw new Error(`${meta.title || meta.id} üçün qcow2 əsas disk tələb olunur.`);
     }
     this.activeDiskPath = bootDiskPath;
     this.activeBaseSlug = meta.slug;
@@ -1965,10 +2008,10 @@ foreach ($p in $procs) {
       this._log(`QEMU started with accel=tcg (pid=${this.vmProcess?.pid || '?'})`);
     }
 
-    const isCksExam = meta.id === 'cks-exam';
+    const isK8sMock = K8S_MOCK_IDS.includes(meta.id);
     const isTasks = lowerImg.includes('exam-tasks') || Boolean(meta.practiceMode);
-    const webPort = isCksExam ? 8088 : (isTasks ? 5055 : 9095);
-    const webUrl = isCksExam
+    const webPort = isK8sMock ? 8088 : (isTasks ? 5055 : 9095);
+    const webUrl = isK8sMock
       ? 'http://127.0.0.1:8088/'
       : (isTasks ? 'http://127.0.0.1:5055' : 'http://127.0.0.1:9095');
     return {
@@ -2000,17 +2043,19 @@ foreach ($p in $procs) {
     let patched = false;
 
     const isCksTarget = Number(targetPort) === 8088 || (
-      this.activeExamId === 'cks-exam' &&
+      K8S_MOCK_IDS.includes(this.activeExamId) &&
       !out.includes('exam-win') &&
       !out.includes('finish-dlg') &&
       !out.includes('vcpAct')
     );
     if (isCksTarget && !out.includes('__EDUTIME_CKS_BRIDGE_V1__')) {
+      const k8sExamIdLiteral = JSON.stringify(K8S_MOCK_IDS.includes(this.activeExamId) ? this.activeExamId : 'cks-exam');
       const cksBridgeScript = `<script>
 window.__EDUTIME_CKS_BRIDGE_V1__ = true;
 (function () {
   if (window.__edutimeCksBridgeInit) return;
   window.__edutimeCksBridgeInit = true;
+  var ACTIVE_K8S_EXAM_ID = ${k8sExamIdLiteral};
 
   var isGraded = false;
   var lastPostedFp = '';
@@ -2045,7 +2090,7 @@ window.__EDUTIME_CKS_BRIDGE_V1__ = true;
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({
           type: 'EDUTIME_MOCK_GRADED',
-          examId: 'cks-exam'
+          examId: ACTIVE_K8S_EXAM_ID
         }, '*');
       }
     } catch (e) {}
@@ -2098,7 +2143,7 @@ window.__EDUTIME_CKS_BRIDGE_V1__ = true;
       try {
         window.parent.postMessage({
           type: 'EDUTIME_MOCK_EXIT',
-          examId: 'cks-exam',
+          examId: ACTIVE_K8S_EXAM_ID,
           completed: Boolean(completed)
         }, '*');
       } catch (e) {}
@@ -3074,9 +3119,10 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         });
       }
       const resolvedId = examId ? resolvePackMeta(examId)?.id : this.activeExamId;
-      if (resolvedId === 'cks-exam') {
+      if (K8S_MOCK_IDS.includes(resolvedId)) {
+        const shortK8s = resolvedId === 'cka-exam' ? 'cka' : (resolvedId === 'ckad-exam' ? 'ckad' : 'cks');
         const [statusRes, webRes] = await Promise.all([
-          this._httpRequestJson('http://127.0.0.1:5055/status', 'GET', 2000),
+          this._httpRequestJson(`http://127.0.0.1:5055/status?examId=${shortK8s}`, 'GET', 2000),
           this._httpRequestJson('http://127.0.0.1:8088/', 'GET', 2000)
         ]);
         const agentReady = Boolean(statusRes.data && statusRes.data.ready === true && statusRes.data.isReady === true);
@@ -3085,7 +3131,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         if (agentReady && uiReady) {
           const proxiedUrl = await this._ensureSanitizerProxy(8088);
           const finalUrl = proxiedUrl.endsWith('/') ? proxiedUrl : `${proxiedUrl}/`;
-          this._log(`CKS exam ready on ${finalUrl} -> http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
+          this._log(`${shortK8s.toUpperCase()} exam ready on ${finalUrl} -> http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
           return resolve({
             ready: true,
             port: 8088,
@@ -3099,7 +3145,9 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         return resolve({
           ready: false,
           crashed: false,
-          statusText: agentReady ? 'Facilitator UI gözlənilir...' : 'CKS 3-node Kind klasteri açılır...',
+          statusText: agentReady
+            ? 'Facilitator UI gözlənilir...'
+            : (shortK8s === 'ckad' ? 'CKAD K3s klasteri açılır...' : `${shortK8s.toUpperCase()} 3-node Kind klasteri açılır...`),
           accel: this.lastAccel,
           activeBaseSlug: this.activeBaseSlug || '',
           uptimeSec: sec,
@@ -3202,7 +3250,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
       const prevVmType = this.vmType;
       const prevExamId = this.activeExamId;
       let cksResults = null;
-      if (prevExamId === 'cks-exam' && this.vmProcess && !options.skipGuestStop) {
+      if (K8S_MOCK_IDS.includes(prevExamId) && this.vmProcess && !options.skipGuestStop) {
         try {
           await this._httpRequestJson('http://127.0.0.1:5055/stop', 'POST', 6000);
           const res = await this._httpRequestJson('http://127.0.0.1:8088/api/results', 'GET', 4000);

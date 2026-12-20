@@ -999,6 +999,11 @@
 
         const dlCard = document.getElementById('dlCard');
         if (dlCard) dlCard.style.display = 'flex';
+        if (st.examId && st.examId !== 'runtime') {
+          const pMeta = PACKS.find(p => p.id === st.examId);
+          const nameEl = document.getElementById('dlPackName');
+          if (nameEl) nameEl.innerHTML = `${SVG_ICONS.box}<span>${pMeta?.title || st.examId}</span>`;
+        }
 
         if (st.status === 'unpacking' || st.phase === 'unpacking') {
           document.getElementById('dlFill').style.width = '99%';

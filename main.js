@@ -1090,7 +1090,7 @@ ipcMain.handle('ENSURE_RUNTIME', async () => {
   try {
     const res = await labLauncher.ensureRuntimeInstalled((st) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('edutime:download-progress', Object.assign({ status: st.status || 'downloading', phase: st.phase }, st));
+        mainWindow.webContents.send('edutime:download-progress', Object.assign({ status: st.status || 'downloading', phase: st.phase }, st, { examId: 'runtime' }));
       }
     });
     return { ok: true, ...res };
@@ -1099,6 +1099,7 @@ ipcMain.handle('ENSURE_RUNTIME', async () => {
       mainWindow.webContents.send('edutime:download-progress', {
         status: 'error',
         phase: 'runtime_error',
+        examId: 'runtime',
         error: err?.message || 'Runtime endirilə bilmədi'
       });
     }
@@ -1121,10 +1122,10 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
     : (rawUrl || meta.url);
   const sendProgress = (payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('edutime:download-progress', payload);
+      mainWindow.webContents.send('edutime:download-progress', { ...(payload || {}), examId: meta.id });
     }
   };
-  labDownloader.start({ url, destPath, threads: options?.threads || 12 }, (progress) => {
+  labDownloader.start({ url, destPath, examId: meta.id, threads: options?.threads || 12 }, (progress) => {
     if (progress && progress.status === 'completed') {
       sendProgress({
         ...progress,
@@ -1192,7 +1193,7 @@ ipcMain.handle('MONITOR_PROCTOR_FRAME', async (_event, payload) => {
 ipcMain.handle('ENSURE_QEMU_ENGINE', async () => {
   return labLauncher.ensureQemuInstalled(app.getPath('userData'), (st) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('edutime:download-progress', Object.assign({ status: 'downloading', phase: st.phase }, st));
+      mainWindow.webContents.send('edutime:download-progress', Object.assign({ status: 'downloading', phase: st.phase }, st, { examId: 'runtime' }));
     }
   });
 });
@@ -1255,12 +1256,13 @@ ipcMain.handle('DELETE_EXAM_PACK', async (_event, examId) => {
 });
 
 ipcMain.handle('UNPACK_EXAM_PACK', async (_event, options) => {
+  const meta = labLauncher.resolvePackMeta(options?.examId || 'rhcsa-1');
   return labLauncher.unpackZstToPack({
     ...(options || {}),
     userDataDir: app.getPath('userData'),
     onProgress: (p) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('edutime:download-progress', p);
+        mainWindow.webContents.send('edutime:download-progress', { ...(p || {}), examId: meta.id });
       }
     }
   });
@@ -1283,13 +1285,14 @@ ipcMain.handle('PICK_LOCAL_PACK_FILE', async () => {
 
 ipcMain.handle('IMPORT_LOCAL_PACK', async (_event, options) => {
   try {
+    const meta = labLauncher.resolvePackMeta(options?.examId || 'rhcsa-1');
     const res = await labLauncher.importLocalPack({
       filePath: options?.filePath,
-      examId: options?.examId || 'rhcsa-1',
+      examId: meta.id,
       userDataDir: app.getPath('userData'),
       onProgress: (p) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('edutime:download-progress', p);
+          mainWindow.webContents.send('edutime:download-progress', { ...(p || {}), examId: meta.id });
         }
       }
     });
@@ -1297,6 +1300,18 @@ ipcMain.handle('IMPORT_LOCAL_PACK', async (_event, options) => {
   } catch (err) {
     return { ok: false, error: err?.message || 'Lokal fayl quraşdırıla bilmədi' };
   }
+});
+
+ipcMain.handle('SANDBOX_LIST_DISKS', async (_event, options) => {
+  return labLauncher.listSandboxDisks(options?.examId || 'exam-tasks-rhcsa', app.getPath('userData'));
+});
+
+ipcMain.handle('SANDBOX_ADD_DISK', async (_event, options) => {
+  return labLauncher.addSandboxDisk(options?.examId || 'exam-tasks-rhcsa', options?.sizeGB || 5, app.getPath('userData'));
+});
+
+ipcMain.handle('SANDBOX_RESET_ALL', async (_event, options) => {
+  return labLauncher.resetSandboxAll(options?.examId || 'exam-tasks-rhcsa', app.getPath('userData'));
 });
 
 ipcMain.handle('GET_VM_STATUS', async () => {

@@ -17,6 +17,7 @@ class MultiThreadDownloader {
     this.controllers = [];
     this.state = {
       status: 'idle', // idle | probing | downloading | paused | unpacking | completed | error | cancelled
+      examId: '',
       url: '',
       destPath: '',
       totalBytes: 0,
@@ -213,6 +214,7 @@ class MultiThreadDownloader {
 
     const url = String(options?.url || '').trim();
     const destPath = String(options?.destPath || '').trim();
+    const examId = String(options?.examId || '').trim();
     const threads = Math.max(1, Math.min(16, Number(options?.threads || 12)));
     if (!url || !destPath) throw new Error('url və destPath tələb olunur');
 
@@ -228,6 +230,7 @@ class MultiThreadDownloader {
 
     this.state = {
       status: 'probing',
+      examId,
       url,
       destPath,
       totalBytes: 0,
@@ -407,6 +410,7 @@ class MultiThreadDownloader {
       this.cleanupFiles(destPath || this.state.destPath);
     }
     this.state.status = 'cancelled';
+    this.state.examId = '';
     this.state.downloadedBytes = 0;
     this.state.percent = 0;
     this._emit();

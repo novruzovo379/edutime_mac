@@ -1219,6 +1219,116 @@ class LocalLabOrchestrator {
     return { ok: true, deleted };
   }
 
+  getSandboxStateDir() {
+    return path.join(this.getLocalEduTimeDir(), 'sandbox-state');
+  }
+
+  getSandboxDisksDir(examId) {
+    const meta = resolvePackMeta(examId);
+    return path.join(this.getSandboxStateDir(), `disks_${meta.id}`);
+  }
+
+  _getSandboxDiskPaths(examId) {
+    const dir = this.getSandboxDisksDir(examId);
+    if (!fs.existsSync(dir)) return [];
+    try {
+      return fs.readdirSync(dir)
+        .filter((f) => /^disk_\d+\.qcow2$/i.test(f))
+        .sort()
+        .map((f) => path.join(dir, f));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  listSandboxDisks(examId) {
+    const paths = this._getSandboxDiskPaths(examId);
+    return paths.map((p, idx) => {
+      let sizeBytes = 0;
+      try { sizeBytes = fs.statSync(p).size; } catch (_) {}
+      const letter = String.fromCharCode(98 + idx); // b, c, d... -> /dev/vdb, /dev/vdc
+      return {
+        name: path.basename(p),
+        devHint: `/dev/vd${letter}`,
+        fileSizeMB: Math.round((sizeBytes / (1024 * 1024)) * 10) / 10,
+        path: p
+      };
+    });
+  }
+
+  async addSandboxDisk(examId, sizeGB = 5, userDataDir = '') {
+    const qemuPath = this.getRuntimeQemuPath() || pcCheck.findLocalHypervisorPaths().qemuPath;
+    if (!qemuPath) return { ok: false, error: 'QEMU runtime quraşdırılmayıb.' };
+    const qemuImg = path.join(path.dirname(qemuPath), process.platform === 'win32' ? 'qemu-img.exe' : 'qemu-img');
+    if (!fs.existsSync(qemuImg)) return { ok: false, error: 'qemu-img tapılmadı.' };
+
+    const dir = this.getSandboxDisksDir(examId);
+    fs.mkdirSync(dir, { recursive: true });
+    const existing = this._getSandboxDiskPaths(examId);
+    if (existing.length >= 6) {
+      return { ok: false, error: 'Maksimum 6 əlavə disk qoşula bilər (/dev/vdb - /dev/vdg).' };
+    }
+    const nextIdx = existing.length + 1;
+    const diskPath = path.join(dir, `disk_${nextIdx}_${Math.max(1, Number(sizeGB) || 5)}g.qcow2`);
+    const cleanPath = path.join(dir, `disk_${nextIdx}.qcow2`);
+    const finalPath = fs.existsSync(cleanPath) ? diskPath : cleanPath;
+    const sz = Math.max(1, Math.min(100, Number(sizeGB) || 5));
+
+    return new Promise((resolve) => {
+      execFile(
+        qemuImg,
+        ['create', '-f', 'qcow2', finalPath, `${sz}G`],
+        { timeout: 15000, windowsHide: true },
+        (err) => {
+          if (err || !fs.existsSync(finalPath)) {
+            return resolve({ ok: false, error: err?.message || 'Disk yaradıla bilmədi' });
+          }
+          resolve({ ok: true, disk: finalPath, sizeGB: sz, disks: this.listSandboxDisks(examId) });
+        }
+      );
+    });
+  }
+
+  async resetSandboxAll(examId, userDataDir = '') {
+    const meta = resolvePackMeta(examId);
+    try {
+      await this.stopLab({ wipeFiles: false, skipGuestStop: true });
+    } catch (_) {}
+    const stateDir = this.getSandboxStateDir();
+    const osOverlay = path.join(stateDir, `os_${meta.id}.qcow2`);
+    const disksDir = this.getSandboxDisksDir(meta.id);
+    if (fs.existsSync(osOverlay)) {
+      await this.waitAndUnlink(osOverlay, 12, 350);
+    }
+    if (fs.existsSync(disksDir)) {
+      await this.waitAndRmDir(disksDir, 12, 350);
+    }
+    return { ok: true };
+  }
+
+  createOrReusePersistentOverlay(qemuPath, baseDiskPath, examId) {
+    const meta = resolvePackMeta(examId);
+    const stateDir = this.getSandboxStateDir();
+    fs.mkdirSync(stateDir, { recursive: true });
+    const overlayPath = path.join(stateDir, `os_${meta.id}.qcow2`);
+    if (fs.existsSync(overlayPath) && fs.statSync(overlayPath).size > 65536) {
+      return Promise.resolve(overlayPath);
+    }
+    const qemuImg = path.join(path.dirname(qemuPath), process.platform === 'win32' ? 'qemu-img.exe' : 'qemu-img');
+    if (!fs.existsSync(qemuImg)) return Promise.resolve('');
+    return new Promise((resolve) => {
+      execFile(
+        qemuImg,
+        ['create', '-f', 'qcow2', '-F', 'qcow2', '-b', baseDiskPath, overlayPath],
+        { timeout: 20000, windowsHide: true },
+        (err) => {
+          if (err || !fs.existsSync(overlayPath)) resolve('');
+          else resolve(overlayPath);
+        }
+      );
+    });
+  }
+
   createSessionOverlay(qemuPath, baseDiskPath, userDataDir) {
     const qemuDir = path.dirname(qemuPath);
     const qemuImg = path.join(qemuDir, process.platform === 'win32' ? 'qemu-img.exe' : 'qemu-img');
@@ -1746,11 +1856,18 @@ foreach ($p in $procs) {
     });
   }
 
-  _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode) {
+  _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode, extraDisks = []) {
     const machineArg = accelMode === 'whpx' ? 'pc,hpet=off' : 'pc';
     const accelArgs = accelMode === 'whpx'
       ? ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'Nehalem']
       : ['-accel', 'tcg,thread=multi', '-cpu', 'Nehalem'];
+
+    const extraDriveArgs = [];
+    for (const d of (Array.isArray(extraDisks) ? extraDisks : [])) {
+      if (d && fs.existsSync(d)) {
+        extraDriveArgs.push('-drive', `file=${d},format=qcow2,if=virtio`);
+      }
+    }
 
     const args = [
       '-machine', machineArg,
@@ -1758,7 +1875,8 @@ foreach ($p in $procs) {
       '-smp', String(cpus),
       ...accelArgs,
       '-drive', `file=${diskPath},format=${diskPath.endsWith('.qcow2') ? 'qcow2' : 'raw'},if=virtio`,
-      '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5055-:5055,hostfwd=tcp:127.0.0.1:5056-:5056,hostfwd=tcp:127.0.0.1:8088-:80,hostfwd=tcp:127.0.0.1:9095-:9095,hostfwd=tcp:127.0.0.1:6080-:6080,hostfwd=tcp:127.0.0.1:6081-:6081',
+      ...extraDriveArgs,
+      '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5055-:5055,hostfwd=tcp:127.0.0.1:5056-:5056,hostfwd=tcp:127.0.0.1:8088-:80,hostfwd=tcp:127.0.0.1:9095-:9095,hostfwd=tcp:127.0.0.1:6080-:6080,hostfwd=tcp:127.0.0.1:6081-:6081,hostfwd=tcp:127.0.0.1:18080-:8080,hostfwd=tcp:127.0.0.1:13000-:3000,hostfwd=tcp:127.0.0.1:18000-:8000',
       '-device', 'virtio-net-pci,netdev=net0',
       '-display', 'none',
       '-serial', 'none'
@@ -1978,13 +2096,22 @@ foreach ($p in $procs) {
     let bootDiskPath = baseDiskPath;
     this.activeOverlayPath = '';
     this.activeSessionDir = '';
+    const isSandbox = Boolean(options.sandboxMode);
+    const extraDisks = isSandbox ? this._getSandboxDiskPaths(meta.id) : [];
     if (baseDiskPath.endsWith('.qcow2')) {
-      const overlay = await this.createSessionOverlay(qemuPath, baseDiskPath, userDataDir);
-      if (overlay) {
-        bootDiskPath = overlay;
-        this.activeOverlayPath = overlay;
-      } else if (K8S_MOCK_IDS.includes(meta.id)) {
-        throw new Error(`${meta.title || meta.id} üçün təmiz sessiya overlay diski yaradıla bilmədi.`);
+      if (isSandbox) {
+        const persistentOverlay = await this.createOrReusePersistentOverlay(qemuPath, baseDiskPath, meta.id);
+        if (persistentOverlay) {
+          bootDiskPath = persistentOverlay;
+        }
+      } else {
+        const overlay = await this.createSessionOverlay(qemuPath, baseDiskPath, userDataDir);
+        if (overlay) {
+          bootDiskPath = overlay;
+          this.activeOverlayPath = overlay;
+        } else if (K8S_MOCK_IDS.includes(meta.id)) {
+          throw new Error(`${meta.title || meta.id} üçün təmiz sessiya overlay diski yaradıla bilmədi.`);
+        }
       }
     } else if (K8S_MOCK_IDS.includes(meta.id)) {
       throw new Error(`${meta.title || meta.id} üçün qcow2 əsas disk tələb olunur.`);
@@ -1996,14 +2123,14 @@ foreach ($p in $procs) {
     this.status = 'running';
     this.vmStartedAt = Date.now();
     this._lastLoggedEnvSig = '';
-    this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} ram=${ramMb}MB cpus=${cpus} disk=${bootDiskPath}`);
+    this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} ram=${ramMb}MB cpus=${cpus} sandbox=${isSandbox} extraDisks=${extraDisks.length} disk=${bootDiskPath}`);
     try {
-      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx');
+      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx', extraDisks);
       this.lastAccel = 'whpx';
       this._log(`QEMU started cleanly with accel=whpx (pid=${this.vmProcess?.pid || '?'})`);
     } catch (whpxErr) {
       this._log(`WHPX failed (${whpxErr?.message || whpxErr}), falling back to accel=tcg`);
-      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg');
+      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg', extraDisks);
       this.lastAccel = 'tcg';
       this._log(`QEMU started with accel=tcg (pid=${this.vmProcess?.pid || '?'})`);
     }

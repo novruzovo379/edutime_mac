@@ -4,8 +4,31 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "web"
 
 stages:
+  - prepare_vm
   - publish_vm
   - build
+
+prepare-rhcsa-security-tools:
+  stage: prepare_vm
+  image: rockylinux:9
+  script:
+    - dnf install -y dnf-plugins-core
+    - mkdir -p security-rpms
+    - dnf download --resolve --alldeps --destdir security-rpms firewalld dbus-daemon dbus-tools policycoreutils policycoreutils-python-utils libselinux-utils selinux-policy-targeted
+    - rpm -K security-rpms/*.rpm
+  artifacts:
+    paths:
+      - security-rpms/
+    expire_in: 1 day
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - scripts/patch-rhcsa-image.py
+        - scripts/publish-rhcsa-pty.sh
+        - scripts/install-rhcsa-security-tools.sh
+        - scripts/rhcsa-firewalld-service.sh
+        - scripts/test-rhcsa-security-tools.sh
+        - .gitlab-ci.yml
 
 publish-rhcsa-pty:
   stage: publish_vm
@@ -13,13 +36,16 @@ publish-rhcsa-pty:
   timeout: 60m
   script:
     - apt-get update -qq
-    - apt-get install -y --no-install-recommends ca-certificates curl qemu-utils e2fsprogs fdisk zstd python3 python3-boto3
+    - apt-get install -y --no-install-recommends ca-certificates curl qemu-utils qemu-system-x86 e2fsprogs fdisk zstd python3 python3-boto3
     - bash scripts/publish-rhcsa-pty.sh
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
       changes:
         - scripts/patch-rhcsa-image.py
         - scripts/publish-rhcsa-pty.sh
+        - scripts/install-rhcsa-security-tools.sh
+        - scripts/rhcsa-firewalld-service.sh
+        - scripts/test-rhcsa-security-tools.sh
         - .gitlab-ci.yml
 
 # dev branch -> Demo Installer (EduTime-Demo-Setup.exe -> demo.edutime.az)

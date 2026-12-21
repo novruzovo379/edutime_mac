@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import zipfile
@@ -64,6 +65,27 @@ def merge_partition(raw, partition, offset, size):
             remaining -= len(data)
 
 
+def patch_security_setup(setup):
+    if "/run/edutime-firewalld-initialized" in setup:
+        return setup
+    for command in ("getenforce", "setenforce", "semanage", "restorecon", "setsebool", "firewall-cmd"):
+        setup = re.sub(r"(?ms)^__install_shim " + re.escape(command) + r" '#!/bin/bash\n.*?'\n", "", setup, count=1)
+    signature = "__install_container_shim systemctl '#!/bin/bash\n"
+    if signature not in setup:
+        raise RuntimeError("Unexpected systemctl setup")
+    dispatch = """for argument in "$@"; do
+  case "$argument" in
+    firewalld|firewalld.service) exec /usr/local/bin/edutime-firewalld "$@" ;;
+  esac
+done
+"""
+    initialize = """if [ ! -e /run/edutime-firewalld-initialized ]; then
+  /usr/local/bin/edutime-firewalld start && touch /run/edutime-firewalld-initialized
+fi
+"""
+    return setup.replace(signature, initialize + signature + dispatch, 1)
+
+
 def patch(work):
     raw = work / "vm.raw"
     partition = work / "root.ext4"
@@ -88,6 +110,35 @@ def patch(work):
     files.append((config, DROPIN))
     directories = {VENDOR, DROPIN.rsplit("/", 1)[0]}
     directories.update(f"{VENDOR}/{directory.relative_to(vendor).as_posix()}" for directory in vendor.rglob("*") if directory.is_dir())
+
+    guest_dir = "/opt/edutime-tasks"
+    rpm_dir = f"{guest_dir}/security-rpms"
+    directories.add(rpm_dir)
+    rpms = sorted((work / "security-rpms").glob("*.rpm"))
+    if not rpms:
+        raise RuntimeError("Offline security packages missing")
+    files.extend((rpm, f"{rpm_dir}/{rpm.name}") for rpm in rpms)
+    for name in ("install-rhcsa-security-tools.sh", "rhcsa-firewalld-service.sh"):
+        files.append((work / name, f"{guest_dir}/{name}"))
+    security_config = work / "security-tools.conf"
+    image_env = work / "security-image.env"
+    image_env.write_text("TASK_SANDBOX_IMAGE=exam-task-sandbox:security-tools-v3\n", encoding="utf-8")
+    files.append((image_env, f"{guest_dir}/security-image.env"))
+    security_config.write_text(
+        "[Service]\n"
+        f"EnvironmentFile={guest_dir}/security-image.env\n"
+        f"ExecStartPre=/bin/bash {guest_dir}/install-rhcsa-security-tools.sh\n"
+        "TimeoutStartSec=300\n",
+        encoding="utf-8",
+    )
+    files.append((security_config, "/etc/systemd/system/edutime-tasks.service.d/security-tools.conf"))
+
+    setup_path = f"{guest_dir}/task_setup_scripts.py"
+    setup = patch_security_setup(debugfs(partition, f"cat {setup_path}", capture=True).decode("utf-8"))
+    setup_file = work / "task_setup_scripts.py"
+    compile(setup, str(setup_file), "exec")
+    setup_file.write_text(setup, encoding="utf-8")
+    files.append((setup_file, setup_path))
 
     commands = work / "debugfs.commands"
     with commands.open("w", encoding="utf-8") as script:

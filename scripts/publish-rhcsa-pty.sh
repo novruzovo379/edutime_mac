@@ -10,6 +10,8 @@ WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 WHEEL='websockets-15.0.1-py3-none-any.whl'
 export RHCSA_WORK_DIR="$WORK_DIR"
+cp -a "$SCRIPT_DIR/../security-rpms" "$WORK_DIR/security-rpms"
+cp "$SCRIPT_DIR/install-rhcsa-security-tools.sh" "$SCRIPT_DIR/rhcsa-firewalld-service.sh" "$WORK_DIR/"
 python3 - <<'PY'
 import os
 from pathlib import Path
@@ -32,6 +34,8 @@ qemu-img check "$WORK_DIR/source.qcow2"
 qemu-img convert -O raw "$WORK_DIR/source.qcow2" "$WORK_DIR/vm.raw"
 python3 "$SCRIPT_DIR/patch-rhcsa-image.py" "$WORK_DIR"
 qemu-img convert -O qcow2 "$WORK_DIR/vm.raw" "$WORK_DIR/fixed.qcow2"
+qemu-img check "$WORK_DIR/fixed.qcow2"
+bash "$SCRIPT_DIR/test-rhcsa-security-tools.sh" "$WORK_DIR/fixed.qcow2" "$WORK_DIR/guest-test.log" || { tail -n 80 "$WORK_DIR/guest-test.log"; exit 1; }
 qemu-img check "$WORK_DIR/fixed.qcow2"
 zstd -T2 -6 "$WORK_DIR/fixed.qcow2" -o "$WORK_DIR/fixed.qcow2.zst"
 zstd -t "$WORK_DIR/fixed.qcow2.zst"
@@ -56,7 +60,7 @@ client = boto3.client("s3", endpoint_url=os.environ["R2_ENDPOINT"],
                       aws_access_key_id=os.environ["R2_ACCESS_KEY"],
                       aws_secret_access_key=os.environ["R2_SECRET_KEY"], region_name="auto")
 bucket = os.environ.get("R2_BUCKET", "edutime")
-versioned = "labs/exam-tasks-rhcsa-pty-v2.qcow2.zst"
+versioned = "labs/exam-tasks-rhcsa-tools-v3.qcow2.zst"
 legacy = "labs/exam-tasks-rhcsa.qcow2.zst"
 metadata = {"sha256": digest, "pty-version": "15.0.1"}
 config = TransferConfig(multipart_threshold=16*1024*1024, multipart_chunksize=16*1024*1024, max_concurrency=4)

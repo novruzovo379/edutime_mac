@@ -18,7 +18,12 @@ fi
 container=$(docker create --network none \
     -v /opt/edutime-tasks/security-rpms:/security-rpms:ro \
     "$base" /bin/bash -ec '
-        dnf -y --disablerepo="*" --setopt=install_weak_deps=False install /security-rpms/*.rpm
+        dnf -y --disablerepo="*" --repofrompath=edutime,file:///security-rpms \
+            --enablerepo=edutime --setopt=edutime.gpgcheck=1 \
+            --setopt=edutime.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9 \
+            --setopt=install_weak_deps=False install \
+            firewalld dbus-daemon dbus-tools policycoreutils policycoreutils-python-utils \
+            libselinux-utils selinux-policy-targeted zsh
         chmod 755 /usr/local/bin/edutime-firewalld
         mkdir -p /usr/local/share/powerlevel10k
         tar -xzf /tmp/powerlevel10k.tar.gz --strip-components=1 -C /usr/local/share/powerlevel10k

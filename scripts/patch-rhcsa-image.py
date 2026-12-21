@@ -118,6 +118,11 @@ def patch(work):
     if not rpms:
         raise RuntimeError("Offline security packages missing")
     files.extend((rpm, f"{rpm_dir}/{rpm.name}") for rpm in rpms)
+    repodata = work / "security-rpms" / "repodata"
+    if not (repodata / "repomd.xml").is_file():
+        raise RuntimeError("Offline security repository metadata missing")
+    directories.add(f"{rpm_dir}/repodata")
+    files.extend((item, f"{rpm_dir}/repodata/{item.name}") for item in sorted(repodata.iterdir()) if item.is_file())
     for name in ("install-rhcsa-security-tools.sh", "rhcsa-firewalld-service.sh", "rhcsa-zshrc", "powerlevel10k.tar.gz"):
         files.append((work / name, f"{guest_dir}/{name}"))
     security_config = work / "security-tools.conf"
@@ -128,7 +133,9 @@ def patch(work):
         "[Service]\n"
         f"EnvironmentFile={guest_dir}/security-image.env\n"
         f"ExecStartPre=/bin/bash {guest_dir}/install-rhcsa-security-tools.sh\n"
-        "TimeoutStartSec=900\n",
+        "TimeoutStartSec=900\n"
+        "StandardOutput=journal+console\n"
+        "StandardError=journal+console\n",
         encoding="utf-8",
     )
     files.append((security_config, "/etc/systemd/system/edutime-tasks.service.d/security-tools.conf"))

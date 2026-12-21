@@ -12,10 +12,11 @@ prepare-rhcsa-security-tools:
   stage: prepare_vm
   image: rockylinux:9
   script:
-    - dnf install -y dnf-plugins-core
+    - dnf install -y dnf-plugins-core createrepo_c
     - mkdir -p security-rpms
-    - dnf download --resolve --alldeps --destdir security-rpms firewalld dbus-daemon dbus-tools policycoreutils policycoreutils-python-utils libselinux-utils selinux-policy-targeted zsh
+    - dnf download --resolve --alldeps --destdir security-rpms firewalld dbus-daemon dbus-tools policycoreutils policycoreutils-python-utils libselinux-utils selinux-policy-targeted zsh rpm rpm-libs rpm-build-libs rpm-sign-libs python3-rpm rpm-plugin-selinux rpm-plugin-systemd-inhibit
     - rpm -K security-rpms/*.rpm
+    - createrepo_c security-rpms
   artifacts:
     paths:
       - security-rpms/

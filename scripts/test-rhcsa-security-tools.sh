@@ -10,18 +10,21 @@ qemu-system-x86_64 -machine pc -accel tcg,thread=multi -cpu Nehalem \
 vm=$!
 trap 'kill "$vm" 2>/dev/null || true; wait "$vm" 2>/dev/null || true' EXIT
 
-python3 - "$log.qmp" <<'PY'
+python3 - "$log.qmp" "$log" <<'PY'
 import json
 import asyncio
 import socket
 import sys
 import time
+from pathlib import Path
 from urllib.request import Request, urlopen
 import websockets
 
 base = "http://127.0.0.1:15055"
 deadline = time.monotonic() + 900
 while time.monotonic() < deadline:
+    if "The operation would result in broken dependencies" in Path(sys.argv[2]).read_text(errors="replace"):
+        raise RuntimeError("Offline RPM dependency resolution failed")
     try:
         with urlopen(base + "/health", timeout=5) as response:
             if json.load(response).get("wsListening"):

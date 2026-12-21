@@ -1141,7 +1141,9 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
     : `${meta.slug}.qcow2.zst`;
   const destPath = options?.destPath || path.join(imagesDir, bundleExt);
   const rawUrl = String(options?.url || '').trim();
-  const url = (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
+  // Older web pages still send the original RHCSA URL. Always use the fixed pack.
+  const url = (meta.id === 'exam-tasks-rhcsa' && meta.overlayVersion) ||
+    (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
     ? meta.url
     : (rawUrl || meta.url);
   const sendProgress = (payload) => {

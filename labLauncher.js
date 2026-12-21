@@ -72,12 +72,13 @@ const PACK_REGISTRY = [
   },
   {
     id: 'exam-tasks-rhcsa',
-    slug: 'exam-tasks-rhcsa',
+    slug: 'exam-tasks-rhcsa-pty-v2',
+    overlayVersion: 'pty-v2',
     group: 'labs',
     title: 'RHCSA Exam Tasks (1–17)',
     desc: 'Rocky Linux 9 · 17 Modul / 400 Sual (Avtomatik Yoxlama)',
     sizeLabel: '996 MB',
-    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst',
+    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-pty-v2.qcow2.zst',
     practiceMode: true
   },
   {
@@ -310,6 +311,9 @@ class LocalLabOrchestrator {
   }
 
   _getCandidateBaseNames(examId, meta) {
+    // The previous RHCSA image contains an incompatible PTY dependency.
+    // Keep its files intact and only discover the repaired package.
+    if (meta.id === 'exam-tasks-rhcsa' && meta.overlayVersion) return [meta.slug];
     const names = [meta.slug, meta.id];
     const norm = String(examId || '').toLowerCase().trim();
     if (norm) names.push(norm);
@@ -1295,7 +1299,7 @@ class LocalLabOrchestrator {
       await this.stopLab({ wipeFiles: false, skipGuestStop: true });
     } catch (_) {}
     const stateDir = this.getSandboxStateDir();
-    const osOverlay = path.join(stateDir, `os_${meta.id}.qcow2`);
+    const osOverlay = path.join(stateDir, `os_${meta.overlayVersion ? meta.id + "-" + meta.overlayVersion : meta.id}.qcow2`);
     const disksDir = this.getSandboxDisksDir(meta.id);
     if (fs.existsSync(osOverlay)) {
       await this.waitAndUnlink(osOverlay, 12, 350);
@@ -1310,7 +1314,7 @@ class LocalLabOrchestrator {
     const meta = resolvePackMeta(examId);
     const stateDir = this.getSandboxStateDir();
     fs.mkdirSync(stateDir, { recursive: true });
-    const overlayPath = path.join(stateDir, `os_${meta.id}.qcow2`);
+    const overlayPath = path.join(stateDir, `os_${meta.overlayVersion ? meta.id + "-" + meta.overlayVersion : meta.id}.qcow2`);
     if (fs.existsSync(overlayPath) && fs.statSync(overlayPath).size > 65536) {
       return Promise.resolve(overlayPath);
     }

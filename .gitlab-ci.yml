@@ -4,7 +4,23 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "web"
 
 stages:
+  - publish_vm
   - build
+
+publish-rhcsa-pty:
+  stage: publish_vm
+  image: debian:bookworm-slim
+  timeout: 60m
+  script:
+    - apt-get update -qq
+    - apt-get install -y --no-install-recommends ca-certificates curl qemu-utils e2fsprogs fdisk zstd python3 python3-boto3
+    - bash scripts/publish-rhcsa-pty.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - scripts/patch-rhcsa-image.py
+        - scripts/publish-rhcsa-pty.sh
+        - .gitlab-ci.yml
 
 # dev branch -> Demo Installer (EduTime-Demo-Setup.exe -> demo.edutime.az)
 build-demo:

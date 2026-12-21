@@ -1,6 +1,12 @@
 const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard, powerMonitor, Menu, dialog, shell } = require('electron');
 const { exec, execSync, spawn } = require('child_process');
-const { setupAutoUpdater } = require('./autoUpdateHelper');
+const {
+  setupAutoUpdater,
+  checkForUpdatesManual,
+  downloadUpdateManual,
+  installUpdateManual,
+  getUpdateState
+} = require('./autoUpdateHelper');
 
 // Google OAuth "This browser or app may not be secure" xətası verməsin deyə
 // Electron nişanı olmayan təmiz Chrome User-Agent istifadə edirik.
@@ -1032,6 +1038,22 @@ ipcMain.handle('GET_DESKTOP_CONFIG', async () => {
   return Object.assign({ version: CLIENT_VERSION }, DESKTOP_CFG);
 });
 
+ipcMain.handle('GET_UPDATE_STATUS', async () => {
+  return getUpdateState();
+});
+
+ipcMain.handle('CHECK_FOR_UPDATES', async () => {
+  return checkForUpdatesManual();
+});
+
+ipcMain.handle('DOWNLOAD_UPDATE', async () => {
+  return downloadUpdateManual();
+});
+
+ipcMain.handle('INSTALL_UPDATE', async () => {
+  return installUpdateManual();
+});
+
 ipcMain.handle('OPEN_PORTAL_URL', async (_event, targetUrl) => {
   try {
     const raw = String(targetUrl || '').trim();
@@ -1347,8 +1369,9 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     const isPractice = opts.practiceMode !== undefined
       ? Boolean(opts.practiceMode)
       : Boolean(meta && meta.practiceMode);
-    if (!isPractice) {
-      applyExamTitleBarHidden(mainWindow, true);
+    applyExamTitleBarHidden(mainWindow, true);
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
+      try { mainWindow.maximize(); } catch (_) {}
     }
     const labInfo = await labLauncher.prepareAndStartLab(opts);
     if (!isPractice) {
@@ -1840,6 +1863,12 @@ function createWindow() {
     }
     transitionToMainWindow();
     ensureDesktopCss();
+    try {
+      const upd = getUpdateState();
+      if (upd && ['available', 'downloading', 'downloaded'].includes(upd.status) && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('edutime:update-status', upd);
+      }
+    } catch (_) {}
     syncWindowStateToDom();
   });
 
@@ -2341,7 +2370,14 @@ app.whenReady().then(() => {
     feedUrl: DESKTOP_CFG.feedUrl || 'https://cdn.edutime.az',
     logDebug,
     isLockdownFn: () => isLockdownActive,
-    beforeInstallSync: cleanupBeforeQuitSync
+    beforeInstallSync: cleanupBeforeQuitSync,
+    onStatusChange: (statusPayload) => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('edutime:update-status', statusPayload);
+        }
+      } catch (_) {}
+    }
   });
 });
 

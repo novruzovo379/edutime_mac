@@ -2169,6 +2169,64 @@ foreach ($p in $procs) {
     let out = String(html || '');
     let patched = false;
 
+    if (Number(targetPort) === 5055) {
+      // Fix xterm.js convertEol on real PTY so vim/top/less/nano render cleanly
+      if (/convertEol\s*:\s*true/.test(out)) {
+        out = out.replace(/convertEol\s*:\s*true/g, 'convertEol: false');
+        patched = true;
+      }
+      // Keep terminal dimensions synced with container on fullscreen/iframe resize
+      if (out.includes('terminalContainer') && !out.includes('__EDUTIME_TERM_FIT_FIX__')) {
+        const termFixScript = `<script>
+window.__EDUTIME_TERM_FIT_FIX__ = true;
+(function(){
+  function triggerFit(){ try { window.dispatchEvent(new Event('resize')); } catch(e){} }
+  function bindObs(){
+    var el = document.getElementById('terminalContainer');
+    if (!el || typeof ResizeObserver !== 'function') return;
+    var t = null;
+    new ResizeObserver(function(){
+      clearTimeout(t);
+      t = setTimeout(triggerFit, 40);
+    }).observe(el);
+    setTimeout(triggerFit, 180);
+    setTimeout(triggerFit, 600);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindObs);
+  else bindObs();
+})();
+</script>`;
+        out = out.includes('</body>') ? out.replace('</body>', termFixScript + '</body>') : (out + termFixScript);
+        patched = true;
+      }
+      // Add Exit button in Exam Tasks topbar so fullscreen hides OS chrome cleanly without trapping user
+      if (out.includes('submitResults') && !out.includes('__EDUTIME_TASKS_EXIT_BTN__')) {
+        const exitTasksScript = `<script>
+window.__EDUTIME_TASKS_EXIT_BTN__ = true;
+(function(){
+  function addExitBtn(){
+    var controls = document.querySelector('.topbar .controls');
+    if (!controls || document.getElementById('edutimeTasksExitBtn')) return;
+    var btn = document.createElement('button');
+    btn.id = 'edutimeTasksExitBtn';
+    btn.className = 'btn';
+    btn.style.cssText = 'border-color:rgba(239,68,68,0.45);color:#fca5a5;background:rgba(239,68,68,0.12);';
+    btn.textContent = '← Çıxış';
+    btn.onclick = function(){
+      try { window.parent.postMessage({ type: 'EDUTIME_MOCK_EXIT' }, '*'); } catch(e){}
+    };
+    controls.appendChild(btn);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addExitBtn);
+  else addExitBtn();
+})();
+</script>`;
+        out = out.includes('</body>') ? out.replace('</body>', exitTasksScript + '</body>') : (out + exitTasksScript);
+        patched = true;
+      }
+      return { html: out, patched };
+    }
+
     const isCksTarget = Number(targetPort) === 8088 || (
       K8S_MOCK_IDS.includes(this.activeExamId) &&
       !out.includes('exam-win') &&
@@ -3336,7 +3394,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         const hit = results.find((r) => r.port === port && r.ok);
         if (hit) {
           let finalUrl = `http://127.0.0.1:${port}`;
-          if (port === 9095 || port === 8088) {
+          if (port === 9095 || port === 8088 || port === 5055) {
             finalUrl = await this._ensureSanitizerProxy(port);
           }
           const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;

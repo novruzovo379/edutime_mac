@@ -118,17 +118,17 @@ def patch(work):
     if not rpms:
         raise RuntimeError("Offline security packages missing")
     files.extend((rpm, f"{rpm_dir}/{rpm.name}") for rpm in rpms)
-    for name in ("install-rhcsa-security-tools.sh", "rhcsa-firewalld-service.sh"):
+    for name in ("install-rhcsa-security-tools.sh", "rhcsa-firewalld-service.sh", "rhcsa-zshrc", "powerlevel10k.tar.gz"):
         files.append((work / name, f"{guest_dir}/{name}"))
     security_config = work / "security-tools.conf"
     image_env = work / "security-image.env"
-    image_env.write_text("TASK_SANDBOX_IMAGE=exam-task-sandbox:security-tools-v3\n", encoding="utf-8")
+    image_env.write_text("TASK_SANDBOX_IMAGE=exam-task-sandbox:security-tools-v4\n", encoding="utf-8")
     files.append((image_env, f"{guest_dir}/security-image.env"))
     security_config.write_text(
         "[Service]\n"
         f"EnvironmentFile={guest_dir}/security-image.env\n"
         f"ExecStartPre=/bin/bash {guest_dir}/install-rhcsa-security-tools.sh\n"
-        "TimeoutStartSec=300\n",
+        "TimeoutStartSec=900\n",
         encoding="utf-8",
     )
     files.append((security_config, "/etc/systemd/system/edutime-tasks.service.d/security-tools.conf"))
@@ -139,6 +139,26 @@ def patch(work):
     compile(setup, str(setup_file), "exec")
     setup_file.write_text(setup, encoding="utf-8")
     files.append((setup_file, setup_path))
+
+    service_path = f"{guest_dir}/task_docker_service.py"
+    service_source = debugfs(partition, f"cat {service_path}", capture=True).decode("utf-8")
+    pty_shell = 'target_cname,\n                "/bin/bash",'
+    zsh_shell = 'target_cname,\n                "/bin/zsh" if EDU_TRACK == "rhcsa" else "/bin/bash",'
+    if zsh_shell not in service_source:
+        if pty_shell not in service_source:
+            raise RuntimeError("Unexpected RHCSA PTY shell")
+        service_source = service_source.replace(pty_shell, zsh_shell, 1)
+    shell_env = '                "-e", "SHELL=/bin/zsh" if EDU_TRACK == "rhcsa" else "SHELL=/bin/bash",\n'
+    if shell_env not in service_source:
+        service_source = service_source.replace(
+            '                "-w", shell_cwd if os.path.isabs(shell_cwd) else "/root",\n',
+            shell_env + '                "-w", shell_cwd if os.path.isabs(shell_cwd) else "/root",\n',
+            1,
+        )
+    service_file = work / "task_docker_service.py"
+    compile(service_source, str(service_file), "exec")
+    service_file.write_text(service_source, encoding="utf-8")
+    files.append((service_file, service_path))
 
     commands = work / "debugfs.commands"
     with commands.open("w", encoding="utf-8") as script:

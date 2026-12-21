@@ -12,6 +12,9 @@ WHEEL='websockets-15.0.1-py3-none-any.whl'
 export RHCSA_WORK_DIR="$WORK_DIR"
 cp -a "$SCRIPT_DIR/../security-rpms" "$WORK_DIR/security-rpms"
 cp "$SCRIPT_DIR/install-rhcsa-security-tools.sh" "$SCRIPT_DIR/rhcsa-firewalld-service.sh" "$WORK_DIR/"
+cp "$SCRIPT_DIR/rhcsa-zshrc" "$WORK_DIR/"
+curl --fail --location --retry 3 'https://github.com/romkatv/powerlevel10k/archive/35833ea15f14b71dbcebc7e54c104d8d56ca5268.tar.gz' -o "$WORK_DIR/powerlevel10k.tar.gz"
+printf '%s  %s\n' 'c1316f3b812baa45c0f28feef8856f3e68f5f3d174c4d7253094761926208a64' "$WORK_DIR/powerlevel10k.tar.gz" | sha256sum -c -
 python3 - <<'PY'
 import os
 from pathlib import Path
@@ -60,7 +63,7 @@ client = boto3.client("s3", endpoint_url=os.environ["R2_ENDPOINT"],
                       aws_access_key_id=os.environ["R2_ACCESS_KEY"],
                       aws_secret_access_key=os.environ["R2_SECRET_KEY"], region_name="auto")
 bucket = os.environ.get("R2_BUCKET", "edutime")
-versioned = "labs/exam-tasks-rhcsa-tools-v3.qcow2.zst"
+versioned = "labs/exam-tasks-rhcsa-tools-v4.qcow2.zst"
 legacy = "labs/exam-tasks-rhcsa.qcow2.zst"
 metadata = {"sha256": digest, "pty-version": "15.0.1"}
 config = TransferConfig(multipart_threshold=16*1024*1024, multipart_chunksize=16*1024*1024, max_concurrency=4)

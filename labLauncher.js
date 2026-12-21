@@ -72,13 +72,13 @@ const PACK_REGISTRY = [
   },
   {
     id: 'exam-tasks-rhcsa',
-    slug: 'exam-tasks-rhcsa-tools-v3',
-    overlayVersion: 'tools-v3',
+    slug: 'exam-tasks-rhcsa-tools-v4',
+    overlayVersion: 'tools-v4',
     group: 'labs',
     title: 'RHCSA Exam Tasks (1–17)',
     desc: 'Rocky Linux 9 · 17 Modul / 400 Sual (Avtomatik Yoxlama)',
     sizeLabel: '996 MB',
-    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v3.qcow2.zst',
+    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v4.qcow2.zst',
     practiceMode: true
   },
   {

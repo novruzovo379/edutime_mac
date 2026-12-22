@@ -63,6 +63,7 @@ fi
 
 # Validate JS syntax
 node --check main.js preload.js preload_pin.js autoUpdateHelper.js labDownloader.js labLauncher.js pcCheck.js siteSync.js aiProctor.js
+node scripts/test-qemu-acceleration.js
 node -e '
 const fs = require("fs");
 const html = fs.readFileSync("launcher.html", "utf8");

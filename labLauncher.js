@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
-const { selectQemuAcceleration } = require('./qemuAcceleration');
+const { selectQemuAcceleration, guestBootFault, bootFallbackReason, qemuForwarding } = require('./qemuAcceleration');
 
 let CLIENT_VERSION = '3.3.3';
 try {
@@ -232,6 +232,8 @@ class LocalLabOrchestrator {
     this.lastAccel = '';
     this.lastVmError = '';
     this.vmStartedAt = 0;
+    this._qemuBootPlan = null;
+    this._labStartQueue = Promise.resolve();
     this._runtimeInstallPromise = null;
     this._proxyServer = null;
     this._proxyPort = 0;
@@ -1861,10 +1863,10 @@ foreach ($p in $procs) {
     });
   }
 
-  _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode, extraDisks = []) {
+  async _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode, extraDisks = [], cpuProfile = 'Nehalem') {
     const machineArg = accelMode === 'whpx' ? 'pc,hpet=off' : 'pc';
     const accelArgs = accelMode === 'whpx'
-      ? ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'Nehalem']
+      ? ['-accel', 'whpx,kernel-irqchip=off', '-cpu', cpuProfile]
       : ['-accel', 'tcg,thread=multi', '-cpu', 'Nehalem'];
 
     const extraDriveArgs = [];
@@ -1874,17 +1876,20 @@ foreach ($p in $procs) {
       }
     }
 
+    const network = await qemuForwarding(port => this._log(`Optional QEMU forwarding port ${port} already in use; skipped`));
     const args = [
       '-machine', machineArg,
       '-m', String(ramMb),
-      '-smp', String(cpus),
+      '-smp', accelMode === 'whpx' && cpuProfile === 'host'
+        ? `${cpus},sockets=1,cores=${cpus},threads=1` : String(cpus),
       ...accelArgs,
       '-drive', `file=${diskPath},format=${diskPath.endsWith('.qcow2') ? 'qcow2' : 'raw'},if=virtio`,
       ...extraDriveArgs,
-      '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5055-:5055,hostfwd=tcp:127.0.0.1:5056-:5056,hostfwd=tcp:127.0.0.1:8088-:80,hostfwd=tcp:127.0.0.1:9095-:9095,hostfwd=tcp:127.0.0.1:6080-:6080,hostfwd=tcp:127.0.0.1:6081-:6081,hostfwd=tcp:127.0.0.1:18080-:8080,hostfwd=tcp:127.0.0.1:13000-:3000,hostfwd=tcp:127.0.0.1:18000-:8000',
+      '-netdev', network,
       '-device', 'virtio-net-pci,netdev=net0',
       '-display', 'none',
-      '-serial', 'none'
+      '-monitor', 'none',
+      '-serial', accelMode === 'whpx' ? 'stdio' : 'none'
     ];
 
     this.lastVmError = '';
@@ -1893,10 +1898,22 @@ foreach ($p in $procs) {
         detached: false,
         windowsHide: true,
         cwd: path.dirname(qemuPath),
-        stdio: ['ignore', 'ignore', 'pipe']
+        stdio: ['ignore', 'pipe', 'pipe']
       });
       let stderrTail = '';
       let settled = false;
+      let serialTail = '';
+      child.lastSerialAt = Date.now();
+      if (child.stdout) child.stdout.on('data', (buf) => {
+        child.lastSerialAt = Date.now();
+        serialTail = (serialTail + buf.toString('utf8')).slice(-8192);
+        if (/\blogin:\s|Reached target Multi-User System/i.test(serialTail)) child.guestBootReached = true;
+        const fault = guestBootFault(serialTail);
+        if (fault && !child.bootFault) {
+          child.bootFault = fault;
+          this._log(`QEMU serial boot fault: ${fault}`);
+        }
+      });
 
       if (child.stderr) {
         child.stderr.on('data', (buf) => {
@@ -1917,7 +1934,7 @@ foreach ($p in $procs) {
         if (!settled) {
           settled = true;
           reject(err);
-        } else {
+        } else if (this.vmProcess === child) {
           this.status = 'stopped';
           this.vmProcess = null;
         }
@@ -1929,7 +1946,7 @@ foreach ($p in $procs) {
         if (!settled) {
           settled = true;
           reject(new Error(msg));
-        } else {
+        } else if (this.vmProcess === child) {
           if (this.status === 'running') {
             this.lastVmError = msg;
           }
@@ -1952,7 +1969,16 @@ foreach ($p in $procs) {
     };
   }
 
-  async prepareAndStartLab(options = {}) {
+  prepareAndStartLab(options = {}) {
+    const start = this._labStartQueue.then(() => this._prepareAndStartLab(options));
+    this._labStartQueue = start.catch(() => {});
+    return start;
+  }
+
+  async _prepareAndStartLab(options = {}) {
+    if (this._qemuBootPlan?.restartPromise) {
+      await this._qemuBootPlan.restartPromise.catch(() => {});
+    }
     if (this._stoppingPromise) {
       try { await this._stoppingPromise; } catch (_) {}
     }
@@ -2131,14 +2157,28 @@ foreach ($p in $procs) {
     this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} ram=${ramMb}MB cpus=${cpus} sandbox=${isSandbox} extraDisks=${extraDisks.length} disk=${bootDiskPath}`);
     const acceleration = selectQemuAcceleration();
     if (acceleration.reason) this._log(acceleration.reason);
+    this._qemuBootPlan = acceleration.retryGuestBoot ? {
+      profile: acceleration, qemuPath, bootDiskPath, ramMb, cpus, extraDisks,
+      startedAt: Date.now(), guestAlive: false, ready: false, attempted: false
+    } : null;
     try {
-      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, acceleration.mode, extraDisks);
+      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, acceleration.mode, extraDisks, acceleration.cpu);
       this.lastAccel = acceleration.mode;
     } catch (error) {
       if (acceleration.mode !== 'whpx') throw error;
-      this._log(`WHPX failed (${error?.message || error}), falling back to accel=tcg`);
-      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg', extraDisks);
-      this.lastAccel = 'tcg';
+      if (acceleration.fallbackCpu) {
+        try {
+          this._log(`Native WHPX profile failed; retrying ${acceleration.fallbackCpu}`);
+          this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx', extraDisks, acceleration.fallbackCpu);
+          this.lastAccel = 'whpx';
+        } catch (_) {}
+      }
+      if (!this.vmProcess) {
+        this._log(`WHPX failed (${error?.message || error}), falling back to accel=tcg`);
+        this._qemuBootPlan = null;
+        this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg', extraDisks);
+        this.lastAccel = 'tcg';
+      }
     }
     this._log(`QEMU started with accel=${this.lastAccel} (pid=${this.vmProcess?.pid || '?'})`);
 
@@ -2158,6 +2198,54 @@ foreach ($p in $procs) {
       fallbackWebUrl: 'http://127.0.0.1:8088/',
       diskPath: bootDiskPath
     };
+  }
+
+  async _retryQemuGuestBoot(reason) {
+    const plan = this._qemuBootPlan;
+    if (!plan || plan.ready || this._stoppingPromise) return false;
+    if (plan.restartPromise) return plan.restartPromise;
+    if (plan.attempted) return false;
+    plan.attempted = true;
+    this._log(`WHPX guest boot failed (${reason}); retrying with TCG`);
+    plan.restartPromise = (async () => {
+      const old = this.vmProcess;
+      if (old && old.exitCode == null && old.signalCode == null) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('Previous QEMU did not stop')), 10000);
+          old.once('exit', () => { clearTimeout(timer); resolve(); });
+          try { old.kill('SIGKILL'); } catch (error) { clearTimeout(timer); reject(error); }
+        });
+      }
+      if (this._qemuBootPlan !== plan || this._stoppingPromise) return false;
+      this.vmProcess = null;
+      this._closeSanitizerProxy();
+      this.vmStartedAt = Date.now();
+      const child = await this._spawnQemu(plan.qemuPath, plan.bootDiskPath, plan.ramMb, plan.cpus, 'tcg', plan.extraDisks);
+      if (this._qemuBootPlan !== plan || this._stoppingPromise) {
+        child.kill('SIGKILL');
+        return false;
+      }
+      this.vmProcess = child;
+      this.status = 'running';
+      this.lastAccel = 'tcg';
+      return true;
+    })().catch(error => {
+      this.lastVmError = error.message || 'TCG retry failed';
+      this.status = 'stopped';
+      this._log(this.lastVmError);
+      return false;
+    }).finally(() => {
+      if (this._qemuBootPlan === plan) this._qemuBootPlan = null;
+    });
+    return plan.restartPromise;
+  }
+
+  async _recoverBootIfNeeded() {
+    const plan = this._qemuBootPlan;
+    if (plan?.restartPromise) return plan.restartPromise;
+    if (this.lastAccel !== 'whpx') return false;
+    const reason = bootFallbackReason(plan, this.vmProcess);
+    return reason ? this._retryQemuGuestBoot(reason) : false;
   }
 
   _closeSanitizerProxy() {
@@ -3317,7 +3405,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
           if (port === 5055) {
             try {
               const j = JSON.parse(body);
-              return resolve({ port, ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)), statusText: j?.k8sReady === false ? 'Kubernetes klasteri hazırlanır...' : '' });
+              return resolve({ port, reachable: Boolean(j && j.ok), ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)), statusText: j?.k8sReady === false ? 'Kubernetes klasteri hazırlanır...' : '' });
             } catch (_) {
               return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
             }
@@ -3327,12 +3415,13 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
             return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
           }
           if (this._envReadyState && this._envReadyState.port === port && this._envReadyState.ready) {
-            return resolve({ port, ok: true });
+            return resolve({ port, reachable: true, ok: true });
           }
           // Non-blocking background /api/env/ready probe so IPC never stalls for 18s+
           this._startBackgroundEnvProbe(port);
           return resolve({
             port,
+            reachable: true,
             ok: false,
             preparing: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.preparing),
             phase: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.phase) || 'qemu_up',
@@ -3352,6 +3441,9 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
 
   checkWebReady(ports = [9095, 5055, 8088], examId = '') {
     return new Promise(async (resolve) => {
+      if (await this._recoverBootIfNeeded()) {
+        return resolve({ ready: false, crashed: false, accel: 'tcg', statusText: 'WHPX uyğunluğu: TCG ilə yenidən açılır...' });
+      }
       if ((this.vmType === 'qemu' || this.vmType === 'whpx-bundle') && !this.vmProcess) {
         this._log(`VM crashed/stopped unexpectedly: ${this.lastVmError || 'no process'}`);
         return resolve({
@@ -3369,8 +3461,10 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         ]);
         const agentReady = Boolean(statusRes.data && statusRes.data.ready === true && statusRes.data.isReady === true);
         const uiReady = webRes.status === 200;
+        if (this._qemuBootPlan && (statusRes.status === 200 || uiReady)) this._qemuBootPlan.guestAlive = true;
         const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
         if (agentReady && uiReady) {
+          if (this._qemuBootPlan) this._qemuBootPlan.ready = true;
           const proxiedUrl = await this._ensureSanitizerProxy(8088);
           const finalUrl = proxiedUrl.endsWith('/') ? proxiedUrl : `${proxiedUrl}/`;
           this._log(`${shortK8s.toUpperCase()} exam ready on ${finalUrl} -> http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
@@ -3397,9 +3491,11 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         });
       }
       const results = await Promise.all(ports.map((p) => this._probeSinglePort(p)));
+      if (this._qemuBootPlan && results.some(r => r.reachable)) this._qemuBootPlan.guestAlive = true;
       for (const port of ports) {
         const hit = results.find((r) => r.port === port && r.ok);
         if (hit) {
+          if (this._qemuBootPlan) this._qemuBootPlan.ready = true;
           let finalUrl = `http://127.0.0.1:${port}`;
           if (port === 9095 || port === 8088 || port === 5055) {
             finalUrl = await this._ensureSanitizerProxy(port);
@@ -3487,7 +3583,10 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
     if (this._stoppingPromise) {
       return this._stoppingPromise;
     }
+    const bootRetry = this._qemuBootPlan?.restartPromise;
+    this._qemuBootPlan = null;
     this._stoppingPromise = (async () => {
+      if (bootRetry) await bootRetry.catch(() => {});
       const prevSessionDir = this.activeSessionDir;
       const prevVmType = this.vmType;
       const prevExamId = this.activeExamId;

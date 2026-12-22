@@ -19,6 +19,7 @@ const os = require('os');
 const fs = require('fs');
 const pcCheck = require('./pcCheck');
 const labDownloader = require('./labDownloader');
+const cksPack = require('./cksPack');
 const aiProctor = require('./aiProctor');
 const labLauncher = require('./labLauncher');
 const siteSync = require('./siteSync');
@@ -1136,13 +1137,16 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
   const meta = labLauncher.resolvePackMeta(options?.examId || 'rhcsa-1');
   const imagesDir = labLauncher.getImagesDir();
   fs.mkdirSync(imagesDir, { recursive: true });
-  const bundleExt = meta.format === 'whpx-bundle'
+  const bundleExt = meta.id === 'cks-exam' ? 'cks-exam.qcow2.zst' : meta.format === 'whpx-bundle'
     ? `${meta.installDirName || `${meta.slug}-whpx`}.tar.zst`
     : `${meta.slug}.qcow2.zst`;
-  const destPath = options?.destPath || path.join(imagesDir, bundleExt);
+  const destPath = meta.id === 'cks-exam'
+    ? path.join(imagesDir, bundleExt)
+    : (options?.destPath || path.join(imagesDir, bundleExt));
   const rawUrl = String(options?.url || '').trim();
   // Older web pages still send the original RHCSA URL. Always use the fixed pack.
-  const url = (meta.id === 'exam-tasks-rhcsa' && meta.overlayVersion) ||
+  const url = meta.id === 'cks-exam' ? cksPack.ARCHIVE_URL :
+    (meta.id === 'exam-tasks-rhcsa' && meta.overlayVersion) ||
     (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
     ? meta.url
     : (rawUrl || meta.url);
@@ -1166,6 +1170,7 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
   }).then(async (finalState) => {
     if (finalState && finalState.status === 'completed') {
       try {
+        if (meta.id === 'cks-exam') await cksPack.verifyArchive(destPath);
         const unpacked = await labLauncher.unpackZstToPack({
           zstPath: destPath,
           examId: meta.id,

@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
+const cksPack = require('./cksPack');
 const { selectQemuAcceleration, guestBootFault, bootFallbackReason, qemuForwarding } = require('./qemuAcceleration');
 
 let CLIENT_VERSION = '3.3.3';
@@ -95,18 +96,15 @@ const PACK_REGISTRY = [
   },
   {
     id: 'cks-exam',
-    slug: 'cks-exam',
+    slug: 'cks-exam-bundled-v4',
+    overlayVersion: 'ui-v4',
     group: 'k8s-mocks',
     category: 'mocks',
     title: 'CKS Real Sınaq İmtahanı',
     desc: 'Real CKS hands-on (3-node Kind klasteri · 2 Saat)',
     sizeLabel: '12.89 GB',
-    url: 'https://cdn.edutime.az/labs/cks-exam.qcow2.zst',
-    archiveSizeBytes: 13841427192,
-    archiveSha256: '7ABE5B0BB24FAA25413622E9BAD54976D94DDA45B52681ABB9F2FD02DE16AC1B',
+    url: cksPack.ARCHIVE_URL,
     imageFile: 'cks-exam.qcow2',
-    imageSizeBytes: 38599458816,
-    imageSha256: '338D4E4429F82AABC5BCB1D12785107530F572C512FF5428BD9B11DD489FB981',
     ramMb: 6144,
     cpus: 4,
     practiceMode: false
@@ -114,6 +112,7 @@ const PACK_REGISTRY = [
   {
     id: 'cka-exam',
     slug: 'cka-exam',
+    overlayVersion: 'ui-v3',
     group: 'k8s-mocks',
     category: 'mocks',
     title: 'CKA Real Sınaq İmtahanı',
@@ -314,6 +313,7 @@ class LocalLabOrchestrator {
   }
 
   _getCandidateBaseNames(examId, meta) {
+    if (meta.id === 'cks-exam') return ['cks-exam'];
     // The previous RHCSA image contains an incompatible PTY dependency.
     // Keep its files intact and only discover the repaired package.
     if (meta.id === 'exam-tasks-rhcsa' && meta.overlayVersion) return [meta.slug];
@@ -1107,8 +1107,9 @@ class LocalLabOrchestrator {
     }
     const imagesDir = this.getImagesDir();
     fs.mkdirSync(imagesDir, { recursive: true });
-    const targetDisk = path.join(imagesDir, `${meta.slug}.qcow2`);
-    const tmpDisk = path.join(imagesDir, `${meta.slug}.qcow2.unpacking`);
+    const diskName = meta.id === 'cks-exam' ? 'cks-exam' : meta.slug;
+    const targetDisk = path.join(imagesDir, `${diskName}.qcow2`);
+    const tmpDisk = path.join(imagesDir, `${diskName}.qcow2.unpacking`);
     const zstSource = zstPath || this.findLocalZstArchive(examId, userDataDir);
 
     if (fs.existsSync(targetDisk) && fs.statSync(targetDisk).size > 50 * 1024 * 1024 && (!zstSource || !fs.existsSync(zstSource))) {
@@ -1158,7 +1159,7 @@ class LocalLabOrchestrator {
     const meta = resolvePackMeta(examId);
     const imagesDir = this.getImagesDir();
     fs.mkdirSync(imagesDir, { recursive: true });
-    const targetDisk = path.join(imagesDir, `${meta.slug}.qcow2`);
+    const targetDisk = path.join(imagesDir, `${meta.id === 'cks-exam' ? 'cks-exam' : meta.slug}.qcow2`);
 
     if (src.toLowerCase().endsWith('.tar.zst') || meta.format === 'whpx-bundle') {
       if (!src.toLowerCase().endsWith('.zst')) {
@@ -1195,6 +1196,18 @@ class LocalLabOrchestrator {
     const dirTargets = [];
     const installName = meta.installDirName || `${meta.slug}-whpx`;
     for (const d of dirs) {
+      if (meta.id === 'cks-exam' || meta.id === 'cka-exam') {
+        const track = meta.id === 'cks-exam' ? 'cks' : 'cka';
+        targets.push(
+          path.join(d, `${track}-exam.qcow2`),
+          path.join(d, `${track}-exam.qcow2.unpacking`),
+          path.join(d, `${track}-exam.qcow2.zst`),
+          path.join(d, `${track}-exam.qcow2.zst.part`),
+          path.join(d, `${track}-exam.qcow2.zst.meta.json`),
+          path.join(d, cksPack.bundleName(track)),
+          path.join(d, cksPack.bundleName(track) + '.json')
+        );
+      }
       dirTargets.push(
         path.join(d, installName),
         path.join(d, `${installName}.unpacking`),
@@ -2048,6 +2061,13 @@ foreach ($p in $procs) {
       baseDiskPath = unpacked.diskPath;
     }
 
+    if ((meta.id === 'cks-exam' || meta.id === 'cka-exam') && baseDiskPath && fs.existsSync(baseDiskPath)) {
+      const track = meta.id === 'cks-exam' ? 'cks' : 'cka';
+      if (path.basename(baseDiskPath).toLowerCase() === cksPack.bundleName(track)) {
+        baseDiskPath = path.join(path.dirname(baseDiskPath), `${track}-exam.qcow2`);
+      }
+      baseDiskPath = await cksPack.ensurePatchedBase(baseDiskPath, options.onProgress, track);
+    }
     if (!baseDiskPath || !fs.existsSync(baseDiskPath)) {
       throw new Error('Lab / imtahan disk faylı tapılmadı. Əvvəlcə paketi yükləyin və ya hazır faylı seçin.');
     }
@@ -2588,6 +2608,7 @@ window.__EDUTIME_CKS_BRIDGE_V1__ = true;
   // Ensure any vnc.html iframe uses resize=remote
   function ensureVncRemoteResize() {
     try {
+      var resizeMode = 'remote';
       var iframes = document.querySelectorAll('iframe');
       for (var i = 0; i < iframes.length; i++) {
         var ifr = iframes[i];
@@ -2595,9 +2616,9 @@ window.__EDUTIME_CKS_BRIDGE_V1__ = true;
         if (!src || src.indexOf('vnc') === -1) continue;
         var nextSrc = src;
         if (/([?&])resize=[^&]*/i.test(nextSrc)) {
-          nextSrc = nextSrc.replace(/([?&])resize=[^&]*/i, '$1resize=remote');
+          nextSrc = nextSrc.replace(/([?&])resize=[^&]*/i, '$1resize=' + resizeMode);
         } else {
-          nextSrc += (nextSrc.indexOf('?') === -1 ? '?' : '&') + 'resize=remote';
+          nextSrc += (nextSrc.indexOf('?') === -1 ? '?' : '&') + 'resize=' + resizeMode;
         }
         if (nextSrc !== src) {
           ifr.setAttribute('src', nextSrc);
@@ -3176,15 +3197,16 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
       const server = http.createServer((req, res) => {
         const rawUrl = String(req.url || '/');
         const rawPath = rawUrl.split('?')[0].toLowerCase();
+        const resizeMode = 'remote';
 
         // Force resize=remote on /desktop/vnc.html (or /vnc.html) via 302 so window.location.search inside noVNC has resize=remote
         if (Number(targetPort) === 8088 && req.method === 'GET' && rawPath.endsWith('/vnc.html')) {
-          if (!/[?&]resize=remote(?:&|$)/i.test(rawUrl)) {
+          if (new URL(rawUrl, 'http://localhost').searchParams.get('resize') !== resizeMode) {
             let redirectUrl = rawUrl;
             if (/([?&])resize=[^&]*/i.test(redirectUrl)) {
-              redirectUrl = redirectUrl.replace(/([?&])resize=[^&]*/i, '$1resize=remote');
+              redirectUrl = redirectUrl.replace(/([?&])resize=[^&]*/i, '$1resize=' + resizeMode);
             } else {
-              redirectUrl += (redirectUrl.includes('?') ? '&' : '?') + 'resize=remote';
+              redirectUrl += (redirectUrl.includes('?') ? '&' : '?') + 'resize=' + resizeMode;
             }
             res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'no-store' });
             res.end();
@@ -3232,10 +3254,10 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
                 let text = Buffer.concat(chunks).toString('utf8');
                 if (Number(targetPort) === 8088) {
                   text = text
-                    .replace(/resize=scale\b/gi, 'resize=remote')
-                    .replace(/resize\s*:\s*(['"])scale\1/gi, 'resize:$1remote$1')
-                    .replace(/vnc\.html\?(?!resize=)/gi, 'vnc.html?resize=remote&')
-                    .replace(/vnc\.html(["'])/gi, 'vnc.html?resize=remote$1');
+                    .replace(/resize=(?:scale|remote)\b/gi, 'resize=' + resizeMode)
+                    .replace(/resize\s*:\s*(['"])(?:scale|remote)\1/gi, 'resize:$1' + resizeMode + '$1')
+                    .replace(/vnc\.html\?(?!resize=)/gi, 'vnc.html?resize=' + resizeMode + '&')
+                    .replace(/vnc\.html(["'])/gi, 'vnc.html?resize=' + resizeMode + '$1');
                 }
                 const cleanBody = ctype.includes('text/html')
                   ? this._patchSimulatorHtml(text, targetPort).html

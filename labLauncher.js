@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
+const { selectQemuAcceleration } = require('./qemuAcceleration');
 
 let CLIENT_VERSION = '3.3.3';
 try {
@@ -2128,16 +2129,18 @@ foreach ($p in $procs) {
     this.vmStartedAt = Date.now();
     this._lastLoggedEnvSig = '';
     this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} ram=${ramMb}MB cpus=${cpus} sandbox=${isSandbox} extraDisks=${extraDisks.length} disk=${bootDiskPath}`);
+    const acceleration = selectQemuAcceleration();
+    if (acceleration.reason) this._log(acceleration.reason);
     try {
-      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx', extraDisks);
-      this.lastAccel = 'whpx';
-      this._log(`QEMU started cleanly with accel=whpx (pid=${this.vmProcess?.pid || '?'})`);
-    } catch (whpxErr) {
-      this._log(`WHPX failed (${whpxErr?.message || whpxErr}), falling back to accel=tcg`);
+      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, acceleration.mode, extraDisks);
+      this.lastAccel = acceleration.mode;
+    } catch (error) {
+      if (acceleration.mode !== 'whpx') throw error;
+      this._log(`WHPX failed (${error?.message || error}), falling back to accel=tcg`);
       this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg', extraDisks);
       this.lastAccel = 'tcg';
-      this._log(`QEMU started with accel=tcg (pid=${this.vmProcess?.pid || '?'})`);
     }
+    this._log(`QEMU started with accel=${this.lastAccel} (pid=${this.vmProcess?.pid || '?'})`);
 
     const isK8sMock = K8S_MOCK_IDS.includes(meta.id);
     const isTasks = lowerImg.includes('exam-tasks') || Boolean(meta.practiceMode);

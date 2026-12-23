@@ -3,6 +3,10 @@ name: Build macOS runtime (Apple Silicon)
 on:
   workflow_dispatch:
   push:
+    branches: ["main"]
+    paths:
+      - "scripts/build-macos-runtime.sh"
+      - ".github/workflows/build-mac-runtime.yml"
     tags: ["mac-runtime-*"]
 
 jobs:

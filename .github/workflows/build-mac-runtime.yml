@@ -7,7 +7,6 @@ on:
     paths:
       - "scripts/build-macos-runtime.sh"
       - ".github/workflows/build-mac-runtime.yml"
-    tags: ["mac-runtime-*"]
 
 jobs:
   build-runtime:

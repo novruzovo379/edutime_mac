@@ -13,6 +13,8 @@ on:
 jobs:
   build-mac:
     runs-on: macos-15   # Apple Silicon (arm64)
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,3 +37,10 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.zip
+      - name: Publish GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "EduTime $TAG" --notes "EduTime macOS Apple Silicon build $TAG"
+          gh release upload "$TAG" dist/*.dmg dist/*.zip --clobber

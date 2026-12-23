@@ -1,0 +1,37 @@
+name: Build macOS (Apple Silicon)
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "prod or demo"
+        default: "prod"
+        required: true
+  push:
+    tags: ["v*"]
+
+jobs:
+  build-mac:
+    runs-on: macos-14   # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Write desktop-config.json
+        run: |
+          CH="${{ github.event.inputs.channel || 'prod' }}"
+          if [ "$CH" = "demo" ]; then
+            printf '{"channel":"demo","appName":"EduTime Demo","defaultSiteUrl":"https://demo.edutime.az","feedUrl":"https://cdn.edutime.az/demo","protocols":["edutime-demo","edutime-lab"]}' > desktop-config.json
+          else
+            printf '{"channel":"prod","appName":"EduTime","defaultSiteUrl":"https://edutime.az","feedUrl":"https://cdn.edutime.az","protocols":["edutime","edutime-lab"]}' > desktop-config.json
+          fi
+      - run: npm ci --omit=dev
+      - run: npm install --no-save electron@33.2.1 electron-builder@25.1.8
+      - run: npm run dist:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EduTime-mac-arm64
+          path: |
+            dist/*.dmg
+            dist/*.zip

@@ -277,6 +277,7 @@ function loadTarget(win, target) {
 // QAT 4: WIN32 TASKBAR HIDE / SHOW API (NEVER KILL EXPLORER.EXE!)
 // ---------------------------------------------------------------------------
 function setTaskbarVisibility(visible) {
+  if (process.platform !== 'win32') return;
   const taskbarScript = getScriptPath('taskbar.ps1');
   const action = visible ? 'show' : 'hide';
   exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${taskbarScript}" -Action ${action}`, (err) => {
@@ -360,6 +361,7 @@ function setHookLockdownState(enabled, labMode = false) {
 }
 
 function startKeyboardHook() {
+  if (process.platform !== 'win32') return; // macOS: kiosk rejimi Electron setKiosk ilə təmin olunur
   if (keyboardHookProcess && keyboardHookProcess.exitCode === null && !keyboardHookProcess.killed) return;
   keyboardHookProcess = null;
   try {
@@ -402,6 +404,7 @@ function startKeyboardHook() {
 // HARD-LOCK v3: HOOK WATCHDOG (heartbeat yoxlaması + avtomatik re-arm)
 // ---------------------------------------------------------------------------
 function isHookHealthy() {
+  if (process.platform !== 'win32') return true;
   try {
     if (!fs.existsSync(HOOK_HEARTBEAT_PATH)) return false;
     const st = fs.statSync(HOOK_HEARTBEAT_PATH);
@@ -467,6 +470,11 @@ function killProhibitedApps(options = {}) {
       ? pcCheck.ALWAYS_FORBIDDEN_APPS
       : pcCheck.ALWAYS_FORBIDDEN_APPS.concat(pcCheck.NON_LAB_FORBIDDEN_VM_APPS);
     const names = list.join(',');
+    if (process.platform === 'darwin') {
+      exec(`pkill -9 -i -x ${list.map((n) => String(n).replace(/\.exe$/i, '').replace(/[^A-Za-z0-9._-]/g, '')).filter(Boolean).join(' -i -x ')} 2>/dev/null; true`, () => resolve());
+      return;
+    }
+    if (process.platform !== 'win32') return resolve();
     exec(
       `powershell -NoProfile -WindowStyle Hidden -Command "Get-Process -Name ${names} -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"`,
       () => resolve()
@@ -2336,7 +2344,10 @@ function cleanupBeforeQuitSync() {
     keyboardHookProcess = null;
   }
   if (labLauncher && labLauncher.vmProcess && labLauncher.vmProcess.pid) {
-    try { execSync(`taskkill /PID ${labLauncher.vmProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 }); } catch (_) {}
+    try {
+      if (process.platform === 'win32') execSync(`taskkill /PID ${labLauncher.vmProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 });
+      else process.kill(labLauncher.vmProcess.pid, 'SIGKILL');
+    } catch (_) {}
     labLauncher.vmProcess = null;
   }
   if (process.platform === 'win32') {

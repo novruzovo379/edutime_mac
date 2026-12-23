@@ -37,10 +37,15 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.zip
-      - name: Publish GitHub Release asset
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Upload dmg to R2 CDN
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "EduTime $TAG" --notes "EduTime macOS Apple Silicon build $TAG"
-          gh release upload "$TAG" dist/*.dmg dist/*.zip --clobber
+          VERSION=$(node -p "require('./package.json').version")
+          curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
+            --upload-file "dist/EduTime-${VERSION}-mac-arm64.dmg" \
+            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.8-mac-arm64.dmg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T191425Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=6eb02474a9a06a13842ed1be499a39019c2d1bb8ce32bb5b107c2ea8bc45ec31"
+      - name: Upload zip to R2 CDN
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
+            --upload-file "dist/EduTime-${VERSION}-mac-arm64.zip" \
+            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.8-mac-arm64.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T191425Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=75d701a7bb8fb485abd3c96aaee4bf41b5408c90982d6a10bea2c9e8081e3192"

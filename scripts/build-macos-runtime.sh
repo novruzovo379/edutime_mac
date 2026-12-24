@@ -110,8 +110,21 @@ JSON
 echo "ZIP_PATH=$ZIP_PATH SIZE=$SIZE SHA=$SHA"
 cat "$MANIFEST_PATH"
 
+if [ "${UPLOAD_RUNTIME:-0}" != "1" ]; then
+  echo "[upload] Skipped (UPLOAD_RUNTIME != 1). Runtime saved as workflow artifact."
+  exit 0
+fi
+if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ] || [ -z "${R2_ENDPOINT:-}" ]; then
+  echo "::error::R2_ACCESS_KEY, R2_SECRET_KEY və R2_ENDPOINT GitHub Secrets-də təyin olunmayıb."
+  exit 1
+fi
+command -v aws >/dev/null 2>&1 || brew install awscli
+
+BUCKET="${R2_BUCKET:-edutime}"
 echo "[upload] Uploading runtime zip to R2..."
-curl -fsS -X PUT -H "Content-Type: application/octet-stream" -T "$ZIP_PATH" "$UPLOAD_ZIP_URL"
+aws s3 cp "$ZIP_PATH" "s3://${BUCKET}/labs/runtime-macos-arm64-v1.zip" --endpoint-url "$R2_ENDPOINT" \
+  --content-type "application/octet-stream" --only-show-errors
 echo "[upload] Uploading manifest to R2..."
-curl -fsS -X PUT -H "Content-Type: application/json" -T "$MANIFEST_PATH" "$UPLOAD_MANIFEST_URL"
+aws s3 cp "$MANIFEST_PATH" "s3://${BUCKET}/labs/runtime-macos-arm64.json" --endpoint-url "$R2_ENDPOINT" \
+  --content-type "application/json" --cache-control "no-cache, no-store, must-revalidate" --only-show-errors
 echo "[upload] Runtime upload complete."

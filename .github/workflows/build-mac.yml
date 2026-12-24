@@ -71,20 +71,14 @@ jobs:
             dist/*.dmg
             dist/*.zip
             dist/latest-mac.yml
-      - name: Upload dmg to R2 CDN
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
-            --upload-file "dist/EduTime-${VERSION}-mac-arm64.dmg" \
-            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/EduTime-3.3.10-mac-arm64.dmg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T082609Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=903d55d8e87f6163d2d8daf9deecba0f8bfc044b29d3ce8cfb10cdde464030ea"
-      - name: Upload zip to R2 CDN
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
-            --upload-file "dist/EduTime-${VERSION}-mac-arm64.zip" \
-            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/EduTime-3.3.10-mac-arm64.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T082609Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=b16e51c5006691b71f740a27a47e646512ba9472f8eeb3baf64d575df3e45879"
-      - name: Upload latest-mac.yml to R2 CDN
-        run: |
-          curl -fsS -X PUT -H "Content-Type: text/yaml; charset=utf-8" \
-            --upload-file "dist/latest-mac.yml" \
-            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/latest-mac.yml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T082609Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=19b9cf3040b16367c3fc93fc5970d0cc66c572d77f6d59c3a80793a067d689eb"
+      - name: Upload to R2 CDN
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET || 'edutime' }}
+          CHANNEL: ${{ github.event.inputs.channel || 'prod' }}
+        run: bash scripts/upload-mac-release.sh

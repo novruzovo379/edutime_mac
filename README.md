@@ -20,4 +20,6 @@ Bu repoda heç bir R2 açarı, şifrə və ya sertifikat saxlanılmır. GitLab *
 - `R2_ENDPOINT` (`https://<account_id>.r2.cloudflarestorage.com`)
 - `R2_BUCKET` (`edutime`)
 
+macOS build-i GitHub Actions-dadır. Eyni adlı dəyişənləri GitHub **Settings → Secrets and variables → Actions** bölməsində də təyin edin. Workflow fayllarına presigned link yazmayın.
+
 > **Qeyd:** Client-side Electron koduna (`main.js`, `labLauncher.js`, `desktop-config.json`) heç vaxt API/R2 write açarı yazmayın — `app.asar` istifadəçi cihazında çıxarıla bilər.

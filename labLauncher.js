@@ -43,6 +43,10 @@ const FALLBACK_RUNTIME_MANIFEST = {
 const WHPX_BUNDLE_PORTS = [9095, 6080, 6081, 14001, 14002, 14100, 14201, 14202, 18080, 18443, 2201, 2202, 2211, 2212, 2213, 2214, 2215];
 const K8S_MOCK_IDS = ['cks-exam', 'cka-exam', 'ckad-exam'];
 
+// Paket arxivinin SHA-256 yoxlaması məcburi olan platformalar.
+// Windows-un hazırkı davranışı dəyişməsin deyə 'win32' siyahıda yoxdur; açmaq üçün əlavə etmək kifayətdir.
+const PACK_SHA256_PLATFORMS = ['darwin'];
+
 const PACK_REGISTRY = [
   {
     id: 'rhcsa-1',
@@ -1337,6 +1341,37 @@ class LocalLabOrchestrator {
     });
   }
 
+  // Arxivi açmazdan əvvəl PACK_REGISTRY-dəki archiveSha256 ilə tutuşdurur.
+  // Uyğun gəlməsə, yalnız app-in öz images qovluğundakı fayl silinir (istifadəçinin öz faylına toxunulmur).
+  async _verifyPackArchive(zstSource, meta, onProgress) {
+    const expected = String(meta?.archiveSha256 || '').trim().toLowerCase();
+    if (!expected || !PACK_SHA256_PLATFORMS.includes(process.platform)) return;
+
+    if (typeof onProgress === 'function') {
+      onProgress({
+        status: 'unpacking',
+        phase: 'verifying_pack',
+        percent: 99,
+        message: 'Paketin SHA-256 təhlükəsizlik yoxlaması aparılır...'
+      });
+    }
+
+    const actual = (await sha256File(zstSource)).toLowerCase();
+    if (actual === expected) {
+      this._log(`Pack SHA-256 ok: ${meta.id}`);
+      return;
+    }
+
+    this._log(`Pack SHA-256 mismatch: ${meta.id} expected=${expected} actual=${actual} file=${zstSource}`);
+    const relToImages = path.relative(path.resolve(this.getImagesDir()), path.resolve(zstSource));
+    if (relToImages && !relToImages.startsWith('..') && !path.isAbsolute(relToImages)) {
+      this.safeUnlink(zstSource);
+      this.safeUnlink(`${zstSource}.part`);
+      this.safeUnlink(`${zstSource}.meta.json`);
+    }
+    throw new Error(`${meta.title || meta.id} paketinin SHA-256 yoxlaması uyğun gəlmədi (fayl zədələnib və ya başqa versiyadır). Paketi yenidən endirin.`);
+  }
+
   async unpackBundleTarZst({ zstPath, examId, userDataDir, onProgress }) {
     if (!this.getBundledZstdPath()) {
       await this.ensureRuntimeInstalled(onProgress);
@@ -1355,6 +1390,7 @@ class LocalLabOrchestrator {
     if (!zstSource || !fs.existsSync(zstSource)) {
       throw new Error('Arxiv faylı tapılmadı: ' + (zstSource || installName));
     }
+    await this._verifyPackArchive(zstSource, meta, onProgress);
 
     try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
     fs.mkdirSync(stagingDir, { recursive: true });
@@ -1426,6 +1462,7 @@ class LocalLabOrchestrator {
     if (!zstSource || !fs.existsSync(zstSource)) {
       throw new Error('Arxiv faylı tapılmadı: ' + (zstSource || meta.slug));
     }
+    await this._verifyPackArchive(zstSource, meta, onProgress);
 
     this.safeUnlink(tmpDisk);
 

@@ -47,9 +47,23 @@ try {
 } catch (e) {}
 
 const logFile = path.join(os.tmpdir(), DESKTOP_CFG.channel === 'demo' ? 'edutime-demo-debug.log' : 'edutime-debug.log');
+// Log faylı limitsiz böyüməsin: limit keçiləndə köhnəsi "<log>.old" olur, yenisi başlayır.
+const LOG_MAX_BYTES = 10 * 1024 * 1024;
+let logFileBytes = 0;
+try { logFileBytes = fs.statSync(logFile).size; } catch (e) {}
+function rotateLogIfNeeded(nextBytes) {
+  if (logFileBytes + nextBytes <= LOG_MAX_BYTES) return;
+  try {
+    if (logFileBytes > LOG_MAX_BYTES * 2) fs.unlinkSync(logFile); // əvvəlki versiyadan qalan nəhəng log
+    else fs.renameSync(logFile, `${logFile}.old`);
+  } catch (e) {}
+  logFileBytes = 0;
+}
 function logDebug(...args) {
   const line = `[${new Date().toISOString()}] ${args.join(' ')}\n`;
-  try { fs.appendFileSync(logFile, line); } catch (e) {}
+  const lineBytes = Buffer.byteLength(line);
+  rotateLogIfNeeded(lineBytes);
+  try { fs.appendFileSync(logFile, line); logFileBytes += lineBytes; } catch (e) {}
   console.log(...args);
 }
 logDebug(`${DESKTOP_CFG.appName} v${CLIENT_VERSION} [${DESKTOP_CFG.channel}] started with argv:`, JSON.stringify(process.argv));

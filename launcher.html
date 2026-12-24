@@ -348,7 +348,7 @@
         <div class="diag-chip">CPU: <strong id="statCpu">--</strong></div>
         <div class="diag-chip">RAM: <strong id="statRam">--</strong></div>
         <div class="diag-chip">Boş Disk: <strong id="statDisk">--</strong></div>
-        <div class="diag-chip">WHPX / VT-x: <strong id="statVt">--</strong></div>
+        <div class="diag-chip"><span id="statVtLabel">WHPX / VT-x</span>: <strong id="statVt">--</strong></div>
       </div>
     </div>
 
@@ -486,7 +486,7 @@
     };
 
     const PACKS = [
-      { id: 'exam-tasks-rhcsa', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.terminal, title: 'RHCSA Exam Tasks (1–17)', desc: 'Rocky Linux 9 · 17 Modul / 400 Sual · Avtomatik Yoxlama', size: '996 MB', url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst', practice: true, defaultLesson: 'rhcsa-1' },
+      { id: 'exam-tasks-rhcsa', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.terminal, title: 'RHCSA Exam Tasks (1–17)', desc: 'Rocky Linux 9 · 17 Modul / 400 Sual · Avtomatik Yoxlama', size: '1.14 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v5.qcow2.zst', practice: true, defaultLesson: 'rhcsa-1' },
       { id: 'exam-tasks-k8s', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.cluster, title: 'Kubernetes CKA Laboratoriyaları (1–17)', desc: 'Real K3s v1.30 Klaster & kubectl Sandbox · 17 Modul', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true, defaultLesson: 'cka-1' },
       { id: 'docker', category: 'labs', badge: 'EXAM TASKS · AÇIQ', badgeClass: 'badge-lab', icon: SVG_ICONS.container, title: 'Docker Konteynerləşdirmə (1–3)', desc: 'Real Docker Engine CLI Sandbox · 3 Modul / 72 Sual', size: '1.60 GB', url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst', practice: true, defaultLesson: 'docker-1' },
       { id: 'rhcsa-1', category: 'mocks', badge: 'REAL EX200 SINAQ 1', badgeClass: 'badge-mock', icon: SVG_ICONS.award, title: 'RHCSA Real Sınaq İmtahanı 1', desc: 'node1 + node2 WHPX · 3 Saat · Admin İcazəli', size: '2.35 GB', url: 'https://cdn.edutime.az/labs/rhcsa-exam1-whpx.tar.zst', practice: false },
@@ -742,7 +742,12 @@
           document.getElementById('statDisk').textContent = typeof res.hardware.diskFreeGB === 'number' ? `${res.hardware.diskFreeGB} GB` : '--';
           const v = res.virtualization || {};
           const vtEl = document.getElementById('statVt');
-          if (v.hypervisorPresent) {
+          if (res.hardware.arch === 'arm64') {
+            // Apple Silicon: WHPX Windows-a aiddir, burada Apple-ın öz hipervizoru (HVF) işləyir
+            document.getElementById('statVtLabel').textContent = 'Virtuallaşdırma';
+            vtEl.textContent = 'HVF Aktiv';
+            vtEl.style.color = '#34d399';
+          } else if (v.hypervisorPresent) {
             vtEl.textContent = 'WHPX Aktiv';
             vtEl.style.color = '#34d399';
           } else if (v.whpxMissing || (v.enabled && v.hypervisorPresent === false)) {
@@ -822,10 +827,18 @@
         const hasLocalZst = !isInstalled && Boolean(st.localZstPath);
         const permitted = isPackPermitted(pack);
         const isHighlight = initialExamParam && pack.id === initialExamParam;
+        // Mac (Apple Silicon): ölçü və təsvir ARM paketinə görə, paketi olmayan imtahan üçün aydın mesaj
+        const unavailable = Boolean(st.hostUnavailable);
+        const isArm = st.guestArch === 'arm64';
+        const sizeText = unavailable ? '' : (isArm && st.sizeLabel ? st.sizeLabel : pack.size);
+        const descText = isArm && st.desc && st.format === 'whpx-bundle' ? st.desc : pack.desc;
 
         let statusText = `${SVG_ICONS.download} Yüklənməyib`;
         let statusColor = '#94a3b8';
-        if (!permitted) {
+        if (unavailable) {
+          statusText = 'Mac versiyası hazırlanır';
+          statusColor = '#fbbf24';
+        } else if (!permitted) {
           statusText = accessState.isAuthenticated ? `${SVG_ICONS.lock} Admin İcazəsi Tələb Olunur` : `${SVG_ICONS.lock} Giriş & Admin İcazəsi Tələb Olunur`;
           statusColor = '#fca5a5';
         } else if (isInstalled) {
@@ -837,7 +850,9 @@
         }
 
         let actionsHtml = '';
-        if (!permitted) {
+        if (unavailable) {
+          actionsHtml = `<button class="btn btn-secondary" onclick="showPackUnavailable('${pack.id}')">Mac üçün hələ hazır deyil</button>`;
+        } else if (!permitted) {
           actionsHtml = `
             <button class="btn btn-locked" onclick="${accessState.isAuthenticated ? "showToast('Hesabınıza Admin Paneldən bu sınaq üçün icazə verilməyib.')" : 'toggleSiteLoginBox(true)'}">
               ${SVG_ICONS.lock} ${accessState.isAuthenticated ? 'Admin İcazəsi Gözlənilir' : 'Giriş Et (İcazə Yoxla)'}
@@ -853,7 +868,7 @@
             ${hasLocalZst ? `
               <button class="btn btn-amber" onclick="installFoundZst('${pack.id}', '${encodeURIComponent(st.localZstPath)}')">${SVG_ICONS.box} Tapılmış Fayldan Qur</button>
             ` : `
-              <button class="btn btn-primary" onclick="startPackDownload('${pack.id}', '${pack.url}')">${SVG_ICONS.download} Paketi Yüklə (${pack.size})</button>
+              <button class="btn btn-primary" onclick="startPackDownload('${pack.id}', '${pack.url}')">${SVG_ICONS.download} Paketi Yüklə (${sizeText})</button>
             `}
             <button class="btn btn-secondary" onclick="pickAndImport('${pack.id}')" title="Hazır .tar.zst / .qcow2.zst faylı seç">${SVG_ICONS.folder}</button>
           `;
@@ -867,14 +882,14 @@
                 <div>
                   <span class="card-badge ${pack.badgeClass}">${pack.badge}</span>
                   <div class="card-title">${pack.title}</div>
-                  <div class="card-desc">${pack.desc}</div>
+                  <div class="card-desc">${descText}</div>
                 </div>
               </div>
             </div>
             <div>
               <div class="card-meta">
                 <span style="color:${statusColor};font-weight:700;">${statusText}</span>
-                <span style="color:#94a3b8;font-weight:700;">${isInstalled && st.installedSizeGB ? st.installedSizeGB + ' GB' : pack.size}</span>
+                <span style="color:#94a3b8;font-weight:700;">${isInstalled && st.installedSizeGB ? st.installedSizeGB + ' GB' : sizeText}</span>
               </div>
               <div class="card-actions">${actionsHtml}</div>
             </div>
@@ -885,8 +900,14 @@
       grid.innerHTML = html;
     }
 
+    function showPackUnavailable(packId) {
+      const st = packStatusCache[packId] || {};
+      showLauncherDialog({ title: 'Mac üçün hələ hazır deyil', message: st.hostUnavailableReason || 'Bu paket hələ Mac üçün hazır deyil.' });
+    }
+
     async function startPackDownload(packId, packUrl) {
       const pack = PACKS.find(p => p.id === packId);
+      if (packStatusCache[packId]?.hostUnavailable) { showPackUnavailable(packId); return; }
       if (pack && !isPackPermitted(pack)) {
         showToast('Bu sınaq üçün Admin Paneldən icazə tələb olunur.');
         return;

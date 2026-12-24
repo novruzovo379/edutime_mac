@@ -263,8 +263,13 @@ async function runPcCheck(screen, options = {}) {
   const ramTotalGB = Math.round((totalMemBytes / (1024 ** 3)) * 10) / 10;
   const ramFreeGB = Math.round((os.freemem() / (1024 ** 3)) * 10) / 10;
 
-  const diskFreeBytes = Number(wmi?.diskFreeBytes || 0);
-  const diskTotalBytes = diskFreeBytes + Number(wmi?.diskUsedBytes || 0);
+  // wmi yalnız Windows-dadır; Mac-da boş yeri fayl sistemindən oxuyuruq
+  let macDisk = null;
+  if (process.platform === 'darwin') {
+    try { macDisk = fs.statfsSync(os.homedir()); } catch (_) {}
+  }
+  const diskFreeBytes = macDisk ? macDisk.bavail * macDisk.bsize : Number(wmi?.diskFreeBytes || 0);
+  const diskTotalBytes = macDisk ? macDisk.blocks * macDisk.bsize : diskFreeBytes + Number(wmi?.diskUsedBytes || 0);
   const diskFreeGB = Math.round((diskFreeBytes / (1024 ** 3)) * 10) / 10;
   const diskTotalGB = Math.round((diskTotalBytes / (1024 ** 3)) * 10) / 10;
 
@@ -330,11 +335,11 @@ async function runPcCheck(screen, options = {}) {
     },
     {
       id: 'disk',
-      title: `Disk boş yeri (${driveLetter}:)`,
-      status: process.platform !== 'win32' ? 'warn' : (diskFreeGB < minDiskGB ? 'fail' : 'pass'),
+      title: macDisk ? 'Disk boş yeri' : `Disk boş yeri (${driveLetter}:)`,
+      status: process.platform !== 'win32' && !macDisk ? 'warn' : (diskFreeGB < minDiskGB ? 'fail' : 'pass'),
       requiredForLockdown: false,
       requiredForLab: true,
-      detail: process.platform !== 'win32'
+      detail: process.platform !== 'win32' && !macDisk
         ? 'Yalnız Windows mühitində ölçülür'
         : `${diskFreeGB} GB boş yer (Min ${minDiskGB} GB tələb olunur)`
     },
@@ -348,7 +353,7 @@ async function runPcCheck(screen, options = {}) {
       requiredForLab: true,
       detail: isMacHost
         ? (arch === 'arm64'
-            ? 'Apple Silicon — QEMU TCG emulyasiya rejimi'
+            ? 'Apple Silicon — Hypervisor.framework (HVF) aktivdir'
             : 'Intel Mac — HVF hardware virtualization')
         : (virtualizationEnabled === true
             ? (hypervisorPresent

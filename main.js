@@ -19,6 +19,7 @@ const os = require('os');
 const fs = require('fs');
 const pcCheck = require('./pcCheck');
 const labDownloader = require('./labDownloader');
+const cksPack = require('./cksPack');
 const aiProctor = require('./aiProctor');
 const labLauncher = require('./labLauncher');
 const siteSync = require('./siteSync');
@@ -663,7 +664,16 @@ function applyRegistryHardening(enable) {
 }
 
 app.on('will-quit', restoreSystemDefaults);
-app.on('before-quit', restoreSystemDefaults);
+app.on('before-quit', (event) => {
+  // Mac: Dock menyusu və ya sistem "Quit" göndərsə, imtahan zamanı pəncərə onsuz da bağlanmır (Windows-da Alt+F4 kimi).
+  // VM-ləri söndürməyək, yoxsa app açıq qalır, imtahan isə yarımçıq kəsilir.
+  if (process.platform === 'darwin' && isLockdownActive) {
+    logDebug('[Lockdown] quit cehdi bloklandi');
+    event.preventDefault();
+    return;
+  }
+  restoreSystemDefaults();
+});
 process.on('exit', restoreSystemDefaults);
 process.on('SIGINT', () => { restoreSystemDefaults(); process.exit(); });
 process.on('SIGTERM', () => { restoreSystemDefaults(); process.exit(); });
@@ -1166,19 +1176,39 @@ ipcMain.handle('ENSURE_RUNTIME', async () => {
 ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
   const userDataDir = app.getPath('userData');
   const meta = labLauncher.resolvePackMeta(options?.examId || 'rhcsa-1');
+  if (meta.hostUnavailable) {
+    // Saytın səhifəsi nəticəni progress hadisəsindən oxuyur, launcher isə cavabdan
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('edutime:download-progress', {
+        status: 'error', phase: 'unavailable', examId: meta.id, error: meta.hostUnavailableReason
+      });
+    }
+    return { started: false, error: meta.hostUnavailableReason, packId: meta.id };
+  }
+  const isArmPack = meta.guestArch === 'arm64';
+  const isX86Cks = meta.id === 'cks-exam' && !isArmPack;
   const imagesDir = labLauncher.getImagesDir();
   fs.mkdirSync(imagesDir, { recursive: true });
-  const bundleExt = meta.format === 'whpx-bundle'
+  const bundleExt = isX86Cks ? 'cks-exam.qcow2.zst' : meta.format === 'whpx-bundle'
     ? `${meta.installDirName || `${meta.slug}-whpx`}.tar.zst`
     : `${meta.slug}.qcow2.zst`;
-  const destPath = options?.destPath || path.join(imagesDir, bundleExt);
+  const destPath = isX86Cks
+    ? path.join(imagesDir, bundleExt)
+    : (options?.destPath || path.join(imagesDir, bundleExt));
   const rawUrl = String(options?.url || '').trim();
-  const url = (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
+  // Older web pages still send the original RHCSA URL. Always use the fixed pack.
+  const url = isArmPack ? meta.url : isX86Cks ? cksPack.ARCHIVE_URL :
+    (meta.id === 'exam-tasks-rhcsa' && meta.overlayVersion) ||
+    (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
     ? meta.url
-    : (meta.guestArch === 'arm64' ? meta.url : (rawUrl || meta.url));
+    : (rawUrl || meta.url);
   const sendProgress = (payload) => {
+    const out = { ...(payload || {}), examId: meta.id };
+    if (isArmPack && out.status === 'error' && /HTTP (403|404)\b/.test(String(out.error || ''))) {
+      out.error = `${meta.title}: Mac paketi (${meta.archiveName}) hələ serverə yüklənməyib. Fayl səndədirsə, qovluq düyməsi ilə lokal fayldan quraşdıra bilərsən.`;
+    }
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('edutime:download-progress', { ...(payload || {}), examId: meta.id });
+      mainWindow.webContents.send('edutime:download-progress', out);
     }
   };
   labDownloader.start({ url, destPath, examId: meta.id, threads: options?.threads || 12 }, (progress) => {
@@ -1196,6 +1226,7 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
   }).then(async (finalState) => {
     if (finalState && finalState.status === 'completed') {
       try {
+        if (isX86Cks) await cksPack.verifyArchive(destPath);
         const unpacked = await labLauncher.unpackZstToPack({
           zstPath: destPath,
           examId: meta.id,
@@ -2368,6 +2399,7 @@ function cleanupBeforeQuitSync() {
     try { execSync(`taskkill /PID ${keyboardHookProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 }); } catch (_) {}
     keyboardHookProcess = null;
   }
+  if (process.platform === 'darwin' && labLauncher) labLauncher.stopMacBundleSync();
   if (labLauncher && labLauncher.vmProcess && labLauncher.vmProcess.pid) {
     try {
       if (process.platform === 'win32') execSync(`taskkill /PID ${labLauncher.vmProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 });

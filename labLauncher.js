@@ -5,9 +5,11 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 const crypto = require('crypto');
-const { spawn, execFile } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
+const cksPack = require('./cksPack');
+const { selectQemuAcceleration, guestBootFault, bootFallbackReason, qemuForwarding, availableLoopbackPort } = require('./qemuAcceleration');
 
 let CLIENT_VERSION = '3.3.3';
 try {
@@ -58,6 +60,13 @@ const PACK_REGISTRY = [
     desc: 'Real EX200 Sınaq 1 (node1 + node2 WHPX · 3 Saat)',
     sizeLabel: '2.35 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam1-whpx.tar.zst',
+    arm64Url: 'https://cdn.edutime.az/labs/rhcsa-exam1-arm64-v1.tar.zst',
+    arm64ImageVersion: 'arm64-v1',
+    arm64InstallDirName: 'rhcsa-exam1-arm64',
+    arm64Desc: 'Real EX200 Sınaq 1 (node1 + node2 · Apple Silicon · 3 Saat)',
+    arm64SizeLabel: '0.69 GB',
+    arm64ArchiveSizeBytes: 742246087,
+    arm64ArchiveSha256: 'F66E817F4F35EB3D41A8D075DFD0AB89CD4ADAEDB85FA6A560C41DF61DBD4327',
     practiceMode: false
   },
   {
@@ -86,16 +95,18 @@ const PACK_REGISTRY = [
   },
   {
     id: 'exam-tasks-rhcsa',
-    slug: 'exam-tasks-rhcsa',
+    slug: 'exam-tasks-rhcsa-tools-v5',
+    overlayVersion: 'tools-v5',
     group: 'labs',
     title: 'RHCSA Exam Tasks (1–17)',
     desc: 'Rocky Linux 9 · 17 Modul / 400 Sual (Avtomatik Yoxlama)',
     sizeLabel: '1.14 GB',
-    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst',
+    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v5.qcow2.zst',
     imageVersion: 'tools-v5',
     archiveSizeBytes: 1220508056,
     archiveSha256: '608A9D82424B9B39049A8F8D2C128B40B22C6BF7D8A76A4EEDAAE5AE9EBC80CB',
     arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-arm64-v2.qcow2.zst',
+    arm64Slug: 'exam-tasks-rhcsa',
     arm64ImageVersion: 'arm64-v2',
     arm64SizeLabel: '1.25 GB',
     arm64ArchiveSizeBytes: 1339842135,
@@ -115,18 +126,15 @@ const PACK_REGISTRY = [
   },
   {
     id: 'cks-exam',
-    slug: 'cks-exam',
+    slug: 'cks-exam-bundled-v4',
+    overlayVersion: 'ui-v4',
     group: 'k8s-mocks',
     category: 'mocks',
     title: 'CKS Real Sınaq İmtahanı',
     desc: 'Real CKS hands-on (3-node Kind klasteri · 2 Saat)',
     sizeLabel: '12.89 GB',
-    url: 'https://cdn.edutime.az/labs/cks-exam.qcow2.zst',
-    archiveSizeBytes: 13841427192,
-    archiveSha256: '7ABE5B0BB24FAA25413622E9BAD54976D94DDA45B52681ABB9F2FD02DE16AC1B',
+    url: cksPack.ARCHIVE_URL,
     imageFile: 'cks-exam.qcow2',
-    imageSizeBytes: 38599458816,
-    imageSha256: '338D4E4429F82AABC5BCB1D12785107530F572C512FF5428BD9B11DD489FB981',
     ramMb: 6144,
     cpus: 4,
     practiceMode: false
@@ -134,6 +142,7 @@ const PACK_REGISTRY = [
   {
     id: 'cka-exam',
     slug: 'cka-exam',
+    overlayVersion: 'ui-v3',
     group: 'k8s-mocks',
     category: 'mocks',
     title: 'CKA Real Sınaq İmtahanı',
@@ -182,18 +191,30 @@ const PACK_REGISTRY = [
 
 function applyHostPackOverrides(pack) {
   if (!pack) return pack;
-  if (process.platform === 'darwin' && process.arch === 'arm64' && pack.arm64Url) {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') return pack;
+  if (!pack.arm64Url) {
+    // x86 imic Apple Silicon-da işləmir: "Endir" əvəzinə səbəbi göstəririk
     return {
       ...pack,
-      url: pack.arm64Url,
-      imageVersion: pack.arm64ImageVersion || pack.imageVersion,
-      sizeLabel: pack.arm64SizeLabel || pack.sizeLabel,
-      archiveSizeBytes: pack.arm64ArchiveSizeBytes || pack.archiveSizeBytes,
-      archiveSha256: pack.arm64ArchiveSha256 || pack.archiveSha256,
-      guestArch: 'arm64'
+      hostUnavailable: true,
+      hostUnavailableReason: `${pack.title} hələ Mac (Apple Silicon) üçün hazır deyil. Hazır olanda app yeniləməsi ilə açılacaq.`
     };
   }
-  return pack;
+  return {
+    ...pack,
+    url: pack.arm64Url,
+    archiveName: pack.arm64Url.split('/').pop(),
+    imageVersion: pack.arm64ImageVersion || pack.imageVersion,
+    sizeLabel: pack.arm64SizeLabel || pack.sizeLabel,
+    archiveSizeBytes: pack.arm64ArchiveSizeBytes || 0,
+    archiveSha256: pack.arm64ArchiveSha256 || '',
+    // Windows-a aid disk adı/overlay versiyası Mac-da quraşdırılmış paketi köhnəlmiş göstərməsin
+    slug: pack.arm64Slug || pack.slug,
+    overlayVersion: undefined,
+    installDirName: pack.arm64InstallDirName || pack.installDirName,
+    desc: pack.arm64Desc || pack.desc,
+    guestArch: 'arm64'
+  };
 }
 
 function resolvePackMeta(examId) {
@@ -275,6 +296,8 @@ class LocalLabOrchestrator {
     this.lastAccel = '';
     this.lastVmError = '';
     this.vmStartedAt = 0;
+    this._qemuBootPlan = null;
+    this._labStartQueue = Promise.resolve();
     this._runtimeInstallPromise = null;
     this._proxyServer = null;
     this._proxyPort = 0;
@@ -355,6 +378,10 @@ class LocalLabOrchestrator {
   }
 
   _getCandidateBaseNames(examId, meta) {
+    if (meta.id === 'cks-exam' && meta.guestArch !== 'arm64') return ['cks-exam'];
+    // The previous RHCSA image contains an incompatible PTY dependency.
+    // Keep its files intact and only discover the repaired package.
+    if (meta.id === 'exam-tasks-rhcsa' && meta.overlayVersion) return [meta.slug];
     const names = [meta.slug, meta.id];
     const norm = String(examId || '').toLowerCase().trim();
     if (norm) names.push(norm);
@@ -436,6 +463,11 @@ class LocalLabOrchestrator {
     }
   }
 
+  // Paketin içindəki bundle.json: { arch, version, exam }. Windows paketlərində bu fayl yoxdur.
+  _readBundleInfo(bundleDir) {
+    return this._readJsonSafe(path.join(String(bundleDir || ''), 'bundle.json')) || {};
+  }
+
   _getDirSizeBytes(dirPath) {
     let total = 0;
     const walk = (d) => {
@@ -455,7 +487,8 @@ class LocalLabOrchestrator {
 
   findInstalledWhpxBundle(examId, userDataDir) {
     const meta = resolvePackMeta(examId);
-    const dirNames = [
+    const isArm = meta.guestArch === 'arm64';
+    const dirNames = isArm ? [meta.installDirName] : [
       meta.installDirName,
       `${meta.slug}-whpx`,
       meta.slug
@@ -463,7 +496,7 @@ class LocalLabOrchestrator {
     for (const dir of this._getAllSearchDirs(userDataDir)) {
       for (const name of [...new Set(dirNames)]) {
         const candidate = path.join(dir, name);
-        if (this._isWhpxBundleDirValid(candidate)) {
+        if (this._isWhpxBundleDirValid(candidate) && (!isArm || this._readBundleInfo(candidate).arch === 'aarch64')) {
           return candidate;
         }
       }
@@ -501,6 +534,23 @@ class LocalLabOrchestrator {
   findLocalZstArchive(examId, userDataDir) {
     this._purgeLegacyRhcsaExam1(userDataDir);
     const meta = resolvePackMeta(examId);
+    if (meta.hostUnavailable) return '';
+    if (meta.guestArch === 'arm64') {
+      // Adı fərqli olsa belə, x86 arxivi ARM paketi kimi təklif olunmasın: ölçü də tutuşdurulur
+      const ownNames = meta.format === 'whpx-bundle'
+        ? [meta.archiveName, `${meta.installDirName}.tar.zst`]
+        : [meta.archiveName, ...this._getCandidateBaseNames(examId, meta).map((n) => `${n}.qcow2.zst`)];
+      for (const dir of this._getAllSearchDirs(userDataDir)) {
+        for (const name of [...new Set(ownNames.filter(Boolean))]) {
+          const candidate = path.join(dir, name);
+          try {
+            const size = fs.statSync(candidate).size;
+            if (size > 50 * 1024 * 1024 && (!meta.archiveSizeBytes || size === meta.archiveSizeBytes)) return candidate;
+          } catch (_) {}
+        }
+      }
+      return '';
+    }
     if (meta.format === 'whpx-bundle') {
       const bundleNames = [
         meta.installDirName,
@@ -564,6 +614,10 @@ class LocalLabOrchestrator {
   }
 
   _isPackImageOutdated(meta, diskPath) {
+    if (meta?.format === 'whpx-bundle') {
+      return Boolean(meta.guestArch === 'arm64' && meta.imageVersion && diskPath &&
+        this._isWhpxBundleDirValid(diskPath) && this._readBundleInfo(diskPath).version !== meta.imageVersion);
+    }
     if (!meta || !meta.imageVersion || !diskPath || !diskPath.endsWith('.qcow2')) return false;
     const marker = this._readPackVersionMarker(meta.slug);
     return !marker || marker.imageVersion !== meta.imageVersion;
@@ -572,6 +626,12 @@ class LocalLabOrchestrator {
   listPacksStatus(userDataDir) {
     return PACK_REGISTRY.map((rawPack) => {
       const p = applyHostPackOverrides(rawPack);
+      if (p.hostUnavailable) {
+        return {
+          ...p, url: '', installed: false, updateRequired: false, installedImageVersion: '',
+          latestImageVersion: '', diskPath: '', localZstPath: '', installedSizeGB: 0
+        };
+      }
       const diskPath = this.findInstalledBaseDisk(p.id, userDataDir);
       const outdated = Boolean(diskPath && this._isPackImageOutdated(p, diskPath));
       const localZstPath = !diskPath ? this.findLocalZstArchive(p.id, userDataDir) : '';
@@ -1292,7 +1352,7 @@ class LocalLabOrchestrator {
             phase: 'unpacking',
             percent: 99,
             extractedBytes: outBytes,
-            message: `WHPX paketi açılır (${outGB} GB çıxarıldı / ${zstGB} GB arxivdən)...`
+            message: `İmtahan paketi açılır (${outGB} GB çıxarıldı / ${zstGB} GB arxivdən)...`
           });
         }
       }, 700);
@@ -1437,6 +1497,11 @@ class LocalLabOrchestrator {
       throw new Error('Çıxarılan WHPX paketi natamamdır (disks/node1.qcow2, disks/node2-base.qcow2 və ya app/win_supervisor.py tapılmadı).');
     }
 
+    if (meta.guestArch === 'arm64' && this._readBundleInfo(stagingDir).arch !== 'aarch64') {
+      try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+      throw new Error(`Bu fayl Windows (x86) paketidir, Mac-da işləmir. Mac üçün ${meta.archiveName} faylı lazımdır.`);
+    }
+
     this._swapDirectoryAtomically(stagingDir, targetDir, path.join(imagesDir, `${installName}.old`));
 
     const inOwnImages = path.resolve(zstSource).startsWith(path.resolve(imagesDir));
@@ -1459,8 +1524,9 @@ class LocalLabOrchestrator {
     }
     const imagesDir = this.getImagesDir();
     fs.mkdirSync(imagesDir, { recursive: true });
-    const targetDisk = path.join(imagesDir, `${meta.slug}.qcow2`);
-    const tmpDisk = path.join(imagesDir, `${meta.slug}.qcow2.unpacking`);
+    const diskName = meta.id === 'cks-exam' && meta.guestArch !== 'arm64' ? 'cks-exam' : meta.slug;
+    const targetDisk = path.join(imagesDir, `${diskName}.qcow2`);
+    const tmpDisk = path.join(imagesDir, `${diskName}.qcow2.unpacking`);
     const zstSource = zstPath || this.findLocalZstArchive(examId, userDataDir);
 
     if (fs.existsSync(targetDisk) && fs.statSync(targetDisk).size > 50 * 1024 * 1024 && (!zstSource || !fs.existsSync(zstSource))) {
@@ -1519,9 +1585,10 @@ class LocalLabOrchestrator {
       throw new Error('Seçilən fayl tapılmadı.');
     }
     const meta = resolvePackMeta(examId);
+    if (meta.hostUnavailable) throw new Error(meta.hostUnavailableReason);
     const imagesDir = this.getImagesDir();
     fs.mkdirSync(imagesDir, { recursive: true });
-    const targetDisk = path.join(imagesDir, `${meta.slug}.qcow2`);
+    const targetDisk = path.join(imagesDir, `${meta.id === 'cks-exam' && meta.guestArch !== 'arm64' ? 'cks-exam' : meta.slug}.qcow2`);
 
     if (src.toLowerCase().endsWith('.tar.zst') || meta.format === 'whpx-bundle') {
       if (!src.toLowerCase().endsWith('.zst')) {
@@ -1558,6 +1625,18 @@ class LocalLabOrchestrator {
     const dirTargets = [];
     const installName = meta.installDirName || `${meta.slug}-whpx`;
     for (const d of dirs) {
+      if (meta.guestArch !== 'arm64' && (meta.id === 'cks-exam' || meta.id === 'cka-exam')) {
+        const track = meta.id === 'cks-exam' ? 'cks' : 'cka';
+        targets.push(
+          path.join(d, `${track}-exam.qcow2`),
+          path.join(d, `${track}-exam.qcow2.unpacking`),
+          path.join(d, `${track}-exam.qcow2.zst`),
+          path.join(d, `${track}-exam.qcow2.zst.part`),
+          path.join(d, `${track}-exam.qcow2.zst.meta.json`),
+          path.join(d, cksPack.bundleName(track)),
+          path.join(d, cksPack.bundleName(track) + '.json')
+        );
+      }
       dirTargets.push(
         path.join(d, installName),
         path.join(d, `${installName}.unpacking`),
@@ -1665,7 +1744,7 @@ class LocalLabOrchestrator {
       await this.stopLab({ wipeFiles: false, skipGuestStop: true });
     } catch (_) {}
     const stateDir = this.getSandboxStateDir();
-    const osOverlay = path.join(stateDir, `os_${meta.id}.qcow2`);
+    const osOverlay = path.join(stateDir, `os_${meta.overlayVersion ? meta.id + "-" + meta.overlayVersion : meta.id}.qcow2`);
     const disksDir = this.getSandboxDisksDir(meta.id);
     if (fs.existsSync(osOverlay)) {
       await this.waitAndUnlink(osOverlay, 12, 350);
@@ -1680,7 +1759,7 @@ class LocalLabOrchestrator {
     const meta = resolvePackMeta(examId);
     const stateDir = this.getSandboxStateDir();
     fs.mkdirSync(stateDir, { recursive: true });
-    const overlayPath = path.join(stateDir, `os_${meta.id}.qcow2`);
+    const overlayPath = path.join(stateDir, `os_${meta.overlayVersion ? meta.id + "-" + meta.overlayVersion : meta.id}.qcow2`);
     if (fs.existsSync(overlayPath) && fs.statSync(overlayPath).size > 65536) {
       return Promise.resolve(overlayPath);
     }
@@ -1852,6 +1931,76 @@ foreach ($p in $procs) {
         () => resolve()
       );
     });
+  }
+
+  _findBusyPorts(ports) {
+    return Promise.all(ports.map((port) => availableLoopbackPort(port).then((free) => (free ? 0 : port))))
+      .then((list) => list.filter(Boolean));
+  }
+
+  // Əvvəlki sessiyadan (app çökübsə) qalan VM və köməkçi prosesləri söndürür.
+  // Yalnız əmr sətrində bizim sessions/ qovluğu və ya quraşdırılmış imtahan paketi olan proseslərə toxunur.
+  async _cleanupMacOrphans(sessionsDir) {
+    if (process.platform !== 'darwin') return;
+    const sessMark = path.join(path.resolve(sessionsDir), 'sess_');
+    const imagesMark = path.resolve(this.getImagesDir()) + path.sep;
+    const listPids = () => new Promise((resolve) => {
+      execFile('/bin/ps', ['-axww', '-o', 'pid=,command='], { timeout: 8000, maxBuffer: 16 * 1024 * 1024 }, (_err, out) => {
+        const pids = [];
+        for (const line of String(out || '').split('\n')) {
+          const m = /^\s*(\d+)\s+(.*)$/.exec(line);
+          if (!m || Number(m[1]) === process.pid) continue;
+          const cmd = m[2];
+          const isVm = cmd.includes('qemu-system-') && cmd.includes(sessMark);
+          const isHelper = cmd.includes(imagesMark) && /\/app\/(win_supervisor|l2hub|rhcsa_reposerver|backend|virsh)\.py|-m websockify/.test(cmd);
+          if (isVm || isHelper) pids.push(Number(m[1]));
+        }
+        resolve(pids);
+      });
+    });
+    for (const signal of ['SIGTERM', 'SIGKILL']) {
+      let pids = await listPids();
+      if (!pids.length) return;
+      this._log(`Leftover exam processes, ${signal}: ${pids.join(', ')}`);
+      for (const pid of pids) {
+        try { process.kill(pid, signal); } catch (_) {}
+      }
+      for (let i = 0; i < 20 && pids.length; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        pids = await listPids();
+      }
+      if (!pids.length) return;
+    }
+  }
+
+  // Mac-da supervisor-u VM-ləri özü söndürə bilsin deyə SIGTERM ilə dayandırır, alınmasa bütün qrupu öldürür
+  async _stopMacSupervisor(child) {
+    const exited = child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve(true)
+      : new Promise((resolve) => child.once('exit', () => resolve(true)));
+    try { child.kill('SIGTERM'); } catch (_) {}
+    const clean = await Promise.race([exited, new Promise((r) => setTimeout(() => r(false), 14000))]);
+    if (!clean) this._log('Supervisor did not stop in time, killing its process group');
+    try { process.kill(-child.pid, 'SIGKILL'); } catch (_) {}
+  }
+
+  // App bağlananda (before-quit) gözləmək olmur: siqnalı göndərib supervisor-un sönməsini qısa müddət bloklayaraq gözləyir.
+  // Vaxt çatmasa, paketin içindəki mac_watchdog.py qalan VM-ləri özü söndürür.
+  stopMacBundleSync(maxMs = 6000) {
+    const child = this._macSupervisor;
+    this._macSupervisor = null;
+    if (!child || !child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    if (this.vmProcess === child) this.vmProcess = null;
+    try { child.kill('SIGTERM'); } catch (_) {}
+    try {
+      const steps = Math.ceil(maxMs / 200);
+      // Bitmiş proses Node onu oxuyana qədər "Z" (zombie) görünür, ona görə vəziyyəti ps ilə yoxlayırıq
+      execFileSync('/bin/sh', ['-c',
+        `i=0; while [ $i -lt ${steps} ]; do s=$(/bin/ps -o stat= -p ${child.pid}); case "$s" in ''|Z*) exit 0;; esac; sleep 0.2; i=$((i+1)); done; exit 1`
+      ], { timeout: maxMs + 2000, stdio: 'ignore' });
+    } catch (_) {
+      try { process.kill(-child.pid, 'SIGKILL'); } catch (_) {}
+    }
   }
 
   _patchInstalledWhpxBundle(bundleDir, { isRhcsa = true } = {}) {
@@ -2129,6 +2278,8 @@ foreach ($p in $procs) {
       console.warn('[labLauncher] bundle patch skipped:', e?.message || e);
     }
     const supervisorScript = path.join(bundleDir, 'app', 'win_supervisor.py');
+    const isMac = process.platform === 'darwin';
+    const firmware = isMac ? this.getArm64FirmwarePaths(qemuPath) : null;
     const env = Object.assign({}, process.env, {
       RHCSA_RUN_DIR: sessDir,
       RHCSA_DISKS_DIR: path.join(bundleDir, 'disks'),
@@ -2138,18 +2289,25 @@ foreach ($p in $procs) {
       FRONTEND_PORT: '9095',
       PYTHONUNBUFFERED: '1',
       RHCSA_EXAM_ID: String(examId || 'rhcsa-1'),
-      ...(isRhcsa ? { RHCSA_REBOOT_BEFORE_CHECK: '1' } : {})
+      ...(isRhcsa ? { RHCSA_REBOOT_BEFORE_CHECK: '1' } : {}),
+      ...(isMac ? {
+        RHCSA_EFI_CODE: firmware.codeFd,
+        RHCSA_EFI_VARS: firmware.varsFd,
+        PYTHONDONTWRITEBYTECODE: '1'
+      } : {})
     });
 
     this.lastVmError = '';
     return new Promise((resolve, reject) => {
       const child = spawn(pythonPath, [supervisorScript], {
-        detached: false,
+        // Mac: ayrıca proses qrupu ki, stopLab bütün VM ağacını bir yerdə söndürə bilsin
+        detached: isMac,
         windowsHide: true,
         cwd: bundleDir,
         env,
         stdio: ['ignore', 'pipe', 'pipe']
       });
+      if (isMac) this._macSupervisor = child;
       let logTail = '';
       let settled = false;
       const appendOut = (buf) => {
@@ -2188,7 +2346,7 @@ foreach ($p in $procs) {
         if (!settled) {
           settled = true;
           reject(new Error(msg));
-        } else {
+        } else if (!isMac || this.vmProcess === child) {
           if (this.status === 'running') {
             this.lastVmError = msg;
           }
@@ -2226,7 +2384,7 @@ foreach ($p in $procs) {
     });
   }
 
-  _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode, extraDisks = [], guestArch = 'x86_64') {
+  async _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode, extraDisks = [], cpuProfile = 'Nehalem', guestArch = 'x86_64') {
     const isMac = process.platform === 'darwin';
     const isArm64Guest = guestArch === 'arm64';
     const isWhpx = accelMode === 'whpx';
@@ -2240,7 +2398,7 @@ foreach ($p in $procs) {
         accelArgs = ['-accel', 'tcg,thread=multi', '-cpu', 'max'];
       }
     } else if (isWhpx) {
-      accelArgs = ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'Nehalem'];
+      accelArgs = ['-accel', 'whpx,kernel-irqchip=off', '-cpu', cpuProfile];
     } else if (isHvf) {
       accelArgs = ['-accel', 'hvf', '-cpu', 'host'];
     } else {
@@ -2251,7 +2409,7 @@ foreach ($p in $procs) {
     if (isArm64Guest) {
       const { codeFd, varsFd } = this.getArm64FirmwarePaths(qemuPath);
       if (!codeFd || !varsFd) {
-        return Promise.reject(new Error('ARM64 UEFI firmware (edk2-aarch64-code.fd / edk2-aarch64-vars.fd) tapılmadı.'));
+        throw new Error('ARM64 UEFI firmware (edk2-aarch64-code.fd / edk2-aarch64-vars.fd) tapılmadı.');
       }
       const varsCopyDir = path.join(this.getImagesDir(), '_efi');
       fs.mkdirSync(varsCopyDir, { recursive: true });
@@ -2278,20 +2436,22 @@ foreach ($p in $procs) {
     const dataArgs = (macDataDir && fs.existsSync(path.join(macDataDir, 'bios-256k.bin')))
       ? ['-L', macDataDir]
       : [];
-
+    const network = await qemuForwarding(port => this._log(`Optional QEMU forwarding port ${port} already in use; skipped`));
     const args = [
       '-machine', machineArg,
       '-m', String(ramMb),
-      '-smp', String(cpus),
+      '-smp', accelMode === 'whpx' && cpuProfile === 'host'
+        ? `${cpus},sockets=1,cores=${cpus},threads=1` : String(cpus),
       ...accelArgs,
       ...dataArgs,
       ...firmwareArgs,
       '-drive', `file=${diskPath},format=${diskPath.endsWith('.qcow2') ? 'qcow2' : 'raw'},if=virtio`,
       ...extraDriveArgs,
-      '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5055-:5055,hostfwd=tcp:127.0.0.1:5056-:5056,hostfwd=tcp:127.0.0.1:8088-:80,hostfwd=tcp:127.0.0.1:9095-:9095,hostfwd=tcp:127.0.0.1:6080-:6080,hostfwd=tcp:127.0.0.1:6081-:6081,hostfwd=tcp:127.0.0.1:18080-:8080,hostfwd=tcp:127.0.0.1:13000-:3000,hostfwd=tcp:127.0.0.1:18000-:8000',
+      '-netdev', network,
       '-device', 'virtio-net-pci,netdev=net0',
       '-display', 'none',
-      '-serial', 'none'
+      '-monitor', 'none',
+      '-serial', accelMode === 'whpx' ? 'stdio' : 'none'
     ];
 
     const spawnEnv = Object.assign({}, process.env);
@@ -2306,10 +2466,22 @@ foreach ($p in $procs) {
         windowsHide: true,
         cwd: qemuDir,
         env: spawnEnv,
-        stdio: ['ignore', 'ignore', 'pipe']
+        stdio: ['ignore', 'pipe', 'pipe']
       });
       let stderrTail = '';
       let settled = false;
+      let serialTail = '';
+      child.lastSerialAt = Date.now();
+      if (child.stdout) child.stdout.on('data', (buf) => {
+        child.lastSerialAt = Date.now();
+        serialTail = (serialTail + buf.toString('utf8')).slice(-8192);
+        if (/\blogin:\s|Reached target Multi-User System/i.test(serialTail)) child.guestBootReached = true;
+        const fault = guestBootFault(serialTail);
+        if (fault && !child.bootFault) {
+          child.bootFault = fault;
+          this._log(`QEMU serial boot fault: ${fault}`);
+        }
+      });
 
       if (child.stderr) {
         child.stderr.on('data', (buf) => {
@@ -2331,11 +2503,9 @@ foreach ($p in $procs) {
         if (!settled) {
           settled = true;
           reject(err);
-        } else {
-          if (this.vmProcess === child) {
-            this.status = 'stopped';
-            this.vmProcess = null;
-          }
+        } else if (this.vmProcess === child) {
+          this.status = 'stopped';
+          this.vmProcess = null;
         }
       });
 
@@ -2352,7 +2522,7 @@ foreach ($p in $procs) {
           const exitErr = new Error(msg);
           if (busyPort) exitErr.code = 'HOST_PORT_BUSY';
           reject(exitErr);
-        } else {
+        } else if (this.vmProcess === child) {
           if (this.status === 'running') {
             this.lastVmError = msg;
           }
@@ -2377,26 +2547,23 @@ foreach ($p in $procs) {
     };
   }
 
-  async prepareAndStartLab(options = {}) {
-    while (this._prepareStartPromise) {
-      try { await this._prepareStartPromise; } catch (_) {}
-    }
-    const run = this._prepareAndStartLabUnlocked(options);
-    this._prepareStartPromise = run;
-    try {
-      return await run;
-    } finally {
-      if (this._prepareStartPromise === run) this._prepareStartPromise = null;
-    }
+  prepareAndStartLab(options = {}) {
+    const start = this._labStartQueue.then(() => this._prepareAndStartLab(options));
+    this._labStartQueue = start.catch(() => {});
+    return start;
   }
 
-  async _prepareAndStartLabUnlocked(options = {}) {
+  async _prepareAndStartLab(options = {}) {
+    if (this._qemuBootPlan?.restartPromise) {
+      await this._qemuBootPlan.restartPromise.catch(() => {});
+    }
     if (this._stoppingPromise) {
       try { await this._stoppingPromise; } catch (_) {}
     }
     const userDataDir = String(options.userDataDir || '');
     const examId = String(options.examId || 'rhcsa-1');
     const meta = resolvePackMeta(examId);
+    if (meta.hostUnavailable) throw new Error(meta.hostUnavailableReason);
 
     // Ensure on-demand runtime (QEMU + Python + zstd) exists in %LOCALAPPDATA%\EduTime\runtime\
     const rt = await this.ensureRuntimeInstalled(options.onProgress);
@@ -2452,7 +2619,8 @@ foreach ($p in $procs) {
         const stateDir = this.getSandboxStateDir();
         this.safeUnlink(path.join(stateDir, `os_${meta.id}.qcow2`));
       } catch (_) {}
-      throw new Error(`${meta.title || meta.id} imajı yenilənib (nmtui/NetworkManager daxil). Köhnə imaj silindi — zəhmət olmasa yenidən "Endir" düyməsini basın.`);
+      const what = meta.id === 'exam-tasks-rhcsa' ? 'imajı yenilənib (nmtui/NetworkManager daxil)' : 'paketi yenilənib';
+      throw new Error(`${meta.title || meta.id} ${what}. Köhnə imaj silindi — zəhmət olmasa yenidən "Endir" düyməsini basın.`);
     }
     if (!imagePath || !fs.existsSync(imagePath)) {
       const zstCandidate = this.findLocalZstArchive(examId, userDataDir);
@@ -2470,6 +2638,13 @@ foreach ($p in $procs) {
       baseDiskPath = unpacked.diskPath;
     }
 
+    if (meta.guestArch !== 'arm64' && (meta.id === 'cks-exam' || meta.id === 'cka-exam') && baseDiskPath && fs.existsSync(baseDiskPath)) {
+      const track = meta.id === 'cks-exam' ? 'cks' : 'cka';
+      if (path.basename(baseDiskPath).toLowerCase() === cksPack.bundleName(track)) {
+        baseDiskPath = path.join(path.dirname(baseDiskPath), `${track}-exam.qcow2`);
+      }
+      baseDiskPath = await cksPack.ensurePatchedBase(baseDiskPath, options.onProgress, track);
+    }
     if (!baseDiskPath || !fs.existsSync(baseDiskPath)) {
       throw new Error('Lab / imtahan disk faylı tapılmadı. Əvvəlcə paketi yükləyin və ya hazır faylı seçin.');
     }
@@ -2479,19 +2654,32 @@ foreach ($p in $procs) {
       if (!this._isWhpxBundleDirValid(baseDiskPath)) {
         throw new Error('WHPX imtahan paketi natamamdır (disks/node1.qcow2, disks/node2-base.qcow2 və ya app/win_supervisor.py tapılmadı).');
       }
-      if (process.platform === 'darwin') {
-        throw new Error('WHPX sınaq imtahanları macOS-da hələ dəstəklənmir. Hazırda Mac üçün RHCSA Exam Tasks (1–17) işləyir.');
-      }
-      const pythonPath = rt.pythonPath || this.getRuntimePythonPath();
+      const isMac = process.platform === 'darwin';
+      // Mac paketi öz Python-unu gətirir (python/bin/python3), ayrıca runtime endirmək lazım deyil
+      const bundlePython = path.join(baseDiskPath, 'python', 'bin', 'python3');
+      const pythonPath = (isMac && fs.existsSync(bundlePython) ? bundlePython : '') || rt.pythonPath || this.getRuntimePythonPath();
       if (!pythonPath) {
-        throw new Error('Python 3.12 runtime tapılmadı (%LOCALAPPDATA%\\EduTime\\runtime\\python\\python.exe).');
+        throw new Error(isMac
+          ? 'Paketin içində Python tapılmadı (python/bin/python3). Paketi silib yenidən quraşdırın.'
+          : 'Python 3.12 runtime tapılmadı (%LOCALAPPDATA%\\EduTime\\runtime\\python\\python.exe).');
       }
-      const qemuDir = path.dirname(qemuPath);
+      const bundleQemuPath = isMac ? this.getRuntimeQemuAarch64Path() : qemuPath;
+      if (!bundleQemuPath) {
+        throw new Error('qemu-system-aarch64 tapılmadı. Apple Silicon ARM64 runtime paketini yeniləyin.');
+      }
+      const qemuDir = path.dirname(bundleQemuPath);
       const qemuImgPath = path.join(qemuDir, process.platform === 'win32' ? 'qemu-img.exe' : 'qemu-img');
       if (!fs.existsSync(qemuImgPath)) {
-        throw new Error('qemu-img.exe tapılmadı.');
+        throw new Error('qemu-img tapılmadı.');
       }
 
+      if (isMac) {
+        await this._cleanupMacOrphans(this.getSessionsDir(userDataDir));
+        const busyPorts = await this._findBusyPorts(WHPX_BUNDLE_PORTS);
+        if (busyPorts.length) {
+          throw new Error(`İmtahan açılmadı: kompüterdə ${busyPorts.join(', ')} portu məşğuldur (başqa proqram istifadə edir). Həmin proqramı bağlayıb yenidən cəhd edin.`);
+        }
+      }
       await this._cleanupWindowsPortsAndOrphans(WHPX_BUNDLE_PORTS, this.getSessionsDir(userDataDir));
 
       const sessDir = path.join(this.getSessionsDir(userDataDir), `sess_${Date.now().toString(36)}`);
@@ -2506,7 +2694,7 @@ foreach ($p in $procs) {
       this.vmType = 'whpx-bundle';
       this.status = 'running';
       this.vmStartedAt = Date.now();
-      this.lastAccel = process.env.RHCSA_QEMU_ACCEL || 'whpx';
+      this.lastAccel = process.env.RHCSA_QEMU_ACCEL || (isMac ? 'hvf' : 'whpx');
       this._lastLoggedEnvSig = '';
       this._log(`Launching WHPX bundle supervisor: examId=${examId} bundle=${baseDiskPath} sess=${sessDir}`);
 
@@ -2514,7 +2702,7 @@ foreach ($p in $procs) {
         pythonPath,
         bundleDir: baseDiskPath,
         sessDir,
-        qemuPath,
+        qemuPath: bundleQemuPath,
         qemuImgPath,
         repoCacheDir,
         examId
@@ -2589,33 +2777,56 @@ foreach ($p in $procs) {
       throw new Error('qemu-system-aarch64 tapılmadı. Apple Silicon ARM64 runtime paketini yeniləyin.');
     }
     this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} arch=${guestArch} ram=${ramMb}MB cpus=${cpus} sandbox=${isSandbox} extraDisks=${extraDisks.length} disk=${bootDiskPath}`);
-    const accelCandidates = process.platform === 'darwin'
-      ? ((guestArch === 'arm64' && process.arch === 'arm64') || (guestArch === 'x86_64' && process.arch === 'x64')
-          ? ['hvf', 'tcg']
-          : ['tcg'])
-      : ['whpx', 'tcg'];
-    let spawned = false;
-    let lastSpawnErr = null;
-    for (const accel of accelCandidates) {
-      try {
-        this.vmProcess = await this._spawnQemu(launchQemuPath, bootDiskPath, ramMb, cpus, accel, extraDisks, guestArch);
-        this.lastAccel = accel;
-        spawned = true;
-        this._log(`QEMU started cleanly with accel=${accel} (pid=${this.vmProcess?.pid || '?'})`);
-        break;
-      } catch (spawnErr) {
-        lastSpawnErr = spawnErr;
-        if (process.platform === 'darwin' && spawnErr?.code === 'HOST_PORT_BUSY') {
-          this._log(`QEMU accel=${accel} failed (${spawnErr.message})`);
-          break; // port məşğuldursa, başqa accel ilə təkrar cəhd eyni xətanı verəcək
+    if (process.platform === 'darwin') {
+      this._qemuBootPlan = null;
+      const accelCandidates = (guestArch === 'arm64' && process.arch === 'arm64') || (guestArch === 'x86_64' && process.arch === 'x64')
+        ? ['hvf', 'tcg']
+        : ['tcg'];
+      let lastSpawnErr = null;
+      for (const accel of accelCandidates) {
+        try {
+          this.vmProcess = await this._spawnQemu(launchQemuPath, bootDiskPath, ramMb, cpus, accel, extraDisks, 'Nehalem', guestArch);
+          this.lastAccel = accel;
+          lastSpawnErr = null;
+          break;
+        } catch (spawnErr) {
+          lastSpawnErr = spawnErr;
+          this._log(`QEMU accel=${accel} failed (${spawnErr?.message || spawnErr})`);
+          if (spawnErr?.code === 'HOST_PORT_BUSY') break; // port məşğuldursa, başqa accel ilə təkrar cəhd eyni xətanı verəcək
         }
-        this._log(`QEMU accel=${accel} failed (${spawnErr?.message || spawnErr}), trying next`);
+      }
+      if (lastSpawnErr) {
+        this.status = 'stopped';
+        throw lastSpawnErr;
+      }
+    } else {
+      const acceleration = selectQemuAcceleration();
+      if (acceleration.reason) this._log(acceleration.reason);
+      this._qemuBootPlan = acceleration.retryGuestBoot ? {
+        profile: acceleration, qemuPath, bootDiskPath, ramMb, cpus, extraDisks,
+        startedAt: Date.now(), guestAlive: false, ready: false, attempted: false
+      } : null;
+      try {
+        this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, acceleration.mode, extraDisks, acceleration.cpu);
+        this.lastAccel = acceleration.mode;
+      } catch (error) {
+        if (acceleration.mode !== 'whpx') throw error;
+        if (acceleration.fallbackCpu) {
+          try {
+            this._log(`Native WHPX profile failed; retrying ${acceleration.fallbackCpu}`);
+            this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx', extraDisks, acceleration.fallbackCpu);
+            this.lastAccel = 'whpx';
+          } catch (_) {}
+        }
+        if (!this.vmProcess) {
+          this._log(`WHPX failed (${error?.message || error}), falling back to accel=tcg`);
+          this._qemuBootPlan = null;
+          this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg', extraDisks);
+          this.lastAccel = 'tcg';
+        }
       }
     }
-    if (!spawned) {
-      this.status = 'stopped';
-      throw lastSpawnErr || new Error('QEMU mühərriki başladıla bilmədi.');
-    }
+    this._log(`QEMU started with accel=${this.lastAccel} (pid=${this.vmProcess?.pid || '?'})`);
 
     const isK8sMock = K8S_MOCK_IDS.includes(meta.id);
     const isTasks = lowerImg.includes('exam-tasks') || Boolean(meta.practiceMode);
@@ -2633,6 +2844,54 @@ foreach ($p in $procs) {
       fallbackWebUrl: 'http://127.0.0.1:8088/',
       diskPath: bootDiskPath
     };
+  }
+
+  async _retryQemuGuestBoot(reason) {
+    const plan = this._qemuBootPlan;
+    if (!plan || plan.ready || this._stoppingPromise) return false;
+    if (plan.restartPromise) return plan.restartPromise;
+    if (plan.attempted) return false;
+    plan.attempted = true;
+    this._log(`WHPX guest boot failed (${reason}); retrying with TCG`);
+    plan.restartPromise = (async () => {
+      const old = this.vmProcess;
+      if (old && old.exitCode == null && old.signalCode == null) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('Previous QEMU did not stop')), 10000);
+          old.once('exit', () => { clearTimeout(timer); resolve(); });
+          try { old.kill('SIGKILL'); } catch (error) { clearTimeout(timer); reject(error); }
+        });
+      }
+      if (this._qemuBootPlan !== plan || this._stoppingPromise) return false;
+      this.vmProcess = null;
+      this._closeSanitizerProxy();
+      this.vmStartedAt = Date.now();
+      const child = await this._spawnQemu(plan.qemuPath, plan.bootDiskPath, plan.ramMb, plan.cpus, 'tcg', plan.extraDisks);
+      if (this._qemuBootPlan !== plan || this._stoppingPromise) {
+        child.kill('SIGKILL');
+        return false;
+      }
+      this.vmProcess = child;
+      this.status = 'running';
+      this.lastAccel = 'tcg';
+      return true;
+    })().catch(error => {
+      this.lastVmError = error.message || 'TCG retry failed';
+      this.status = 'stopped';
+      this._log(this.lastVmError);
+      return false;
+    }).finally(() => {
+      if (this._qemuBootPlan === plan) this._qemuBootPlan = null;
+    });
+    return plan.restartPromise;
+  }
+
+  async _recoverBootIfNeeded() {
+    const plan = this._qemuBootPlan;
+    if (plan?.restartPromise) return plan.restartPromise;
+    if (this.lastAccel !== 'whpx') return false;
+    const reason = bootFallbackReason(plan, this.vmProcess);
+    return reason ? this._retryQemuGuestBoot(reason) : false;
   }
 
   _closeSanitizerProxy() {
@@ -2975,6 +3234,7 @@ window.__EDUTIME_CKS_BRIDGE_V1__ = true;
   // Ensure any vnc.html iframe uses resize=remote
   function ensureVncRemoteResize() {
     try {
+      var resizeMode = 'remote';
       var iframes = document.querySelectorAll('iframe');
       for (var i = 0; i < iframes.length; i++) {
         var ifr = iframes[i];
@@ -2982,9 +3242,9 @@ window.__EDUTIME_CKS_BRIDGE_V1__ = true;
         if (!src || src.indexOf('vnc') === -1) continue;
         var nextSrc = src;
         if (/([?&])resize=[^&]*/i.test(nextSrc)) {
-          nextSrc = nextSrc.replace(/([?&])resize=[^&]*/i, '$1resize=remote');
+          nextSrc = nextSrc.replace(/([?&])resize=[^&]*/i, '$1resize=' + resizeMode);
         } else {
-          nextSrc += (nextSrc.indexOf('?') === -1 ? '?' : '&') + 'resize=remote';
+          nextSrc += (nextSrc.indexOf('?') === -1 ? '?' : '&') + 'resize=' + resizeMode;
         }
         if (nextSrc !== src) {
           ifr.setAttribute('src', nextSrc);
@@ -3563,15 +3823,16 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
       const server = http.createServer((req, res) => {
         const rawUrl = String(req.url || '/');
         const rawPath = rawUrl.split('?')[0].toLowerCase();
+        const resizeMode = 'remote';
 
         // Force resize=remote on /desktop/vnc.html (or /vnc.html) via 302 so window.location.search inside noVNC has resize=remote
         if (Number(targetPort) === 8088 && req.method === 'GET' && rawPath.endsWith('/vnc.html')) {
-          if (!/[?&]resize=remote(?:&|$)/i.test(rawUrl)) {
+          if (new URL(rawUrl, 'http://localhost').searchParams.get('resize') !== resizeMode) {
             let redirectUrl = rawUrl;
             if (/([?&])resize=[^&]*/i.test(redirectUrl)) {
-              redirectUrl = redirectUrl.replace(/([?&])resize=[^&]*/i, '$1resize=remote');
+              redirectUrl = redirectUrl.replace(/([?&])resize=[^&]*/i, '$1resize=' + resizeMode);
             } else {
-              redirectUrl += (redirectUrl.includes('?') ? '&' : '?') + 'resize=remote';
+              redirectUrl += (redirectUrl.includes('?') ? '&' : '?') + 'resize=' + resizeMode;
             }
             res.writeHead(302, { Location: redirectUrl, 'Cache-Control': 'no-store' });
             res.end();
@@ -3619,10 +3880,10 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
                 let text = Buffer.concat(chunks).toString('utf8');
                 if (Number(targetPort) === 8088) {
                   text = text
-                    .replace(/resize=scale\b/gi, 'resize=remote')
-                    .replace(/resize\s*:\s*(['"])scale\1/gi, 'resize:$1remote$1')
-                    .replace(/vnc\.html\?(?!resize=)/gi, 'vnc.html?resize=remote&')
-                    .replace(/vnc\.html(["'])/gi, 'vnc.html?resize=remote$1');
+                    .replace(/resize=(?:scale|remote)\b/gi, 'resize=' + resizeMode)
+                    .replace(/resize\s*:\s*(['"])(?:scale|remote)\1/gi, 'resize:$1' + resizeMode + '$1')
+                    .replace(/vnc\.html\?(?!resize=)/gi, 'vnc.html?resize=' + resizeMode + '&')
+                    .replace(/vnc\.html(["'])/gi, 'vnc.html?resize=' + resizeMode + '$1');
                 }
                 const cleanBody = ctype.includes('text/html')
                   ? this._patchSimulatorHtml(text, targetPort).html
@@ -3792,7 +4053,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
           if (port === 5055) {
             try {
               const j = JSON.parse(body);
-              return resolve({ port, ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)), statusText: j?.k8sReady === false ? 'Kubernetes klasteri hazırlanır...' : '' });
+              return resolve({ port, reachable: Boolean(j && j.ok), ok: Boolean(j && j.ok && (j.track !== 'k8s' || j.k8sReady)), statusText: j?.k8sReady === false ? 'Kubernetes klasteri hazırlanır...' : '' });
             } catch (_) {
               return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
             }
@@ -3802,12 +4063,13 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
             return resolve({ port, ok: false, statusText: 'VM başladılır (QEMU boot)...' });
           }
           if (this._envReadyState && this._envReadyState.port === port && this._envReadyState.ready) {
-            return resolve({ port, ok: true });
+            return resolve({ port, reachable: true, ok: true });
           }
           // Non-blocking background /api/env/ready probe so IPC never stalls for 18s+
           this._startBackgroundEnvProbe(port);
           return resolve({
             port,
+            reachable: true,
             ok: false,
             preparing: Boolean(this._envReadyState && this._envReadyState.port === port && this._envReadyState.preparing),
             phase: (this._envReadyState && this._envReadyState.port === port && this._envReadyState.phase) || 'qemu_up',
@@ -3827,6 +4089,9 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
 
   checkWebReady(ports = [9095, 5055, 8088], examId = '') {
     return new Promise(async (resolve) => {
+      if (await this._recoverBootIfNeeded()) {
+        return resolve({ ready: false, crashed: false, accel: 'tcg', statusText: 'WHPX uyğunluğu: TCG ilə yenidən açılır...' });
+      }
       if ((this.vmType === 'qemu' || this.vmType === 'whpx-bundle') && !this.vmProcess) {
         this._log(`VM crashed/stopped unexpectedly: ${this.lastVmError || 'no process'}`);
         return resolve({
@@ -3844,8 +4109,10 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         ]);
         const agentReady = Boolean(statusRes.data && statusRes.data.ready === true && statusRes.data.isReady === true);
         const uiReady = webRes.status === 200;
+        if (this._qemuBootPlan && (statusRes.status === 200 || uiReady)) this._qemuBootPlan.guestAlive = true;
         const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
         if (agentReady && uiReady) {
+          if (this._qemuBootPlan) this._qemuBootPlan.ready = true;
           const proxiedUrl = await this._ensureSanitizerProxy(8088);
           const finalUrl = proxiedUrl.endsWith('/') ? proxiedUrl : `${proxiedUrl}/`;
           this._log(`${shortK8s.toUpperCase()} exam ready on ${finalUrl} -> http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
@@ -3872,9 +4139,11 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
         });
       }
       const results = await Promise.all(ports.map((p) => this._probeSinglePort(p)));
+      if (this._qemuBootPlan && results.some(r => r.reachable)) this._qemuBootPlan.guestAlive = true;
       for (const port of ports) {
         const hit = results.find((r) => r.port === port && r.ok);
         if (hit) {
+          if (this._qemuBootPlan) this._qemuBootPlan.ready = true;
           let finalUrl = `http://127.0.0.1:${port}`;
           if (port === 9095 || port === 8088 || port === 5055) {
             finalUrl = await this._ensureSanitizerProxy(port);
@@ -3962,7 +4231,10 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
     if (this._stoppingPromise) {
       return this._stoppingPromise;
     }
+    const bootRetry = this._qemuBootPlan?.restartPromise;
+    this._qemuBootPlan = null;
     this._stoppingPromise = (async () => {
+      if (bootRetry) await bootRetry.catch(() => {});
       const prevSessionDir = this.activeSessionDir;
       const prevVmType = this.vmType;
       const prevExamId = this.activeExamId;
@@ -3986,7 +4258,13 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
 
       if (this.vmProcess) {
         const pid = this.vmProcess.pid;
-        try { this.vmProcess.kill('SIGKILL'); } catch (e) {}
+        if (process.platform === 'darwin' && prevVmType === 'whpx-bundle') {
+          const child = this.vmProcess;
+          this.vmProcess = null;
+          await this._stopMacSupervisor(child);
+        } else {
+          try { this.vmProcess.kill('SIGKILL'); } catch (e) {}
+        }
         if (process.platform === 'win32' && pid) {
           await new Promise((res) => {
             execFile('taskkill', ['/F', '/PID', String(pid), '/T'], { windowsHide: true }, () => res());
@@ -3996,6 +4274,9 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
       }
       if (process.platform === 'win32' && (prevVmType === 'whpx-bundle' || prevSessionDir)) {
         await this._cleanupWindowsPortsAndOrphans(WHPX_BUNDLE_PORTS, prevSessionDir);
+      }
+      if (process.platform === 'darwin' && prevVmType === 'whpx-bundle') {
+        await this._cleanupMacOrphans(this.getSessionsDir());
       }
       this.vmType = null;
 

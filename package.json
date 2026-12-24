@@ -1,7 +1,7 @@
 {
   "name": "edutime-kiosk",
   "productName": "EduTime",
-  "version": "3.3.12",
+  "version": "3.3.18",
   "description": "EduTime Secure Exam & On-Demand Lab Desktop",
   "main": "main.js",
   "author": "EduTime",
@@ -22,6 +22,9 @@
       "autoUpdateHelper.js",
       "labDownloader.js",
       "labLauncher.js",
+      "cksPack.js",
+      "qemuAcceleration.js",
+      "assets/*.qcow2",
       "pcCheck.js",
       "siteSync.js",
       "aiProctor.js",

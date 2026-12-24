@@ -221,6 +221,13 @@ function resolvePackMeta(examId) {
   return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'rhcsa-1'));
 }
 
+// QEMU hostfwd portunu tuta bilməyəndə stderr belə olur:
+//   Could not set up host forwarding rule 'tcp:127.0.0.1:2222-:22'
+function parseHostPortConflict(stderrText) {
+  const m = /Could not set up host forwarding rule '(?:tcp|udp):[^']*?:(\d+)-/i.exec(String(stderrText || ''));
+  return m ? Number(m[1]) : 0;
+}
+
 function sha256File(filePath) {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256');
@@ -2335,11 +2342,16 @@ foreach ($p in $procs) {
       child.once('exit', (code, signal) => {
         clearTimeout(timer);
         const stderrText = stderrTail.trim();
-        const msg = stderrText || `QEMU dayandı (exit code ${code}, signal ${signal || 'none'})`;
+        const busyPort = parseHostPortConflict(stderrText);
+        const msg = busyPort
+          ? `VM açılmadı: kompüterdə ${busyPort} portu məşğuldur (başqa proqram və ya əvvəlki VM istifadə edir). Həmin proqramı bağlayıb yenidən cəhd edin.`
+          : (stderrText || `QEMU dayandı (exit code ${code}, signal ${signal || 'none'})`);
         this._log(`QEMU exited: code=${code} signal=${signal || 'none'} stderr=${stderrText || '(empty)'}`);
         if (!settled) {
           settled = true;
-          reject(new Error(msg));
+          const exitErr = new Error(msg);
+          if (busyPort) exitErr.code = 'HOST_PORT_BUSY';
+          reject(exitErr);
         } else {
           if (this.status === 'running') {
             this.lastVmError = msg;
@@ -2593,6 +2605,10 @@ foreach ($p in $procs) {
         break;
       } catch (spawnErr) {
         lastSpawnErr = spawnErr;
+        if (process.platform === 'darwin' && spawnErr?.code === 'HOST_PORT_BUSY') {
+          this._log(`QEMU accel=${accel} failed (${spawnErr.message})`);
+          break; // port məşğuldursa, başqa accel ilə təkrar cəhd eyni xətanı verəcək
+        }
         this._log(`QEMU accel=${accel} failed (${spawnErr?.message || spawnErr}), trying next`);
       }
     }

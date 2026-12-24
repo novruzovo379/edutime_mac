@@ -86,9 +86,13 @@ const PACK_REGISTRY = [
     group: 'labs',
     title: 'RHCSA Exam Tasks (1–17)',
     desc: 'Rocky Linux 9 · 17 Modul / 400 Sual (Avtomatik Yoxlama)',
-    sizeLabel: '996 MB',
+    sizeLabel: '1.14 GB',
     url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst',
+    imageVersion: 'tools-v5',
+    archiveSizeBytes: 1220508056,
+    archiveSha256: '608A9D82424B9B39049A8F8D2C128B40B22C6BF7D8A76A4EEDAAE5AE9EBC80CB',
     arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-arm64.qcow2.zst',
+    arm64ImageVersion: 'arm64-v1',
     arm64SizeLabel: '1.30 GB',
     arm64ArchiveSizeBytes: 1395505211,
     arm64ArchiveSha256: 'D0D50E7D340C2D8C367EF272ACF4F230E1344462E2F1AC820F564E5E739F83F3',
@@ -178,7 +182,10 @@ function applyHostPackOverrides(pack) {
     return {
       ...pack,
       url: pack.arm64Url,
+      imageVersion: pack.arm64ImageVersion || pack.imageVersion,
       sizeLabel: pack.arm64SizeLabel || pack.sizeLabel,
+      archiveSizeBytes: pack.arm64ArchiveSizeBytes || pack.archiveSizeBytes,
+      archiveSha256: pack.arm64ArchiveSha256 || pack.archiveSha256,
       guestArch: 'arm64'
     };
   }
@@ -524,10 +531,38 @@ class LocalLabOrchestrator {
     return '';
   }
 
+  _getPackVersionMarkerPath(slug) {
+    return path.join(this.getImagesDir(), `${slug}.version.json`);
+  }
+
+  _readPackVersionMarker(slug) {
+    try {
+      const p = this._getPackVersionMarkerPath(slug);
+      if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch (_) {}
+    return null;
+  }
+
+  _writePackVersionMarker(slug, imageVersion) {
+    if (!imageVersion) return;
+    try {
+      const p = this._getPackVersionMarkerPath(slug);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, JSON.stringify({ imageVersion, updatedAt: new Date().toISOString() }, null, 2));
+    } catch (_) {}
+  }
+
+  _isPackImageOutdated(meta, diskPath) {
+    if (!meta || !meta.imageVersion || !diskPath || !diskPath.endsWith('.qcow2')) return false;
+    const marker = this._readPackVersionMarker(meta.slug);
+    return !marker || marker.imageVersion !== meta.imageVersion;
+  }
+
   listPacksStatus(userDataDir) {
     return PACK_REGISTRY.map((rawPack) => {
       const p = applyHostPackOverrides(rawPack);
       const diskPath = this.findInstalledBaseDisk(p.id, userDataDir);
+      const outdated = Boolean(diskPath && this._isPackImageOutdated(p, diskPath));
       const localZstPath = !diskPath ? this.findLocalZstArchive(p.id, userDataDir) : '';
       let sizeBytes = 0;
       if (diskPath) {
@@ -538,10 +573,14 @@ class LocalLabOrchestrator {
       } else if (localZstPath) {
         try { sizeBytes = fs.statSync(localZstPath).size; } catch (_) {}
       }
+      const marker = outdated ? this._readPackVersionMarker(p.slug) : null;
       return {
         ...p,
-        installed: Boolean(diskPath),
-        diskPath,
+        installed: Boolean(diskPath && !outdated),
+        updateRequired: outdated,
+        installedImageVersion: marker?.imageVersion || '',
+        latestImageVersion: p.imageVersion || '',
+        diskPath: outdated ? '' : diskPath,
         localZstPath,
         installedSizeGB: sizeBytes > 0 ? Number((sizeBytes / (1024 ** 3)).toFixed(2)) : 0
       };
@@ -1409,6 +1448,16 @@ class LocalLabOrchestrator {
 
     if (fs.existsSync(targetDisk)) this.safeUnlink(targetDisk);
     fs.renameSync(tmpDisk, targetDisk);
+
+    // Clear stale persistent sandbox overlay so updated base image takes effect immediately
+    try {
+      const stateDir = this.getSandboxStateDir();
+      const staleOverlay = path.join(stateDir, `os_${meta.id}.qcow2`);
+      if (fs.existsSync(staleOverlay)) this.safeUnlink(staleOverlay);
+    } catch (_) {}
+    if (meta.imageVersion) {
+      this._writePackVersionMarker(meta.slug, meta.imageVersion);
+    }
 
     const inOwnImages = path.resolve(zstSource).startsWith(path.resolve(imagesDir));
     if (inOwnImages) {
@@ -2325,6 +2374,16 @@ foreach ($p in $procs) {
     if (!imagePath || !fs.existsSync(imagePath)) {
       const installed = this.findInstalledBaseDisk(examId, userDataDir);
       if (installed) imagePath = installed;
+    }
+    if (imagePath && fs.existsSync(imagePath) && this._isPackImageOutdated(meta, imagePath)) {
+      this._log(`Outdated image detected for ${meta.id} (expected ${meta.imageVersion}); removing old image so fresh copy downloads`);
+      try { await this.deletePack(meta.id, userDataDir); } catch (_) {}
+      this.safeUnlink(this._getPackVersionMarkerPath(meta.slug));
+      try {
+        const stateDir = this.getSandboxStateDir();
+        this.safeUnlink(path.join(stateDir, `os_${meta.id}.qcow2`));
+      } catch (_) {}
+      throw new Error(`${meta.title || meta.id} imajı yenilənib (nmtui/NetworkManager daxil). Köhnə imaj silindi — zəhmət olmasa yenidən "Endir" düyməsini basın.`);
     }
     if (!imagePath || !fs.existsSync(imagePath)) {
       const zstCandidate = this.findLocalZstArchive(examId, userDataDir);

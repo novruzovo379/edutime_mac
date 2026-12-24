@@ -287,12 +287,19 @@ function setTaskbarVisibility(visible) {
 }
 
 function ensureExplorerRunning() {
+  if (process.platform !== 'win32') return;
   exec('tasklist /FI "IMAGENAME eq explorer.exe" /NH', (_err, stdout) => {
     if (!stdout || !stdout.toLowerCase().includes('explorer.exe')) {
       try {
-        spawn('cmd.exe', ['/c', 'start', 'explorer.exe'], { detached: true, stdio: 'ignore' }).unref();
+        const child = spawn('cmd.exe', ['/c', 'start', 'explorer.exe'], { detached: true, stdio: 'ignore' });
+        if (child && typeof child.on === 'function') {
+          child.on('error', (e) => console.warn('[Lockdown] Explorer spawn error:', e.message));
+        }
+        if (child && typeof child.unref === 'function') child.unref();
         logDebug('[Lockdown] Explorer shell started via failsafe');
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[Lockdown] Explorer start error:', e.message);
+      }
     }
   });
 }
@@ -301,6 +308,7 @@ function ensureExplorerRunning() {
 // QAT 5: TASK MANAGER & KEYBOARD HOOK SYSTEM PROTECTIONS
 // ---------------------------------------------------------------------------
 function disableTaskManager() {
+  if (process.platform !== 'win32') return;
   // HARD-LOCK v3.1: DUAL registry policy (HKCU + HKLM). HKLM admin tələb edir -> uğursuzluq səssiz keçilir.
   try {
     const hives = [
@@ -321,6 +329,7 @@ function disableTaskManager() {
 }
 
 function enableTaskManager() {
+  if (process.platform !== 'win32') return;
   // HARD-LOCK v3.1: hər iki hive-dən silinir (boot + stopExamLockdown)
   try {
     const hives = [
@@ -624,6 +633,7 @@ function restoreSystemDefaults() {
 //   LowLevelHooksTimeout=2000 -> Windows hook-u tez "atmasın"
 // ---------------------------------------------------------------------------
 function applyRegistryHardening(enable) {
+  if (process.platform !== 'win32') return;
   try {
     if (enable) {
       exec('reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer" /v NoWinKeys /t REG_DWORD /d 1 /f', () => {});
@@ -645,7 +655,7 @@ process.on('SIGINT', () => { restoreSystemDefaults(); process.exit(); });
 process.on('SIGTERM', () => { restoreSystemDefaults(); process.exit(); });
 process.on('uncaughtException', (err) => {
   console.error('[Lockdown] Uncaught Exception:', err);
-  restoreSystemDefaults();
+  logDebug('[Lockdown] Uncaught Exception:', err?.stack || String(err));
 });
 process.on('unhandledRejection', (reason, promise) => {
   console.warn('[Lockdown] Unhandled Rejection at:', promise, 'reason:', reason);

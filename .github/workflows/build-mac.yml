@@ -31,21 +31,60 @@ jobs:
       - run: npm ci --omit=dev
       - run: npm install --no-save electron@33.2.1 electron-builder@25.1.8
       - run: npm run dist:mac
+      - name: Generate latest-mac.yml
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const version = require('./package.json').version;
+          const base = `EduTime-${version}-mac-arm64`;
+          const info = (file) => {
+            const buf = fs.readFileSync(file);
+            return {
+              size: buf.length,
+              sha512: crypto.createHash('sha512').update(buf).digest('base64'),
+            };
+          };
+          const zip = info(`dist/${base}.zip`);
+          const dmg = info(`dist/${base}.dmg`);
+          const yml = [
+            `version: ${version}`,
+            'files:',
+            `  - url: ${base}.zip`,
+            `    sha512: ${zip.sha512}`,
+            `    size: ${zip.size}`,
+            `  - url: ${base}.dmg`,
+            `    sha512: ${dmg.sha512}`,
+            `    size: ${dmg.size}`,
+            `path: ${base}.zip`,
+            `sha512: ${zip.sha512}`,
+            `releaseDate: '${new Date().toISOString()}'`,
+            '',
+          ].join('\n');
+          fs.writeFileSync('dist/latest-mac.yml', yml);
+          console.log(yml);
+          NODE
       - uses: actions/upload-artifact@v4
         with:
           name: EduTime-mac-arm64
           path: |
             dist/*.dmg
             dist/*.zip
+            dist/latest-mac.yml
       - name: Upload dmg to R2 CDN
         run: |
           VERSION=$(node -p "require('./package.json').version")
           curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
             --upload-file "dist/EduTime-${VERSION}-mac-arm64.dmg" \
-            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.9-mac-arm64.dmg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=139170002d92eca31927dcc800933b51dae05368352c7b2cdc6ee5ffe8452580"
+            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/EduTime-3.3.10-mac-arm64.dmg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T081210Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=47e305897bafb25791ec2acc558a03a41f0178f1892a1dc7aaa549eec710560d"
       - name: Upload zip to R2 CDN
         run: |
           VERSION=$(node -p "require('./package.json').version")
           curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
             --upload-file "dist/EduTime-${VERSION}-mac-arm64.zip" \
-            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.9-mac-arm64.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=202f8aefceb5b6ad6980c7179ddccade1945fcf7efa1476e2cef9c53e1fa3cad"
+            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/EduTime-3.3.10-mac-arm64.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T081210Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=571170305b9ec0f281356f593541dc5891a2d0b85141cd69dd9ddbf46149630a"
+      - name: Upload latest-mac.yml to R2 CDN
+        run: |
+          curl -fsS -X PUT -H "Content-Type: text/yaml; charset=utf-8" \
+            --upload-file "dist/latest-mac.yml" \
+            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/latest-mac.yml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T081211Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=1253e03dce8b87cd8ad2a97c9ea773480af43c37b06b296a4bf88224a47dad79"

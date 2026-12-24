@@ -21,8 +21,8 @@ const FALLBACK_MACOS_RUNTIME_MANIFEST = {
   arch: 'arm64',
   url: 'https://cdn.edutime.az/labs/runtime-macos-arm64-v1.zip',
   filename: 'runtime-macos-arm64-v1.zip',
-  size: 0,
-  sha256: '',
+  size: 33620843,
+  sha256: 'b7b799d4e3c92eab48640726d2c8d302b29563479c7b100508be491d0e39f25b',
   files: ['bin/qemu-system-x86_64', 'bin/qemu-system-aarch64', 'bin/qemu-img', 'bin/zstd']
 };
 const FALLBACK_RUNTIME_MANIFEST = {
@@ -91,11 +91,11 @@ const PACK_REGISTRY = [
     imageVersion: 'tools-v5',
     archiveSizeBytes: 1220508056,
     archiveSha256: '608A9D82424B9B39049A8F8D2C128B40B22C6BF7D8A76A4EEDAAE5AE9EBC80CB',
-    arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-arm64.qcow2.zst',
-    arm64ImageVersion: 'arm64-v1',
-    arm64SizeLabel: '1.30 GB',
-    arm64ArchiveSizeBytes: 1395505211,
-    arm64ArchiveSha256: 'D0D50E7D340C2D8C367EF272ACF4F230E1344462E2F1AC820F564E5E739F83F3',
+    arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-arm64-v2.qcow2.zst',
+    arm64ImageVersion: 'arm64-v2',
+    arm64SizeLabel: '1.25 GB',
+    arm64ArchiveSizeBytes: 1339842135,
+    arm64ArchiveSha256: 'A0A1A2ED97D01A6C615066D5F691A46DEE079353D95A1A48ED17CEC75054722E',
     practiceMode: true
   },
   {
@@ -2269,7 +2269,7 @@ foreach ($p in $procs) {
 
       if (child.stderr) {
         child.stderr.on('data', (buf) => {
-          stderrTail = (stderrTail + buf.toString('utf8')).slice(-800);
+          stderrTail = (stderrTail + buf.toString('utf8')).slice(-4000);
         });
       }
 
@@ -2282,19 +2282,24 @@ foreach ($p in $procs) {
 
       child.once('error', (err) => {
         clearTimeout(timer);
+        this._log(`QEMU spawn error: ${err?.message || err}`);
         this.lastVmError = err.message || 'QEMU işə düşmədi';
         if (!settled) {
           settled = true;
           reject(err);
         } else {
-          this.status = 'stopped';
-          this.vmProcess = null;
+          if (this.vmProcess === child) {
+            this.status = 'stopped';
+            this.vmProcess = null;
+          }
         }
       });
 
-      child.once('exit', (code) => {
+      child.once('exit', (code, signal) => {
         clearTimeout(timer);
-        const msg = stderrTail.trim() || `QEMU dayandı (exit code ${code})`;
+        const stderrText = stderrTail.trim();
+        const msg = stderrText || `QEMU dayandı (exit code ${code}, signal ${signal || 'none'})`;
+        this._log(`QEMU exited: code=${code} signal=${signal || 'none'} stderr=${stderrText || '(empty)'}`);
         if (!settled) {
           settled = true;
           reject(new Error(msg));
@@ -2302,8 +2307,10 @@ foreach ($p in $procs) {
           if (this.status === 'running') {
             this.lastVmError = msg;
           }
-          this.status = 'stopped';
-          this.vmProcess = null;
+          if (this.vmProcess === child) {
+            this.status = 'stopped';
+            this.vmProcess = null;
+          }
         }
       });
     });
@@ -2322,6 +2329,19 @@ foreach ($p in $procs) {
   }
 
   async prepareAndStartLab(options = {}) {
+    while (this._prepareStartPromise) {
+      try { await this._prepareStartPromise; } catch (_) {}
+    }
+    const run = this._prepareAndStartLabUnlocked(options);
+    this._prepareStartPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this._prepareStartPromise === run) this._prepareStartPromise = null;
+    }
+  }
+
+  async _prepareAndStartLabUnlocked(options = {}) {
     if (this._stoppingPromise) {
       try { await this._stoppingPromise; } catch (_) {}
     }
@@ -2490,17 +2510,17 @@ foreach ($p in $procs) {
     if (baseDiskPath.endsWith('.qcow2')) {
       if (isSandbox) {
         const persistentOverlay = await this.createOrReusePersistentOverlay(qemuPath, baseDiskPath, meta.id);
-        if (persistentOverlay) {
-          bootDiskPath = persistentOverlay;
+        if (!persistentOverlay) {
+          throw new Error(`${meta.title || meta.id} üçün sandbox overlay diski yaradıla bilmədi.`);
         }
+        bootDiskPath = persistentOverlay;
       } else {
         const overlay = await this.createSessionOverlay(qemuPath, baseDiskPath, userDataDir);
-        if (overlay) {
-          bootDiskPath = overlay;
-          this.activeOverlayPath = overlay;
-        } else if (K8S_MOCK_IDS.includes(meta.id)) {
+        if (!overlay) {
           throw new Error(`${meta.title || meta.id} üçün təmiz sessiya overlay diski yaradıla bilmədi.`);
         }
+        bootDiskPath = overlay;
+        this.activeOverlayPath = overlay;
       }
     } else if (K8S_MOCK_IDS.includes(meta.id)) {
       throw new Error(`${meta.title || meta.id} üçün qcow2 əsas disk tələb olunur.`);

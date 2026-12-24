@@ -2149,10 +2149,11 @@ function createWindow() {
 
     // Strict Ctrl whitelist
     if (isCtrl) {
-      const isCopyOrPaste =
+      const isCopyPasteOrCut =
         key === 'c' || code === 'keyc' ||
-        key === 'v' || code === 'keyv';
-      if (isLabExamMode && isCopyOrPaste) {
+        key === 'v' || code === 'keyv' ||
+        key === 'x' || code === 'keyx';
+      if (isLabExamMode && isCopyPasteOrCut) {
         return;
       }
       event.preventDefault();

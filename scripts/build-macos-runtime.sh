@@ -16,6 +16,7 @@ echo "QEMU_PREFIX=$QEMU_PREFIX ZSTD_PREFIX=$ZSTD_PREFIX STAGE=$STAGE"
 echo "[2/8] Copying binaries..."
 mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/share/qemu"
 cp -L "$QEMU_PREFIX/bin/qemu-system-x86_64" "$STAGE/bin/qemu-system-x86_64"
+cp -L "$QEMU_PREFIX/bin/qemu-system-aarch64" "$STAGE/bin/qemu-system-aarch64"
 cp -L "$QEMU_PREFIX/bin/qemu-img" "$STAGE/bin/qemu-img"
 cp -L "$ZSTD_PREFIX/bin/zstd" "$STAGE/bin/zstd"
 
@@ -41,6 +42,7 @@ fi
 echo "[5/8] Bundling dynamic libraries..."
 dylibbundler -od -b \
   -x "$STAGE/bin/qemu-system-x86_64" \
+  -x "$STAGE/bin/qemu-system-aarch64" \
   -x "$STAGE/bin/qemu-img" \
   -x "$STAGE/bin/zstd" \
   -d "$STAGE/lib" \
@@ -71,6 +73,7 @@ echo "Signing done."
 echo "[8/8] Smoke tests and packaging..."
 export DYLD_LIBRARY_PATH="$STAGE/lib"
 "$STAGE/bin/qemu-system-x86_64" --version
+"$STAGE/bin/qemu-system-aarch64" --version
 "$STAGE/bin/qemu-img" --version
 "$STAGE/bin/zstd" --version
 unset DYLD_LIBRARY_PATH
@@ -96,6 +99,7 @@ cat > "$MANIFEST_PATH" <<JSON
   "sha256": "${SHA}",
   "files": [
     "bin/qemu-system-x86_64",
+    "bin/qemu-system-aarch64",
     "bin/qemu-img",
     "bin/zstd"
   ],

@@ -42,10 +42,10 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
             --upload-file "dist/EduTime-${VERSION}-mac-arm64.dmg" \
-            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.8-mac-arm64.dmg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T191425Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=6eb02474a9a06a13842ed1be499a39019c2d1bb8ce32bb5b107c2ea8bc45ec31"
+            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.9-mac-arm64.dmg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=139170002d92eca31927dcc800933b51dae05368352c7b2cdc6ee5ffe8452580"
       - name: Upload zip to R2 CDN
         run: |
           VERSION=$(node -p "require('./package.json').version")
           curl -fsS -X PUT -H "Content-Type: application/octet-stream" \
             --upload-file "dist/EduTime-${VERSION}-mac-arm64.zip" \
-            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.8-mac-arm64.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T191425Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=75d701a7bb8fb485abd3c96aaee4bf41b5408c90982d6a10bea2c9e8081e3192"
+            "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/mac/EduTime-3.3.9-mac-arm64.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=202f8aefceb5b6ad6980c7179ddccade1945fcf7efa1476e2cef9c53e1fa3cad"

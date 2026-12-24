@@ -1151,7 +1151,7 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
   const rawUrl = String(options?.url || '').trim();
   const url = (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
     ? meta.url
-    : (rawUrl || meta.url);
+    : (meta.guestArch === 'arm64' ? meta.url : (rawUrl || meta.url));
   const sendProgress = (payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('edutime:download-progress', { ...(payload || {}), examId: meta.id });

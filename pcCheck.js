@@ -123,10 +123,15 @@ function findLocalHypervisorPaths(extraUserDataDir = '') {
   const localAppRoot = process.platform === 'win32'
     ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'EduTime')
     : path.join(os.homedir(), '.edutime');
-  const runtimeQemu = path.join(localAppRoot, 'runtime', 'qemu-system-x86_64.exe');
-  const runtimeNestedQemu = path.join(localAppRoot, 'runtime', 'qemu', 'qemu-system-x86_64.exe');
+  const isMac = process.platform === 'darwin';
+  const runtimeQemu = isMac
+    ? path.join(localAppRoot, 'runtime', 'bin', 'qemu-system-x86_64')
+    : path.join(localAppRoot, 'runtime', 'qemu-system-x86_64.exe');
+  const runtimeNestedQemu = isMac
+    ? path.join(localAppRoot, 'runtime', 'qemu-system-x86_64')
+    : path.join(localAppRoot, 'runtime', 'qemu', 'qemu-system-x86_64.exe');
   const userDataQemu = extraUserDataDir
-    ? path.join(extraUserDataDir, 'qemu', 'qemu-system-x86_64.exe')
+    ? path.join(extraUserDataDir, 'qemu', isMac ? 'qemu-system-x86_64' : 'qemu-system-x86_64.exe')
     : '';
   const candidates = {
     vboxManage: [
@@ -136,8 +141,10 @@ function findLocalHypervisorPaths(extraUserDataDir = '') {
     qemu: [
       runtimeQemu,
       runtimeNestedQemu,
-      path.join(process.resourcesPath || '', 'qemu', 'qemu-system-x86_64.exe'),
+      path.join(process.resourcesPath || '', 'qemu', isMac ? 'qemu-system-x86_64' : 'qemu-system-x86_64.exe'),
       userDataQemu,
+      isMac ? '/opt/homebrew/bin/qemu-system-x86_64' : '',
+      isMac ? '/usr/local/bin/qemu-system-x86_64' : '',
       'C:\\Program Files\\qemu\\qemu-system-x86_64.exe'
     ].filter(Boolean),
     vmware: [
@@ -262,12 +269,14 @@ async function runPcCheck(screen, options = {}) {
   const diskTotalGB = Math.round((diskTotalBytes / (1024 ** 3)) * 10) / 10;
 
   // On Windows 11 with Hyper-V/WSL2 active, VirtualizationFirmwareEnabled may read false while HypervisorPresent is true
+  const isMacHost = process.platform === 'darwin';
   const firmwareEnabled = Boolean(wmi?.vtFirmware);
   const hypervisorPresent = Boolean(wmi?.hypervisorPresent);
-  const virtualizationEnabled = process.platform === 'win32'
-    ? (wmi ? (firmwareEnabled || hypervisorPresent) : null)
-    : null;
+  const virtualizationEnabled = isMacHost
+    ? true
+    : (process.platform === 'win32' ? (wmi ? (firmwareEnabled || hypervisorPresent) : null) : null);
 
+  const archSupported = isMacHost ? (arch === 'arm64' || arch === 'x64') : arch === 'x64';
   const hypervisor = findLocalHypervisorPaths();
   const cameraCount = Number(wmi?.cameraCount ?? 0);
   const micCount = Number(wmi?.audioEndpointCount ?? 0);
@@ -306,7 +315,7 @@ async function runPcCheck(screen, options = {}) {
     {
       id: 'arch_cpu',
       title: 'Prosessor (x64 & Nüvə)',
-      status: arch !== 'x64' || cpuCores < minCpuCores ? 'fail' : (cpuCores < 4 ? 'warn' : 'pass'),
+      status: !archSupported || cpuCores < minCpuCores ? 'fail' : (cpuCores < 4 ? 'warn' : 'pass'),
       requiredForLockdown: false,
       requiredForLab: true,
       detail: `${cpuCores} nüvə (${arch}) — ${cpuModel || 'CPU'}`
@@ -332,18 +341,22 @@ async function runPcCheck(screen, options = {}) {
     {
       id: 'virtualization',
       title: 'BIOS Virtuallaşdırma (VT-x / AMD-V)',
-      status: virtualizationEnabled === true
+      status: isMacHost ? 'pass' : (virtualizationEnabled === true
         ? (hypervisorPresent ? 'pass' : 'warn')
-        : (virtualizationEnabled === false ? 'fail' : 'warn'),
+        : (virtualizationEnabled === false ? 'fail' : 'warn')),
       requiredForLockdown: false,
       requiredForLab: true,
-      detail: virtualizationEnabled === true
-        ? (hypervisorPresent
-            ? 'Aktivdir (Hyper-V / WHPX aktiv)'
-            : 'BIOS VT-x aktivdir, lakin Windows Hypervisor Platform (WHPX) deaktivdir (yavaş TCG rejimi)')
-        : (virtualizationEnabled === false
-            ? 'BIOS-da Virtualization (VT-x / AMD-V) bağlıdır — aktivləşdirin'
-            : 'Yoxlanıla bilmədi')
+      detail: isMacHost
+        ? (arch === 'arm64'
+            ? 'Apple Silicon — QEMU TCG emulyasiya rejimi'
+            : 'Intel Mac — HVF hardware virtualization')
+        : (virtualizationEnabled === true
+            ? (hypervisorPresent
+                ? 'Aktivdir (Hyper-V / WHPX aktiv)'
+                : 'BIOS VT-x aktivdir, lakin Windows Hypervisor Platform (WHPX) deaktivdir (yavaş TCG rejimi)')
+            : (virtualizationEnabled === false
+                ? 'BIOS-da Virtualization (VT-x / AMD-V) bağlıdır — aktivləşdirin'
+                : 'Yoxlanıla bilmədi'))
     },
     {
       id: 'network',
@@ -390,7 +403,7 @@ async function runPcCheck(screen, options = {}) {
     virtualization: {
       enabled: virtualizationEnabled,
       firmwareEnabled,
-      hypervisorPresent,
+      hypervisorPresent: isMacHost ? true : hypervisorPresent,
       whpxMissing: process.platform === 'win32' && Boolean(wmi) && !hypervisorPresent,
       ...hypervisor
     },

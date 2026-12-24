@@ -15,6 +15,16 @@ try {
 } catch (_) {}
 
 const RUNTIME_MANIFEST_URL = 'https://cdn.edutime.az/labs/runtime-manifest.json';
+const MACOS_RUNTIME_MANIFEST_URL = 'https://cdn.edutime.az/labs/runtime-macos-arm64.json';
+const FALLBACK_MACOS_RUNTIME_MANIFEST = {
+  version: '1.0.0',
+  arch: 'arm64',
+  url: 'https://cdn.edutime.az/labs/runtime-macos-arm64-v1.zip',
+  filename: 'runtime-macos-arm64-v1.zip',
+  size: 0,
+  sha256: '',
+  files: ['bin/qemu-system-x86_64', 'bin/qemu-system-aarch64', 'bin/qemu-img', 'bin/zstd']
+};
 const FALLBACK_RUNTIME_MANIFEST = {
   version: '1.0.0',
   url: 'https://cdn.edutime.az/labs/runtime-win64-v1.zip',
@@ -78,6 +88,10 @@ const PACK_REGISTRY = [
     desc: 'Rocky Linux 9 · 17 Modul / 400 Sual (Avtomatik Yoxlama)',
     sizeLabel: '996 MB',
     url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa.qcow2.zst',
+    arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-arm64.qcow2.zst',
+    arm64SizeLabel: '1.30 GB',
+    arm64ArchiveSizeBytes: 1395505211,
+    arm64ArchiveSha256: 'D0D50E7D340C2D8C367EF272ACF4F230E1344462E2F1AC820F564E5E739F83F3',
     practiceMode: true
   },
   {
@@ -158,29 +172,42 @@ const PACK_REGISTRY = [
   }
 ];
 
+function applyHostPackOverrides(pack) {
+  if (!pack) return pack;
+  if (process.platform === 'darwin' && process.arch === 'arm64' && pack.arm64Url) {
+    return {
+      ...pack,
+      url: pack.arm64Url,
+      sizeLabel: pack.arm64SizeLabel || pack.sizeLabel,
+      guestArch: 'arm64'
+    };
+  }
+  return pack;
+}
+
 function resolvePackMeta(examId) {
   const norm = String(examId || 'rhcsa-1').toLowerCase().trim();
   const byId = PACK_REGISTRY.find((p) => p.id === norm);
-  if (byId) return byId;
+  if (byId) return applyHostPackOverrides(byId);
   if (norm === 'cks' || norm === 'cks-exam' || norm === 'cks-mock-01') {
-    return PACK_REGISTRY.find((p) => p.id === 'cks-exam');
+    return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'cks-exam'));
   }
   if (norm === 'cka' || norm === 'cka-exam' || norm === 'cka-mock-01') {
-    return PACK_REGISTRY.find((p) => p.id === 'cka-exam');
+    return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'cka-exam'));
   }
   if (norm === 'ckad' || norm === 'ckad-exam' || norm === 'ckad-mock-01') {
-    return PACK_REGISTRY.find((p) => p.id === 'ckad-exam');
+    return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'ckad-exam'));
   }
-  if (norm.startsWith('docker')) return PACK_REGISTRY.find((p) => p.id === 'docker');
+  if (norm.startsWith('docker')) return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'docker'));
   if (norm.startsWith('cka') || norm.startsWith('ckad') || norm.includes('k8s')) {
-    return PACK_REGISTRY.find((p) => p.id === 'exam-tasks-k8s');
+    return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'exam-tasks-k8s'));
   }
   if (norm.includes('exam-tasks-rhcsa') || norm.includes('tasks-rhcsa')) {
-    return PACK_REGISTRY.find((p) => p.id === 'exam-tasks-rhcsa');
+    return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'exam-tasks-rhcsa'));
   }
-  if (norm.includes('2')) return PACK_REGISTRY.find((p) => p.id === 'rhcsa-2');
-  if (norm.includes('3')) return PACK_REGISTRY.find((p) => p.id === 'rhcsa-3');
-  return PACK_REGISTRY.find((p) => p.id === 'rhcsa-1');
+  if (norm.includes('2')) return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'rhcsa-2'));
+  if (norm.includes('3')) return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'rhcsa-3'));
+  return applyHostPackOverrides(PACK_REGISTRY.find((p) => p.id === 'rhcsa-1'));
 }
 
 function sha256File(filePath) {
@@ -498,7 +525,8 @@ class LocalLabOrchestrator {
   }
 
   listPacksStatus(userDataDir) {
-    return PACK_REGISTRY.map((p) => {
+    return PACK_REGISTRY.map((rawPack) => {
+      const p = applyHostPackOverrides(rawPack);
       const diskPath = this.findInstalledBaseDisk(p.id, userDataDir);
       const localZstPath = !diskPath ? this.findLocalZstArchive(p.id, userDataDir) : '';
       let sizeBytes = 0;
@@ -522,13 +550,22 @@ class LocalLabOrchestrator {
 
   getBundledZstdPath() {
     const rt = this.getRuntimeDir();
-    const candidates = [
-      path.join(rt, 'zstd.exe'),
-      path.join(rt, 'bin', 'zstd.exe'),
-      path.join(process.resourcesPath || '', 'bin', 'zstd.exe'),
-      path.join(__dirname, 'bin', 'zstd.exe'),
-      'C:\\Program Files\\zstd\\zstd.exe'
-    ];
+    const candidates = process.platform === 'darwin'
+      ? [
+          path.join(rt, 'bin', 'zstd'),
+          path.join(rt, 'zstd'),
+          path.join(process.resourcesPath || '', 'bin', 'zstd'),
+          path.join(__dirname, 'bin', 'zstd'),
+          '/opt/homebrew/bin/zstd',
+          '/usr/local/bin/zstd'
+        ]
+      : [
+          path.join(rt, 'zstd.exe'),
+          path.join(rt, 'bin', 'zstd.exe'),
+          path.join(process.resourcesPath || '', 'bin', 'zstd.exe'),
+          path.join(__dirname, 'bin', 'zstd.exe'),
+          'C:\\Program Files\\zstd\\zstd.exe'
+        ];
     for (const p of candidates) {
       try {
         if (p && fs.existsSync(p) && fs.statSync(p).size > 1024) return p;
@@ -539,10 +576,17 @@ class LocalLabOrchestrator {
 
   getRuntimeQemuPath() {
     const rt = this.getRuntimeDir();
-    const candidates = [
-      path.join(rt, 'qemu-system-x86_64.exe'),
-      path.join(rt, 'qemu', 'qemu-system-x86_64.exe')
-    ];
+    const candidates = process.platform === 'darwin'
+      ? [
+          path.join(rt, 'bin', 'qemu-system-x86_64'),
+          path.join(rt, 'qemu-system-x86_64'),
+          '/opt/homebrew/bin/qemu-system-x86_64',
+          '/usr/local/bin/qemu-system-x86_64'
+        ]
+      : [
+          path.join(rt, 'qemu-system-x86_64.exe'),
+          path.join(rt, 'qemu', 'qemu-system-x86_64.exe')
+        ];
     for (const p of candidates) {
       try {
         if (p && fs.existsSync(p) && fs.statSync(p).size > 1024) return p;
@@ -551,8 +595,73 @@ class LocalLabOrchestrator {
     return '';
   }
 
+  getRuntimeQemuAarch64Path() {
+    const rt = this.getRuntimeDir();
+    const candidates = process.platform === 'darwin'
+      ? [
+          path.join(rt, 'bin', 'qemu-system-aarch64'),
+          path.join(rt, 'qemu-system-aarch64'),
+          '/opt/homebrew/bin/qemu-system-aarch64',
+          '/usr/local/bin/qemu-system-aarch64'
+        ]
+      : [
+          path.join(rt, 'qemu-system-aarch64.exe'),
+          path.join(rt, 'qemu', 'qemu-system-aarch64.exe')
+        ];
+    for (const p of candidates) {
+      try {
+        if (p && fs.existsSync(p) && fs.statSync(p).size > 1024) return p;
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  getArm64FirmwarePaths(qemuPath) {
+    const rt = this.getRuntimeDir();
+    const qemuDir = qemuPath ? path.dirname(qemuPath) : '';
+    const shareDirs = [
+      qemuDir ? path.resolve(qemuDir, '..', 'share', 'qemu') : '',
+      path.join(rt, 'share', 'qemu'),
+      '/opt/homebrew/share/qemu',
+      '/usr/local/share/qemu',
+      '/usr/share/AAVMF'
+    ].filter(Boolean);
+    const codeNames = ['edk2-aarch64-code.fd', 'AAVMF_CODE.fd'];
+    const varsNames = ['edk2-aarch64-vars.fd', 'edk2-arm-vars.fd', 'AAVMF_VARS.fd'];
+    let codeFd = '';
+    let varsFd = '';
+    for (const dir of shareDirs) {
+      if (!codeFd) {
+        for (const name of codeNames) {
+          const p = path.join(dir, name);
+          try { if (fs.existsSync(p) && fs.statSync(p).size > 1024 * 1024) { codeFd = p; break; } } catch (_) {}
+        }
+      }
+      if (!varsFd) {
+        for (const name of varsNames) {
+          const p = path.join(dir, name);
+          try { if (fs.existsSync(p) && fs.statSync(p).size > 1024 * 1024) { varsFd = p; break; } } catch (_) {}
+        }
+      }
+      if (codeFd && varsFd) break;
+    }
+    return { codeFd, varsFd };
+  }
+
   getRuntimePythonPath() {
     const rt = this.getRuntimeDir();
+    if (process.platform === 'darwin') {
+      const candidates = [
+        path.join(rt, 'python', 'bin', 'python3'),
+        path.join(rt, 'python', 'python3')
+      ];
+      for (const p of candidates) {
+        try {
+          if (p && fs.existsSync(p) && fs.statSync(p).size > 1024) return p;
+        } catch (_) {}
+      }
+      return '';
+    }
     const candidates = [
       path.join(rt, 'python', 'python.exe'),
       path.join(rt, 'python.exe')
@@ -593,17 +702,23 @@ class LocalLabOrchestrator {
   getRuntimeStatus() {
     const runtimeDir = this.getRuntimeDir();
     const imagesDir = this.getImagesDir();
+    const isMac = process.platform === 'darwin';
     const qemuPath = this.getRuntimeQemuPath() || pcCheck.findLocalHypervisorPaths().qemuPath;
     const zstdPath = this.getBundledZstdPath();
     const pythonPath = this.getRuntimePythonPath();
     const meta = this.readInstalledRuntimeMeta();
     const pyMeta = this.readInstalledPythonMeta();
-    const installed = Boolean(qemuPath && zstdPath && pythonPath);
-    const totalExpected = Number(FALLBACK_RUNTIME_MANIFEST.size || 0) + Number(FALLBACK_RUNTIME_MANIFEST.python?.size || 0);
+    const installed = isMac ? Boolean(qemuPath && zstdPath) : Boolean(qemuPath && zstdPath && pythonPath);
+    const macManifest = FALLBACK_MACOS_RUNTIME_MANIFEST;
+    const totalExpected = isMac
+      ? Number(macManifest.size || 0)
+      : Number(FALLBACK_RUNTIME_MANIFEST.size || 0) + Number(FALLBACK_RUNTIME_MANIFEST.python?.size || 0);
     return {
       installed,
       ready: installed,
-      version: meta?.version || (installed ? FALLBACK_RUNTIME_MANIFEST.version : ''),
+      platform: process.platform,
+      arch: process.arch,
+      version: meta?.version || (installed ? (isMac ? macManifest.version : FALLBACK_RUNTIME_MANIFEST.version) : ''),
       pythonVersion: pyMeta?.version || (pythonPath ? FALLBACK_RUNTIME_MANIFEST.python?.version : ''),
       sha256: meta?.sha256 || '',
       runtimeDir,
@@ -611,11 +726,26 @@ class LocalLabOrchestrator {
       qemuPath,
       zstdPath,
       pythonPath,
-      expectedSizeMB: Math.round((totalExpected / (1024 * 1024)) * 10) / 10
+      expectedSizeMB: totalExpected > 0 ? Math.round((totalExpected / (1024 * 1024)) * 10) / 10 : 0
     };
   }
 
   async fetchRuntimeManifest() {
+    if (process.platform === 'darwin') {
+      try {
+        const remote = await fetchJson(MACOS_RUNTIME_MANIFEST_URL, 6000);
+        if (remote && remote.url) {
+          return {
+            version: String(remote.version || FALLBACK_MACOS_RUNTIME_MANIFEST.version),
+            url: String(remote.url),
+            filename: String(remote.filename || FALLBACK_MACOS_RUNTIME_MANIFEST.filename),
+            size: Number(remote.size || FALLBACK_MACOS_RUNTIME_MANIFEST.size),
+            sha256: String(remote.sha256 || '').toLowerCase()
+          };
+        }
+      } catch (_) {}
+      return { ...FALLBACK_MACOS_RUNTIME_MANIFEST };
+    }
     try {
       const remote = await fetchJson(RUNTIME_MANIFEST_URL, 6000);
       if (remote && remote.url && remote.sha256) {
@@ -645,6 +775,18 @@ class LocalLabOrchestrator {
 
   async _extractZip(zipPath, targetDir) {
     fs.mkdirSync(targetDir, { recursive: true });
+    if (process.platform === 'darwin') {
+      await new Promise((resolve, reject) => {
+        execFile('/usr/bin/ditto', ['-x', '-k', zipPath, targetDir], { timeout: 300000 }, (err, _out, stderr) => {
+          if (!err) return resolve();
+          execFile('/usr/bin/unzip', ['-q', '-o', zipPath, '-d', targetDir], { timeout: 300000 }, (err2, _out2, stderr2) => {
+            if (err2) return reject(new Error(stderr2 || stderr || err2.message));
+            resolve();
+          });
+        });
+      });
+      return;
+    }
     // Prefer built-in Windows 10/11 tar.exe (libarchive handles .zip quickly)
     try {
       await new Promise((resolve, reject) => {
@@ -778,7 +920,142 @@ class LocalLabOrchestrator {
     return !remoteSha || String(installedMeta.sha256 || '').toLowerCase() === remoteSha;
   }
 
+  _prepareMacRuntimePermissions(runtimeDir) {
+    try {
+      const walk = (dir) => {
+        let entries = [];
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+        for (const ent of entries) {
+          const full = path.join(dir, ent.name);
+          if (ent.isDirectory()) {
+            walk(full);
+          } else if (ent.isFile()) {
+            const lower = ent.name.toLowerCase();
+            if (lower.endsWith('.dylib') || lower.endsWith('.so') || full.includes(`${path.sep}bin${path.sep}`) || lower === 'qemu-system-x86_64' || lower === 'qemu-img' || lower === 'zstd') {
+              try { fs.chmodSync(full, 0o755); } catch (_) {}
+            }
+          }
+        }
+      };
+      walk(runtimeDir);
+    } catch (_) {}
+    try {
+      execFile('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', runtimeDir], { timeout: 15000 }, () => {});
+    } catch (_) {}
+  }
+
+  async _doEnsureDarwinRuntimeInstalled(onStatus) {
+    const runtimeDir = this.getRuntimeDir();
+    const localRoot = this.getLocalEduTimeDir();
+    fs.mkdirSync(localRoot, { recursive: true });
+    fs.mkdirSync(this.getImagesDir(), { recursive: true });
+
+    const emit = (payload) => {
+      if (typeof onStatus === 'function') {
+        try { onStatus(payload); } catch (_) {}
+      }
+    };
+
+    if (process.arch !== 'arm64') {
+      const reason = 'macOS Intel (x64) üçün QEMU runtime hələ hazırlanmayıb. Apple Silicon (M1/M2/M3/M4) lazımdır.';
+      emit({ status: 'error', phase: 'runtime_error', percent: 0, message: reason });
+      return { ready: false, runtimeDir, qemuPath: '', zstdPath: '', pythonPath: '', reason };
+    }
+
+    const manifest = await this.fetchRuntimeManifest();
+    const existingQemu = this.getRuntimeQemuPath();
+    const existingZstd = this.getBundledZstdPath();
+    const installedMeta = this.readInstalledRuntimeMeta();
+
+    const baseUpToDate = Boolean(existingQemu && existingZstd) &&
+      (!manifest || !manifest.version || this._isMetaUpToDate(installedMeta, manifest));
+
+    if (baseUpToDate) {
+      this._prepareMacRuntimePermissions(runtimeDir);
+      return {
+        ready: true,
+        source: 'cached',
+        version: installedMeta?.version || manifest.version || '1.0.0',
+        runtimeDir,
+        qemuPath: existingQemu,
+        zstdPath: existingZstd,
+        pythonPath: this.getRuntimePythonPath()
+      };
+    }
+
+    const activeManifest = manifest;
+    if (!activeManifest || !activeManifest.url) {
+      throw new Error('macOS QEMU runtime manifest-i tapılmadı.');
+    }
+
+    const stagingDir = path.join(localRoot, 'runtime.tmp');
+    const zipDest = await this._downloadVerifyAndStageZip({
+      pkgManifest: activeManifest,
+      label: 'macOS QEMU + zstd runtime',
+      localRoot,
+      stagingDir,
+      emit
+    });
+
+    const qemuCandidates = [
+      path.join(stagingDir, 'bin', 'qemu-system-x86_64'),
+      path.join(stagingDir, 'qemu-system-x86_64')
+    ];
+    const zstdCandidates = [
+      path.join(stagingDir, 'bin', 'zstd'),
+      path.join(stagingDir, 'zstd')
+    ];
+    const stagedQemu = qemuCandidates.find((p) => fs.existsSync(p)) || '';
+    const stagedZstd = zstdCandidates.find((p) => fs.existsSync(p)) || '';
+    if (!stagedQemu || !stagedZstd) {
+      try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
+      throw new Error('Runtime arxivində bin/qemu-system-x86_64 və ya bin/zstd tapılmadı.');
+    }
+
+    this._prepareMacRuntimePermissions(stagingDir);
+    this._swapDirectoryAtomically(stagingDir, runtimeDir, path.join(localRoot, 'runtime.old'));
+    this._prepareMacRuntimePermissions(runtimeDir);
+    try {
+      fs.writeFileSync(
+        this.getRuntimeMetaPath(),
+        JSON.stringify({
+          version: activeManifest.version || '1.0.0',
+          sha256: activeManifest.sha256 || '',
+          size: activeManifest.size || 0,
+          arch: 'arm64',
+          platform: 'darwin',
+          installedAt: new Date().toISOString()
+        }, null, 2),
+        'utf8'
+      );
+    } catch (_) {}
+    MultiThreadDownloader.cleanupFiles(zipDest);
+
+    const finalQemu = this.getRuntimeQemuPath();
+    const finalZstd = this.getBundledZstdPath();
+
+    emit({
+      status: 'completed',
+      phase: 'runtime_ready',
+      percent: 100,
+      message: 'macOS QEMU + zstd runtime hazırdır!'
+    });
+
+    return {
+      ready: true,
+      source: 'downloaded',
+      version: activeManifest.version || '1.0.0',
+      runtimeDir,
+      qemuPath: finalQemu,
+      zstdPath: finalZstd,
+      pythonPath: this.getRuntimePythonPath()
+    };
+  }
+
   async _doEnsureRuntimeInstalled(onStatus) {
+    if (process.platform === 'darwin') {
+      return this._doEnsureDarwinRuntimeInstalled(onStatus);
+    }
     const runtimeDir = this.getRuntimeDir();
     const localRoot = this.getLocalEduTimeDir();
     fs.mkdirSync(localRoot, { recursive: true });
@@ -1856,11 +2133,44 @@ foreach ($p in $procs) {
     });
   }
 
-  _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode, extraDisks = []) {
-    const machineArg = accelMode === 'whpx' ? 'pc,hpet=off' : 'pc';
-    const accelArgs = accelMode === 'whpx'
-      ? ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'Nehalem']
-      : ['-accel', 'tcg,thread=multi', '-cpu', 'Nehalem'];
+  _spawnQemu(qemuPath, diskPath, ramMb, cpus, accelMode, extraDisks = [], guestArch = 'x86_64') {
+    const isMac = process.platform === 'darwin';
+    const isArm64Guest = guestArch === 'arm64';
+    const isWhpx = accelMode === 'whpx';
+    const isHvf = accelMode === 'hvf';
+    const machineArg = isArm64Guest ? 'virt' : (isWhpx ? 'pc,hpet=off' : 'pc');
+    let accelArgs;
+    if (isArm64Guest) {
+      if (isHvf) {
+        accelArgs = ['-accel', 'hvf', '-cpu', 'host'];
+      } else {
+        accelArgs = ['-accel', 'tcg,thread=multi', '-cpu', 'max'];
+      }
+    } else if (isWhpx) {
+      accelArgs = ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'Nehalem'];
+    } else if (isHvf) {
+      accelArgs = ['-accel', 'hvf', '-cpu', 'host'];
+    } else {
+      accelArgs = ['-accel', 'tcg,thread=multi', '-cpu', 'Nehalem'];
+    }
+
+    const firmwareArgs = [];
+    if (isArm64Guest) {
+      const { codeFd, varsFd } = this.getArm64FirmwarePaths(qemuPath);
+      if (!codeFd || !varsFd) {
+        return Promise.reject(new Error('ARM64 UEFI firmware (edk2-aarch64-code.fd / edk2-aarch64-vars.fd) tapılmadı.'));
+      }
+      const varsCopyDir = path.join(this.getImagesDir(), '_efi');
+      fs.mkdirSync(varsCopyDir, { recursive: true });
+      const varsCopyPath = path.join(varsCopyDir, 'edk2-aarch64-vars.fd');
+      if (!fs.existsSync(varsCopyPath) || fs.statSync(varsCopyPath).size < 1024 * 1024) {
+        fs.copyFileSync(varsFd, varsCopyPath);
+      }
+      firmwareArgs.push(
+        '-drive', `if=pflash,format=raw,readonly=on,file=${codeFd}`,
+        '-drive', `if=pflash,format=raw,file=${varsCopyPath}`
+      );
+    }
 
     const extraDriveArgs = [];
     for (const d of (Array.isArray(extraDisks) ? extraDisks : [])) {
@@ -1869,11 +2179,20 @@ foreach ($p in $procs) {
       }
     }
 
+    const qemuDir = path.dirname(qemuPath);
+    const macDataDir = isMac ? path.resolve(qemuDir, '..', 'share', 'qemu') : '';
+    const macModuleDir = isMac ? path.resolve(qemuDir, '..', 'lib', 'qemu') : '';
+    const dataArgs = (macDataDir && fs.existsSync(path.join(macDataDir, 'bios-256k.bin')))
+      ? ['-L', macDataDir]
+      : [];
+
     const args = [
       '-machine', machineArg,
       '-m', String(ramMb),
       '-smp', String(cpus),
       ...accelArgs,
+      ...dataArgs,
+      ...firmwareArgs,
       '-drive', `file=${diskPath},format=${diskPath.endsWith('.qcow2') ? 'qcow2' : 'raw'},if=virtio`,
       ...extraDriveArgs,
       '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5055-:5055,hostfwd=tcp:127.0.0.1:5056-:5056,hostfwd=tcp:127.0.0.1:8088-:80,hostfwd=tcp:127.0.0.1:9095-:9095,hostfwd=tcp:127.0.0.1:6080-:6080,hostfwd=tcp:127.0.0.1:6081-:6081,hostfwd=tcp:127.0.0.1:18080-:8080,hostfwd=tcp:127.0.0.1:13000-:3000,hostfwd=tcp:127.0.0.1:18000-:8000',
@@ -1882,12 +2201,18 @@ foreach ($p in $procs) {
       '-serial', 'none'
     ];
 
+    const spawnEnv = Object.assign({}, process.env);
+    if (macModuleDir && fs.existsSync(macModuleDir)) {
+      spawnEnv.QEMU_MODULE_DIR = macModuleDir;
+    }
+
     this.lastVmError = '';
     return new Promise((resolve, reject) => {
       const child = spawn(qemuPath, args, {
         detached: false,
         windowsHide: true,
-        cwd: path.dirname(qemuPath),
+        cwd: qemuDir,
+        env: spawnEnv,
         stdio: ['ignore', 'ignore', 'pipe']
       });
       let stderrTail = '';
@@ -2026,6 +2351,9 @@ foreach ($p in $procs) {
       if (!this._isWhpxBundleDirValid(baseDiskPath)) {
         throw new Error('WHPX imtahan paketi natamamdır (disks/node1.qcow2, disks/node2-base.qcow2 və ya app/win_supervisor.py tapılmadı).');
       }
+      if (process.platform === 'darwin') {
+        throw new Error('WHPX sınaq imtahanları macOS-da hələ dəstəklənmir. Hazırda Mac üçün RHCSA Exam Tasks (1–17) işləyir.');
+      }
       const pythonPath = rt.pythonPath || this.getRuntimePythonPath();
       if (!pythonPath) {
         throw new Error('Python 3.12 runtime tapılmadı (%LOCALAPPDATA%\\EduTime\\runtime\\python\\python.exe).');
@@ -2078,7 +2406,9 @@ foreach ($p in $procs) {
     }
 
     let defaultRamMb = os.totalmem() >= 10 * (1024 ** 3) ? 4096 : 3072;
-    let defaultCpus = 2;
+    let defaultCpus = process.platform === 'darwin'
+      ? Math.min(4, Math.max(2, (os.cpus() || []).length || 2))
+      : 2;
     if (meta.ramMb) {
       defaultRamMb = meta.ramMb;
     } else if (lowerImg.includes('exam-tasks-k8s')) {
@@ -2123,16 +2453,36 @@ foreach ($p in $procs) {
     this.status = 'running';
     this.vmStartedAt = Date.now();
     this._lastLoggedEnvSig = '';
-    this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} ram=${ramMb}MB cpus=${cpus} sandbox=${isSandbox} extraDisks=${extraDisks.length} disk=${bootDiskPath}`);
-    try {
-      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'whpx', extraDisks);
-      this.lastAccel = 'whpx';
-      this._log(`QEMU started cleanly with accel=whpx (pid=${this.vmProcess?.pid || '?'})`);
-    } catch (whpxErr) {
-      this._log(`WHPX failed (${whpxErr?.message || whpxErr}), falling back to accel=tcg`);
-      this.vmProcess = await this._spawnQemu(qemuPath, bootDiskPath, ramMb, cpus, 'tcg', extraDisks);
-      this.lastAccel = 'tcg';
-      this._log(`QEMU started with accel=tcg (pid=${this.vmProcess?.pid || '?'})`);
+    const guestArch = meta.guestArch === 'arm64' ? 'arm64' : 'x86_64';
+    const launchQemuPath = guestArch === 'arm64'
+      ? (this.getRuntimeQemuAarch64Path() || qemuPath)
+      : qemuPath;
+    if (guestArch === 'arm64' && !/qemu-system-aarch64/i.test(path.basename(launchQemuPath || ''))) {
+      throw new Error('qemu-system-aarch64 tapılmadı. Apple Silicon ARM64 runtime paketini yeniləyin.');
+    }
+    this._log(`Launching QEMU: examId=${examId} slug=${meta.slug} arch=${guestArch} ram=${ramMb}MB cpus=${cpus} sandbox=${isSandbox} extraDisks=${extraDisks.length} disk=${bootDiskPath}`);
+    const accelCandidates = process.platform === 'darwin'
+      ? ((guestArch === 'arm64' && process.arch === 'arm64') || (guestArch === 'x86_64' && process.arch === 'x64')
+          ? ['hvf', 'tcg']
+          : ['tcg'])
+      : ['whpx', 'tcg'];
+    let spawned = false;
+    let lastSpawnErr = null;
+    for (const accel of accelCandidates) {
+      try {
+        this.vmProcess = await this._spawnQemu(launchQemuPath, bootDiskPath, ramMb, cpus, accel, extraDisks, guestArch);
+        this.lastAccel = accel;
+        spawned = true;
+        this._log(`QEMU started cleanly with accel=${accel} (pid=${this.vmProcess?.pid || '?'})`);
+        break;
+      } catch (spawnErr) {
+        lastSpawnErr = spawnErr;
+        this._log(`QEMU accel=${accel} failed (${spawnErr?.message || spawnErr}), trying next`);
+      }
+    }
+    if (!spawned) {
+      this.status = 'stopped';
+      throw lastSpawnErr || new Error('QEMU mühərriki başladıla bilmədi.');
     }
 
     const isK8sMock = K8S_MOCK_IDS.includes(meta.id);

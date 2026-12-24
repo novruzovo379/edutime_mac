@@ -15,16 +15,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build portable QEMU + zstd runtime and upload to R2
         env:
-          UPLOAD_ZIP_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/runtime-macos-arm64-v1.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T194117Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=9fc49aa3b843ae87c5463d5c411d25b75a080cd062a3dde70c56b8fb1583dccc"
-          UPLOAD_MANIFEST_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/runtime-macos-arm64.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T194117Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=2f6632dc298c03980254d5f769bc42aab9ee4b17a12b01aa58eaf6b3dc453c51"
-          LOG_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/mac-runtime-build.log?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T194117Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=9521a40e73efe0428a5d0a0301d39c719a3458b08c713deba56d76ffdf77d494"
+          UPLOAD_ZIP_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/runtime-macos-arm64-v1.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=ddba256ef5c9dc3a9b9352cf19215ff6d523cba067bb89121c9988c0933f1155"
+          UPLOAD_MANIFEST_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/runtime-macos-arm64.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=0127bf307cc6ec1981d49a3614bb03c04e0e0576ae0a56c36c7731f5dcbc1083"
+          LOG_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/mac-runtime-build.log?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=ac666388651ec8cfddecc3db88d2b717f0f752a9e8bdf0ed33351294fd447bb9"
         run: |
           set -o pipefail
           bash scripts/build-macos-runtime.sh 2>&1 | tee "$RUNNER_TEMP/runtime.log"
       - name: Upload build log
         if: always()
         env:
-          LOG_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/mac-runtime-build.log?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261223%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261223T194117Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=9521a40e73efe0428a5d0a0301d39c719a3458b08c713deba56d76ffdf77d494"
+          LOG_URL: "https://03984fb15a0525a3d08280322ef805f7.r2.cloudflarestorage.com/edutime/labs/mac-runtime-build.log?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=544aee1a6dd6da084b929e84d60f721f%2F20261224%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261224T044206Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=ac666388651ec8cfddecc3db88d2b717f0f752a9e8bdf0ed33351294fd447bb9"
         run: |
           if [ -f "$RUNNER_TEMP/runtime.log" ]; then
             curl -fsS -X PUT -H "Content-Type: text/plain" -T "$RUNNER_TEMP/runtime.log" "$LOG_URL" || true

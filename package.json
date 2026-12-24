@@ -1,11 +1,76 @@
 {
   "name": "edutime-kiosk",
   "productName": "EduTime",
-  "version": "3.3.7",
+  "version": "3.3.9",
   "description": "EduTime Secure Exam & On-Demand Lab Desktop",
   "main": "main.js",
   "author": "EduTime",
   "dependencies": {
     "electron-updater": "^6.8.11"
+  },
+  "scripts": {
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --publish never"
+  },
+  "build": {
+    "appId": "az.edutime.desktop",
+    "productName": "EduTime",
+    "artifactName": "EduTime-${version}-mac-${arch}.${ext}",
+    "files": [
+      "main.js",
+      "preload.js",
+      "preload_pin.js",
+      "autoUpdateHelper.js",
+      "labDownloader.js",
+      "labLauncher.js",
+      "pcCheck.js",
+      "siteSync.js",
+      "aiProctor.js",
+      "launcher.html",
+      "splash.html",
+      "pin_prompt.html",
+      "loading-spinner.gif",
+      "desktop-config.json",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "identity": null,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Proctoring",
+        "NSMicrophoneUsageDescription": "Proctoring"
+      }
+    },
+    "protocols": [
+      {
+        "name": "EduTime",
+        "schemes": [
+          "edutime",
+          "edutime-lab"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://cdn.edutime.az/mac"
+      }
+    ],
+    "electronVersion": "33.2.1"
   }
 }

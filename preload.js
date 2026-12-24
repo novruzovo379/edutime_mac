@@ -61,6 +61,11 @@ const api = {
   setExamChromeHidden: (hidden) => ipcRenderer.invoke('SET_EXAM_CHROME_HIDDEN', Boolean(hidden)),
   quitApp: () => ipcRenderer.invoke('QUIT_APP'),
   getDesktopConfig: () => ipcRenderer.invoke('GET_DESKTOP_CONFIG'),
+  getUpdateStatus: () => ipcRenderer.invoke('GET_UPDATE_STATUS'),
+  checkForUpdates: () => ipcRenderer.invoke('CHECK_FOR_UPDATES'),
+  downloadUpdate: () => ipcRenderer.invoke('DOWNLOAD_UPDATE'),
+  installUpdate: () => ipcRenderer.invoke('INSTALL_UPDATE'),
+  onUpdateStatus: createSubscribedListener('edutime:update-status'),
 
   // Runtime & Background Lab Downloader APIs
   checkRuntimeStatus: () => ipcRenderer.invoke('CHECK_RUNTIME_STATUS'),
@@ -121,7 +126,8 @@ for (const channel of [
   'edutime:payment-completed',
   'edutime:session-synced',
   'edutime:panic-unlocked',
-  'edutime:download-progress'
+  'edutime:download-progress',
+  'edutime:update-status'
 ]) {
   ipcRenderer.on(channel, (_event, data) => {
     try {

@@ -1,6 +1,12 @@
 const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard, powerMonitor, Menu, dialog, shell } = require('electron');
 const { exec, execSync, spawn } = require('child_process');
-const { setupAutoUpdater } = require('./autoUpdateHelper');
+const {
+  setupAutoUpdater,
+  checkForUpdatesManual,
+  downloadUpdateManual,
+  installUpdateManual,
+  getUpdateState
+} = require('./autoUpdateHelper');
 
 // Google OAuth "This browser or app may not be secure" xətası verməsin deyə
 // Electron nişanı olmayan təmiz Chrome User-Agent istifadə edirik.
@@ -127,7 +133,9 @@ function mapLabTargetToPortalUrl(cleanSiteBase, { examId = 'rhcsa-1', lesson = '
   if (token) q.set('authToken', token);
   if (autoEngine) q.set('desktopEngine', '1');
 
-  if (eid === 'rhcsa-1' || eid === 'rhcsa-2' || eid === 'rhcsa-3') {
+  const isRhcsaMock = eid === 'rhcsa-1' || eid === 'rhcsa-2' || eid === 'rhcsa-3';
+  const isRhcsaLesson = /^rhcsa-(?:[1-9]|1[0-7])$/.test(lesson);
+  if (isRhcsaMock && !isRhcsaLesson) {
     const qs = q.toString();
     return `${base}/app/exam-simulator/${eid}${qs ? `?${qs}` : ''}`;
   }
@@ -269,6 +277,7 @@ function loadTarget(win, target) {
 // QAT 4: WIN32 TASKBAR HIDE / SHOW API (NEVER KILL EXPLORER.EXE!)
 // ---------------------------------------------------------------------------
 function setTaskbarVisibility(visible) {
+  if (process.platform !== 'win32') return;
   const taskbarScript = getScriptPath('taskbar.ps1');
   const action = visible ? 'show' : 'hide';
   exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${taskbarScript}" -Action ${action}`, (err) => {
@@ -352,6 +361,7 @@ function setHookLockdownState(enabled, labMode = false) {
 }
 
 function startKeyboardHook() {
+  if (process.platform !== 'win32') return; // macOS: kiosk rejimi Electron setKiosk ilə təmin olunur
   if (keyboardHookProcess && keyboardHookProcess.exitCode === null && !keyboardHookProcess.killed) return;
   keyboardHookProcess = null;
   try {
@@ -394,6 +404,7 @@ function startKeyboardHook() {
 // HARD-LOCK v3: HOOK WATCHDOG (heartbeat yoxlaması + avtomatik re-arm)
 // ---------------------------------------------------------------------------
 function isHookHealthy() {
+  if (process.platform !== 'win32') return true;
   try {
     if (!fs.existsSync(HOOK_HEARTBEAT_PATH)) return false;
     const st = fs.statSync(HOOK_HEARTBEAT_PATH);
@@ -459,6 +470,11 @@ function killProhibitedApps(options = {}) {
       ? pcCheck.ALWAYS_FORBIDDEN_APPS
       : pcCheck.ALWAYS_FORBIDDEN_APPS.concat(pcCheck.NON_LAB_FORBIDDEN_VM_APPS);
     const names = list.join(',');
+    if (process.platform === 'darwin') {
+      exec(`pkill -9 -i -x ${list.map((n) => String(n).replace(/\.exe$/i, '').replace(/[^A-Za-z0-9._-]/g, '')).filter(Boolean).join(' -i -x ')} 2>/dev/null; true`, () => resolve());
+      return;
+    }
+    if (process.platform !== 'win32') return resolve();
     exec(
       `powershell -NoProfile -WindowStyle Hidden -Command "Get-Process -Name ${names} -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"`,
       () => resolve()
@@ -1030,6 +1046,22 @@ ipcMain.handle('GET_DESKTOP_CONFIG', async () => {
   return Object.assign({ version: CLIENT_VERSION }, DESKTOP_CFG);
 });
 
+ipcMain.handle('GET_UPDATE_STATUS', async () => {
+  return getUpdateState();
+});
+
+ipcMain.handle('CHECK_FOR_UPDATES', async () => {
+  return checkForUpdatesManual();
+});
+
+ipcMain.handle('DOWNLOAD_UPDATE', async () => {
+  return downloadUpdateManual();
+});
+
+ipcMain.handle('INSTALL_UPDATE', async () => {
+  return installUpdateManual();
+});
+
 ipcMain.handle('OPEN_PORTAL_URL', async (_event, targetUrl) => {
   try {
     const raw = String(targetUrl || '').trim();
@@ -1119,7 +1151,7 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
   const rawUrl = String(options?.url || '').trim();
   const url = (meta.format === 'whpx-bundle' && (!rawUrl || rawUrl.endsWith('.qcow2.zst')))
     ? meta.url
-    : (rawUrl || meta.url);
+    : (meta.guestArch === 'arm64' ? meta.url : (rawUrl || meta.url));
   const sendProgress = (payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('edutime:download-progress', { ...(payload || {}), examId: meta.id });
@@ -1345,8 +1377,9 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     const isPractice = opts.practiceMode !== undefined
       ? Boolean(opts.practiceMode)
       : Boolean(meta && meta.practiceMode);
-    if (!isPractice) {
-      applyExamTitleBarHidden(mainWindow, true);
+    applyExamTitleBarHidden(mainWindow, true);
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
+      try { mainWindow.maximize(); } catch (_) {}
     }
     const labInfo = await labLauncher.prepareAndStartLab(opts);
     if (!isPractice) {
@@ -1838,6 +1871,12 @@ function createWindow() {
     }
     transitionToMainWindow();
     ensureDesktopCss();
+    try {
+      const upd = getUpdateState();
+      if (upd && ['available', 'downloading', 'downloaded'].includes(upd.status) && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('edutime:update-status', upd);
+      }
+    } catch (_) {}
     syncWindowStateToDom();
   });
 
@@ -2305,7 +2344,10 @@ function cleanupBeforeQuitSync() {
     keyboardHookProcess = null;
   }
   if (labLauncher && labLauncher.vmProcess && labLauncher.vmProcess.pid) {
-    try { execSync(`taskkill /PID ${labLauncher.vmProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 }); } catch (_) {}
+    try {
+      if (process.platform === 'win32') execSync(`taskkill /PID ${labLauncher.vmProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 });
+      else process.kill(labLauncher.vmProcess.pid, 'SIGKILL');
+    } catch (_) {}
     labLauncher.vmProcess = null;
   }
   if (process.platform === 'win32') {
@@ -2339,7 +2381,14 @@ app.whenReady().then(() => {
     feedUrl: DESKTOP_CFG.feedUrl || 'https://cdn.edutime.az',
     logDebug,
     isLockdownFn: () => isLockdownActive,
-    beforeInstallSync: cleanupBeforeQuitSync
+    beforeInstallSync: cleanupBeforeQuitSync,
+    onStatusChange: (statusPayload) => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('edutime:update-status', statusPayload);
+        }
+      } catch (_) {}
+    }
   });
 });
 

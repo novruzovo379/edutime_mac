@@ -529,13 +529,17 @@ const LOCKED_SHORTCUTS = [
   'F10',
   'F11',
   'F12',
-  'CommandOrControl+R',
   'CommandOrControl+Shift+R',
   'CommandOrControl+Shift+I',
   'CommandOrControl+Shift+J',
   'CommandOrControl+Shift+N',
   'CommandOrControl+Shift+T',
-  'CommandOrControl+Shift+W',
+  'CommandOrControl+Shift+W'
+];
+
+const NON_LAB_LOCKED_SHORTCUTS = [
+  'CommandOrControl+Shift+C',
+  'CommandOrControl+R',
   'CommandOrControl+N',
   'CommandOrControl+T',
   'CommandOrControl+W',
@@ -547,10 +551,6 @@ const LOCKED_SHORTCUTS = [
   'CommandOrControl+J',
   'CommandOrControl+F',
   'CommandOrControl+L'
-];
-
-const NON_LAB_LOCKED_SHORTCUTS = [
-  'CommandOrControl+Shift+C'
 ];
 
 function showPanicPinDialog() {
@@ -1405,6 +1405,45 @@ ipcMain.handle('GET_VM_STATUS', async () => {
   return labLauncher.getVmStatus();
 });
 
+ipcMain.handle('START_SECOND_VM', async (_event, options) => {
+  return labLauncher.startSecondVm(options || {});
+});
+
+ipcMain.handle('STOP_SECOND_VM', async () => {
+  return labLauncher.stopSecondVm();
+});
+
+ipcMain.handle('GET_SECOND_VM_STATUS', async () => {
+  return labLauncher.getSecondVmStatus();
+});
+
+ipcMain.handle('OPEN_BROWSER_WINDOW', async (_event, targetUrl) => {
+  try {
+    if (isLockdownActive) return { success: false, refused: true };
+    const u = new URL(String(targetUrl || 'https://www.google.com'));
+    if (!['https:', 'http:'].includes(u.protocol)) {
+      return { success: false, error: 'Unsupported protocol' };
+    }
+    const win = new BrowserWindow({
+      width: 1120,
+      height: 760,
+      center: true,
+      frame: true,
+      autoHideMenuBar: true,
+      title: 'EduTime Brauzer',
+      backgroundColor: '#0f172a',
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true
+      }
+    });
+    win.loadURL(u.href);
+    return { success: true, url: u.href };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Brauzer pəncərəsi açılmadı' };
+  }
+});
+
 ipcMain.handle('CHECK_OFFLINE_ACCESS', async (_event, options) => {
   return siteSync.checkOfflineAccess({ ...(options || {}), userDataDir: app.getPath('userData') });
 });
@@ -1683,20 +1722,36 @@ function createWindow() {
     callback({ cancel: false, requestHeaders: details.requestHeaders });
   });
 
-  // Ensure local VM HTTP/WS services (127.0.0.1:5055/5056/9095/8088) satisfy Chromium CORS + Private Network Access
+  // Allow real internet websites inside Sandbox Browser and satisfy local VM CORS + Private Network Access
   session.defaultSession.webRequest.onHeadersReceived(
-    { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'ws://127.0.0.1/*', 'ws://localhost/*'] },
+    { urls: ['http://*/*', 'https://*/*', 'ws://127.0.0.1/*', 'ws://localhost/*'] },
     (details, callback) => {
       const responseHeaders = Object.assign({}, details.responseHeaders || {});
-      if (!responseHeaders['access-control-allow-origin'] && !responseHeaders['Access-Control-Allow-Origin']) {
-        responseHeaders['Access-Control-Allow-Origin'] = ['*'];
+      const u = String(details.url || '');
+      const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)|^ws:\/\/(127\.0\.0\.1|localhost)/i.test(u);
+      if (isLocal) {
+        if (!responseHeaders['access-control-allow-origin'] && !responseHeaders['Access-Control-Allow-Origin']) {
+          responseHeaders['Access-Control-Allow-Origin'] = ['*'];
+        }
+        responseHeaders['Access-Control-Allow-Private-Network'] = ['true'];
+        if (!responseHeaders['access-control-allow-methods'] && !responseHeaders['Access-Control-Allow-Methods']) {
+          responseHeaders['Access-Control-Allow-Methods'] = ['GET, POST, PUT, DELETE, OPTIONS'];
+        }
+        if (!responseHeaders['access-control-allow-headers'] && !responseHeaders['Access-Control-Allow-Headers']) {
+          responseHeaders['Access-Control-Allow-Headers'] = ['Content-Type, Authorization, X-Requested-With'];
+        }
       }
-      responseHeaders['Access-Control-Allow-Private-Network'] = ['true'];
-      if (!responseHeaders['access-control-allow-methods'] && !responseHeaders['Access-Control-Allow-Methods']) {
-        responseHeaders['Access-Control-Allow-Methods'] = ['GET, POST, PUT, DELETE, OPTIONS'];
-      }
-      if (!responseHeaders['access-control-allow-headers'] && !responseHeaders['Access-Control-Allow-Headers']) {
-        responseHeaders['Access-Control-Allow-Headers'] = ['Content-Type, Authorization, X-Requested-With'];
+      if (details.resourceType === 'subFrame' && !isLocal && !isLockdownActive) {
+        for (const k of Object.keys(responseHeaders)) {
+          const kl = k.toLowerCase();
+          if (kl === 'x-frame-options') {
+            delete responseHeaders[k];
+          } else if (kl === 'content-security-policy' && Array.isArray(responseHeaders[k])) {
+            responseHeaders[k] = responseHeaders[k].map((val) =>
+              String(val).replace(/frame-ancestors[^;]*(;|$)/gi, '').trim()
+            );
+          }
+        }
       }
       callback({ cancel: false, responseHeaders });
     }
@@ -1763,8 +1818,30 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       devTools: false,
       nodeIntegration: false,
-      contextIsolation: true
+      contextIsolation: true,
+      webviewTag: true
     }
+  });
+
+  // Harden embedded <webview> sandbox browser: no Node/preload access, http(s) only, target=_blank loads inside webview
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    delete webPreferences.preload;
+    delete webPreferences.preloadURL;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
+    const src = String(params.src || '');
+    if (src && !/^https?:\/\//i.test(src) && src !== 'about:blank') {
+      event.preventDefault();
+    }
+  });
+  mainWindow.webContents.on('did-attach-webview', (_event, wc) => {
+    wc.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(String(url || ''))) {
+        wc.loadURL(url).catch(() => {});
+      }
+      return { action: 'deny' };
+    });
   });
 
   logDebug('createWindow: loading target', initialUrl);
@@ -2203,13 +2280,18 @@ function createWindow() {
       return;
     }
 
-    // Strict Ctrl whitelist
+    // Strict Ctrl whitelist:
+    //   - In LabMode (RHCSA/CKS/CKA/CKAD mocks & labs): allow terminal/editor Ctrl+A..Z (Ctrl+X/O/Z/C/V/D/L/W/K/U/R/A/E/etc.),
+    //     Ctrl+[/\/], and Ctrl+Shift+C/V/X; keep DevTools/browser escape combos (Ctrl+Shift+I/J/N/T/W/R, Ctrl+Tab, Ctrl+Esc) blocked.
     if (isCtrl) {
-      const isCopyPasteOrCut =
+      const isPlainLetter = !isShift && (/^[a-z]$/.test(key) || /^key[a-z]$/.test(code));
+      const isTermPunct = !isShift && (['[', '\\', ']', '^', '_'].includes(key) || ['bracketleft', 'backslash', 'bracketright'].includes(code));
+      const isLabShiftCopyPasteCut = isShift && (
         key === 'c' || code === 'keyc' ||
         key === 'v' || code === 'keyv' ||
-        key === 'x' || code === 'keyx';
-      if (isLabExamMode && isCopyPasteOrCut) {
+        key === 'x' || code === 'keyx'
+      );
+      if (isLabExamMode && (isPlainLetter || isTermPunct || isLabShiftCopyPasteCut)) {
         return;
       }
       event.preventDefault();
@@ -2400,6 +2482,10 @@ function cleanupBeforeQuitSync() {
     keyboardHookProcess = null;
   }
   if (process.platform === 'darwin' && labLauncher) labLauncher.stopMacBundleSync();
+  if (process.platform !== 'win32' && labLauncher?.vm2Process?.pid) {
+    try { process.kill(labLauncher.vm2Process.pid, 'SIGKILL'); } catch (_) {}
+    labLauncher.vm2Process = null;
+  }
   if (labLauncher && labLauncher.vmProcess && labLauncher.vmProcess.pid) {
     try {
       if (process.platform === 'win32') execSync(`taskkill /PID ${labLauncher.vmProcess.pid} /T /F`, { windowsHide: true, timeout: 3000 });

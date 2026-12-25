@@ -109,16 +109,16 @@ const PACK_REGISTRY = [
   },
   {
     id: 'exam-tasks-rhcsa',
-    slug: 'exam-tasks-rhcsa-tools-v5',
-    overlayVersion: 'tools-v5',
+    slug: 'exam-tasks-rhcsa-tools-v6',
+    overlayVersion: 'tools-v6',
     group: 'labs',
     title: 'RHCSA Exam Tasks (1–17)',
     desc: 'Rocky Linux 9 · 17 Modul / 400 Sual (Avtomatik Yoxlama)',
     sizeLabel: '1.14 GB',
-    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v5.qcow2.zst',
-    imageVersion: 'tools-v5',
-    archiveSizeBytes: 1220508056,
-    archiveSha256: '608A9D82424B9B39049A8F8D2C128B40B22C6BF7D8A76A4EEDAAE5AE9EBC80CB',
+    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v6.qcow2.zst',
+    imageVersion: 'tools-v6',
+    archiveSizeBytes: 1225811314,
+    archiveSha256: 'C4AAF06A1EF585386109B832C8FE8538A0CF5317CDE49E19B87F51556A5ECF77',
     arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-arm64-v2.qcow2.zst',
     arm64Slug: 'exam-tasks-rhcsa',
     arm64ImageVersion: 'arm64-v2',
@@ -1786,8 +1786,12 @@ class LocalLabOrchestrator {
     const stateDir = this.getSandboxStateDir();
     const osOverlay = path.join(stateDir, `os_${meta.overlayVersion ? meta.id + "-" + meta.overlayVersion : meta.id}.qcow2`);
     const disksDir = this.getSandboxDisksDir(meta.id);
+    const vm2Overlay = path.join(this.getImagesDir(), '_vm2', 'exam-tasks-rhcsa-vm2.qcow2');
     if (fs.existsSync(osOverlay)) {
       await this.waitAndUnlink(osOverlay, 12, 350);
+    }
+    if (fs.existsSync(vm2Overlay)) {
+      await this.waitAndUnlink(vm2Overlay, 12, 350);
     }
     if (fs.existsSync(disksDir)) {
       await this.waitAndRmDir(disksDir, 12, 350);
@@ -2477,6 +2481,14 @@ foreach ($p in $procs) {
       ? ['-L', macDataDir]
       : [];
     const network = await qemuForwarding(port => this._log(`Optional QEMU forwarding port ${port} already in use; skipped`));
+    const isRhcsaTasks = String(this.activeExamId || '').includes('exam-tasks-rhcsa') || String(diskPath || '').toLowerCase().includes('exam-tasks-rhcsa');
+    const lanArgs = isRhcsaTasks
+      ? [
+          '-netdev', 'socket,id=lan0,listen=127.0.0.1:14300',
+          '-device', 'virtio-net-pci,netdev=lan0,mac=52:54:00:12:34:10'
+        ]
+      : [];
+    const vncDisplay = await this._pickVncDisplay(0);
     const args = [
       '-machine', machineArg,
       '-m', String(ramMb),
@@ -2488,8 +2500,11 @@ foreach ($p in $procs) {
       '-drive', `file=${diskPath},format=${diskPath.endsWith('.qcow2') ? 'qcow2' : 'raw'},if=virtio`,
       ...extraDriveArgs,
       '-netdev', network,
-      '-device', 'virtio-net-pci,netdev=net0',
+      '-device', 'virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56',
+      ...lanArgs,
+      ...this._arm64ConsoleArgs(isArm64Guest),
       '-display', 'none',
+      '-vnc', `127.0.0.1:${vncDisplay}`,
       '-monitor', 'none',
       '-serial', accelMode === 'whpx' ? 'stdio' : 'none'
     ];
@@ -2498,6 +2513,8 @@ foreach ($p in $procs) {
     if (macModuleDir && fs.existsSync(macModuleDir)) {
       spawnEnv.QEMU_MODULE_DIR = macModuleDir;
     }
+    this._lastQemuLaunch = { qemuPath, diskPath, ramMb, cpus, accelMode, cpuProfile, guestArch };
+    this._ensureVncProxy(5900 + vncDisplay, 6085).catch(() => {});
 
     this.lastVmError = '';
     return new Promise((resolve, reject) => {
@@ -2802,6 +2819,7 @@ foreach ($p in $procs) {
     } else if (K8S_MOCK_IDS.includes(meta.id)) {
       throw new Error(`${meta.title || meta.id} üçün qcow2 əsas disk tələb olunur.`);
     }
+    this.activeBaseDiskPath = baseDiskPath;
     this.activeDiskPath = bootDiskPath;
     this.activeBaseSlug = meta.slug;
 
@@ -2944,6 +2962,632 @@ foreach ($p in $procs) {
     this._envProbeInFlight = false;
     this._envReadyState = null;
     this._lastLoggedEnvSig = '';
+  }
+
+  _closeVncProxy() {
+    if (this._vncProxies instanceof Map) {
+      for (const srv of this._vncProxies.values()) {
+        try { srv.close(); } catch (_) {}
+      }
+      this._vncProxies.clear();
+    }
+    if (this._vncProxyServer) {
+      try { this._vncProxyServer.close(); } catch (_) {}
+      this._vncProxyServer = null;
+    }
+    this._vncProxyPort = 0;
+    this._vncTargetPort = 0;
+  }
+
+  // ARM "virt" maşınında standart ekran və klaviatura yoxdur, onlarsız VNC konsolu boş qalır.
+  _arm64ConsoleArgs(isArm64Guest) {
+    return isArm64Guest
+      ? ['-device', 'virtio-gpu-pci', '-device', 'qemu-xhci', '-device', 'usb-kbd', '-device', 'usb-tablet']
+      : [];
+  }
+
+  // Mac: 5900 portunu Screen Sharing tuta bilər, onda QEMU ümumiyyətlə açılmır. Boş ekran nömrəsi seçilir.
+  async _pickVncDisplay(preferred) {
+    if (process.platform !== 'darwin') return preferred;
+    const busy = (port, host) => new Promise((resolve) => {
+      const sock = net.createConnection({ host, port });
+      const done = (v) => { try { sock.destroy(); } catch (_) {} resolve(v); };
+      sock.setTimeout(400, () => done(true));
+      sock.once('connect', () => done(true));
+      sock.once('error', () => done(false));
+    });
+    for (const d of [preferred, ...Array.from({ length: 20 }, (_, i) => 10 + preferred * 20 + i)]) {
+      if (!(await busy(5900 + d, '127.0.0.1')) && !(await busy(5900 + d, '::1'))) return d;
+    }
+    return preferred;
+  }
+
+  getSecondVmStatus() {
+    const alive = Boolean(this.vm2Process && !this.vm2Process.killed && this.vm2Status === 'running');
+    return {
+      running: alive,
+      status: alive ? 'running' : (this.vm2Status || 'stopped'),
+      vncUrl: 'http://127.0.0.1:6086/vnc.html',
+      httpPort: 5057,
+      wsPort: 5058,
+      sshPort: 2223,
+      lanPeer: '127.0.0.1:14300',
+      mac: '52:54:00:12:34:20',
+      error: this.lastVm2Error || ''
+    };
+  }
+
+  async stopSecondVm() {
+    if (this.vm2Process) {
+      const pid = this.vm2Process.pid;
+      try { this.vm2Process.kill('SIGKILL'); } catch (_) {}
+      if (process.platform === 'win32' && pid) {
+        await new Promise((res) => {
+          execFile('taskkill', ['/F', '/PID', String(pid), '/T'], { windowsHide: true }, () => res());
+        });
+      }
+      this.vm2Process = null;
+    }
+    if (this._vncProxies instanceof Map && this._vncProxies.has(6086)) {
+      try { this._vncProxies.get(6086).close(); } catch (_) {}
+      this._vncProxies.delete(6086);
+    }
+    this.vm2Status = 'stopped';
+    return { stopped: true };
+  }
+
+  async startSecondVm(options = {}) {
+    if (this.vm2Process && !this.vm2Process.killed && this.vm2Status === 'running') {
+      return { ok: true, alreadyRunning: true, ...this.getSecondVmStatus() };
+    }
+    if (!this._lastQemuLaunch || !this._lastQemuLaunch.qemuPath || !this.activeBaseDiskPath) {
+      return { ok: false, error: 'Əvvəlcə əsas VM (VM 1) başladılmalıdır.' };
+    }
+    const { qemuPath, accelMode, cpuProfile, guestArch } = this._lastQemuLaunch;
+    const baseDisk = this.activeBaseDiskPath;
+    if (!fs.existsSync(baseDisk) || !baseDisk.endsWith('.qcow2')) {
+      return { ok: false, error: 'VM 2 üçün əsas qcow2 disk faylı tapılmadı.' };
+    }
+    const ramMb = Number(options.ramMb || Math.min(2048, this._lastQemuLaunch.ramMb || 2048));
+    const cpus = Number(options.cpus || Math.min(2, this._lastQemuLaunch.cpus || 2));
+
+    const vm2Dir = path.join(this.getImagesDir(), '_vm2');
+    fs.mkdirSync(vm2Dir, { recursive: true });
+    const vm2Overlay = path.join(vm2Dir, 'exam-tasks-rhcsa-vm2.qcow2');
+    // Mac: əsas disk yenilənibsə, köhnə VM 2 qatı ona uyğun gəlmir, yenisi yaradılır.
+    if (process.platform === 'darwin' && fs.existsSync(vm2Overlay)
+      && fs.statSync(baseDisk).mtimeMs > fs.statSync(vm2Overlay).birthtimeMs) {
+      try { fs.unlinkSync(vm2Overlay); } catch (_) {}
+    }
+    if (!fs.existsSync(vm2Overlay)) {
+      const imgExe = path.join(path.dirname(qemuPath), process.platform === 'win32' ? 'qemu-img.exe' : 'qemu-img');
+      await new Promise((resolve) => {
+        execFile(
+          imgExe,
+          ['create', '-f', 'qcow2', '-F', 'qcow2', '-b', baseDisk, vm2Overlay],
+          { timeout: 20000, windowsHide: true },
+          () => resolve()
+        );
+      });
+    }
+    if (!fs.existsSync(vm2Overlay)) {
+      return { ok: false, error: 'VM 2 overlay diski yaradıla bilmədi.' };
+    }
+    this.vm2OverlayPath = vm2Overlay;
+
+    const isArm64Guest = guestArch === 'arm64';
+    const machineArg = isArm64Guest ? 'virt' : (accelMode === 'whpx' ? 'pc,hpet=off' : 'pc');
+    let accelArgs;
+    if (accelMode === 'whpx') {
+      accelArgs = ['-accel', 'whpx,kernel-irqchip=off', '-cpu', cpuProfile || 'Nehalem'];
+    } else if (accelMode === 'hvf') {
+      accelArgs = ['-accel', 'hvf', '-cpu', 'host'];
+    } else {
+      accelArgs = ['-accel', 'tcg,thread=multi', '-cpu', isArm64Guest ? 'max' : 'Nehalem'];
+    }
+
+    const firmwareArgs = [];
+    if (isArm64Guest) {
+      const { codeFd, varsFd } = this.getArm64FirmwarePaths(qemuPath);
+      if (!codeFd || !varsFd) {
+        return { ok: false, error: 'ARM64 UEFI firmware tapılmadı.' };
+      }
+      const varsCopyDir = path.join(this.getImagesDir(), '_efi');
+      fs.mkdirSync(varsCopyDir, { recursive: true });
+      const varsCopyPath = path.join(varsCopyDir, 'edk2-aarch64-vars-vm2.fd');
+      if (!fs.existsSync(varsCopyPath) || fs.statSync(varsCopyPath).size < 1024 * 1024) {
+        fs.copyFileSync(varsFd, varsCopyPath);
+      }
+      firmwareArgs.push(
+        '-drive', `if=pflash,format=raw,readonly=on,file=${codeFd}`,
+        '-drive', `if=pflash,format=raw,file=${varsCopyPath}`
+      );
+    }
+
+    const qemuDir = path.dirname(qemuPath);
+    const isMac = process.platform === 'darwin';
+    const macDataDir = isMac ? path.resolve(qemuDir, '..', 'share', 'qemu') : '';
+    const macModuleDir = isMac ? path.resolve(qemuDir, '..', 'lib', 'qemu') : '';
+    const dataArgs = (macDataDir && fs.existsSync(path.join(macDataDir, 'bios-256k.bin'))) ? ['-L', macDataDir] : [];
+    const spawnEnv = Object.assign({}, process.env);
+    if (macModuleDir && fs.existsSync(macModuleDir)) spawnEnv.QEMU_MODULE_DIR = macModuleDir;
+    const vncDisplay = await this._pickVncDisplay(1);
+
+    const args = [
+      '-machine', machineArg,
+      '-m', String(ramMb),
+      '-smp', accelMode === 'whpx' && cpuProfile === 'host'
+        ? `${cpus},sockets=1,cores=${cpus},threads=1` : String(cpus),
+      ...accelArgs,
+      ...dataArgs,
+      ...firmwareArgs,
+      '-drive', `file=${vm2Overlay},format=qcow2,if=virtio`,
+      '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:5057-:5055,hostfwd=tcp:127.0.0.1:5058-:5056',
+      '-device', 'virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56',
+      '-netdev', 'socket,id=lan0,connect=127.0.0.1:14300',
+      '-device', 'virtio-net-pci,netdev=lan0,mac=52:54:00:12:34:20',
+      ...this._arm64ConsoleArgs(isArm64Guest),
+      '-display', 'none',
+      '-vnc', `127.0.0.1:${vncDisplay}`,
+      '-monitor', 'none',
+      '-serial', 'none'
+    ];
+
+    this.lastVm2Error = '';
+    this.vm2Status = 'starting';
+    await this._ensureVncProxy(5900 + vncDisplay, 6086).catch(() => {});
+
+    return new Promise((resolve) => {
+      const child = spawn(qemuPath, args, {
+        detached: false,
+        windowsHide: true,
+        cwd: qemuDir,
+        env: spawnEnv,
+        stdio: ['ignore', 'ignore', 'pipe']
+      });
+      this.vm2Process = child;
+      let stderrTail = '';
+      let settled = false;
+      if (child.stderr) {
+        child.stderr.on('data', (buf) => { stderrTail = (stderrTail + buf.toString('utf8')).slice(-2000); });
+      }
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          this.vm2Status = 'running';
+          resolve({ ok: true, ...this.getSecondVmStatus() });
+        }
+      }, 2600);
+      child.once('error', (err) => {
+        clearTimeout(timer);
+        this.lastVm2Error = err?.message || 'VM 2 işə düşmədi';
+        this.vm2Status = 'stopped';
+        this.vm2Process = null;
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, error: this.lastVm2Error });
+        }
+      });
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        const msg = stderrTail.trim() || `VM 2 dayandı (exit ${code})`;
+        this.lastVm2Error = msg;
+        this.vm2Status = 'stopped';
+        if (this.vm2Process === child) this.vm2Process = null;
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, error: msg });
+        }
+      });
+    });
+  }
+
+  _buildVncViewerHtml() {
+    return `<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EduTime VNC Konsol</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0b0f17;color:#e2e8f0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+  .bar{height:38px;background:#111827;border-bottom:1px solid #1f2937;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
+  .title{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700}
+  .dot{width:8px;height:8px;border-radius:50%;background:#64748b}
+  .dot.ok{background:#10b981;box-shadow:0 0 8px #10b981}
+  .dot.err{background:#ef4444}
+  .btns{display:flex;align-items:center;gap:6px}
+  button{background:#1f2937;border:1px solid #374151;color:#e5e7eb;border-radius:6px;padding:4px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
+  button:hover{background:#374151}
+  .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000;position:relative;overflow:hidden}
+  canvas{max-width:100%;max-height:100%;object-fit:contain;outline:none;cursor:text}
+  .badge{position:absolute;bottom:10px;right:12px;background:rgba(15,23,42,.85);border:1px solid #334155;color:#cbd5e1;font-size:11px;padding:4px 8px;border-radius:6px;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="title"><span id="dot" class="dot"></span><span id="status">VNC Konsola qoşulur...</span></div>
+  <div class="btns">
+    <button id="pasteBtn" title="Buferdəki mətni konsola yaz">Yapışdır</button>
+    <button id="cadBtn" title="Ctrl+Alt+Del göndər">Ctrl+Alt+Del</button>
+    <button id="reconnectBtn">Yenidən qoşul</button>
+  </div>
+</div>
+<div class="stage" id="stage">
+  <canvas id="screen" tabindex="0" width="800" height="600"></canvas>
+  <div class="badge">root (şifrəsiz) · VM1: 192.168.50.10 · VM2: 192.168.50.20 · RHCSA konteyner: rhcsa</div>
+</div>
+<script>
+(function(){
+  const canvas = document.getElementById('screen');
+  const stage = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const dot = document.getElementById('dot');
+  const statusEl = document.getElementById('status');
+  let ws = null, buf = new Uint8Array(0), phase = 'ver', fbW = 800, fbH = 600;
+  let imgData = null, reconnectTimer = null, pollTimer = null, manualClose = false;
+
+  function setStatus(txt, cls){ statusEl.textContent = txt; dot.className = 'dot ' + (cls || ''); }
+  function appendBuf(chunk){
+    const c = new Uint8Array(chunk);
+    const n = new Uint8Array(buf.length + c.length);
+    n.set(buf, 0); n.set(c, buf.length); buf = n;
+  }
+  function take(n){ const s = buf.subarray(0, n); buf = buf.subarray(n); return s; }
+  function u16(a, o){ return (a[o]<<8) | a[o+1]; }
+  function u32(a, o){ return ((a[o]<<24)>>>0) + (a[o+1]<<16) + (a[o+2]<<8) + a[o+3]; }
+  function sendBytes(arr){ if (ws && ws.readyState === 1) ws.send(new Uint8Array(arr)); }
+  function requestUpdate(inc){
+    if (!ws || ws.readyState !== 1) return;
+    const b = new Uint8Array(10);
+    b[0] = 3; b[1] = inc ? 1 : 0;
+    b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 0;
+    b[6] = (fbW >> 8) & 255; b[7] = fbW & 255;
+    b[8] = (fbH >> 8) & 255; b[9] = fbH & 255;
+    ws.send(b);
+  }
+  function sendKey(keysym, down){
+    if (!ws || ws.readyState !== 1 || !keysym) return;
+    const b = new Uint8Array(8);
+    b[0] = 4; b[1] = down ? 1 : 0;
+    b[4] = (keysym >>> 24) & 255; b[5] = (keysym >>> 16) & 255;
+    b[6] = (keysym >>> 8) & 255; b[7] = keysym & 255;
+    ws.send(b);
+  }
+  function sendPointer(x, y, mask){
+    if (!ws || ws.readyState !== 1) return;
+    const b = new Uint8Array(6);
+    b[0] = 5; b[1] = mask & 255;
+    b[2] = (x >> 8) & 255; b[3] = x & 255;
+    b[4] = (y >> 8) & 255; b[5] = y & 255;
+    ws.send(b);
+  }
+  function keyToSym(e){
+    const map = {
+      Backspace:0xff08, Tab:0xff09, Enter:0xff0d, Escape:0xff1b,
+      Insert:0xff63, Delete:0xffff, Home:0xff50, End:0xff57,
+      PageUp:0xff55, PageDown:0xff56,
+      ArrowLeft:0xff51, ArrowUp:0xff52, ArrowRight:0xff53, ArrowDown:0xff54,
+      Shift:0xffe1, Control:0xffe3, Alt:0xffe9, Meta:0xffe7, CapsLock:0xffe5,
+      F1:0xffbe, F2:0xffbf, F3:0xffc0, F4:0xffc1, F5:0xffc2, F6:0xffc3,
+      F7:0xffc4, F8:0xffc5, F9:0xffc6, F10:0xffc7, F11:0xffc8, F12:0xffc9
+    };
+    if (e.code === 'ShiftRight') return 0xffe2;
+    if (e.code === 'ControlRight') return 0xffe4;
+    if (e.code === 'AltRight') return 0xffea;
+    if (map[e.key]) return map[e.key];
+    if (e.key && e.key.length === 1) {
+      const code = e.key.charCodeAt(0);
+      if (code >= 0x20 && code <= 0x7e) return code;
+      if (code >= 0xa0 && code <= 0xff) return code;
+      return 0x01000000 | code;
+    }
+    return 0;
+  }
+  function resizeCanvas(w, h){
+    if (!w || !h) return;
+    fbW = w; fbH = h;
+    canvas.width = fbW; canvas.height = fbH;
+    imgData = ctx.createImageData(fbW, fbH);
+    setStatus('Qoşuldu · ' + fbW + 'x' + fbH + ' (root)', 'ok');
+  }
+  function process(){
+    while (true){
+      if (phase === 'ver'){
+        if (buf.length < 12) return;
+        take(12);
+        sendBytes([82,70,66,32,48,48,51,46,48,48,56,10]);
+        phase = 'sec_types';
+      } else if (phase === 'sec_types'){
+        if (buf.length < 1) return;
+        const n = buf[0];
+        if (n === 0){ setStatus('VNC rədd edildi', 'err'); ws.close(); return; }
+        if (buf.length < 1 + n) return;
+        const types = Array.from(take(1 + n).subarray(1));
+        if (types.includes(1)){
+          sendBytes([1]);
+          phase = 'sec_res';
+        } else {
+          setStatus('VNC autentifikasiya tələb edir', 'err');
+          ws.close(); return;
+        }
+      } else if (phase === 'sec_res'){
+        if (buf.length < 4) return;
+        const res = u32(take(4), 0);
+        if (res !== 0){ setStatus('VNC əlaqə xətası', 'err'); ws.close(); return; }
+        sendBytes([1]);
+        phase = 'server_init';
+      } else if (phase === 'server_init'){
+        if (buf.length < 24) return;
+        const nameLen = u32(buf, 20);
+        if (buf.length < 24 + nameLen) return;
+        const hdr = take(24 + nameLen);
+        resizeCanvas(u16(hdr, 0), u16(hdr, 2));
+        sendBytes([0,0,0,0, 32,24,0,1, 0,255,0,255,0,255, 16,8,0, 0,0,0]);
+        sendBytes([2,0, 0,3, 0,0,0,0, 0,0,0,1, 255,255,255,33]);
+        phase = 'running';
+        canvas.focus();
+        requestUpdate(false);
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(() => { if (phase === 'running') requestUpdate(true); }, 1000);
+      } else if (phase === 'running'){
+        if (buf.length < 1) return;
+        const mtype = buf[0];
+        if (mtype === 0){
+          if (buf.length < 4) return;
+          const nrects = u16(buf, 2);
+          let off = 4;
+          let resized = false;
+          for (let i = 0; i < nrects; i++){
+            if (buf.length < off + 12) return;
+            const rx = u16(buf, off), ry = u16(buf, off+2);
+            const rw = u16(buf, off+4), rh = u16(buf, off+6);
+            const enc = u32(buf, off+8);
+            off += 12;
+            if (enc === 0xFFFFFF21){
+              resizeCanvas(rw, rh);
+              resized = true;
+            } else if (enc === 0){
+              const bytesLen = rw * rh * 4;
+              if (buf.length < off + bytesLen) return;
+              const src = buf.subarray(off, off + bytesLen);
+              const dst = imgData.data;
+              let s = 0;
+              for (let y = 0; y < rh; y++){
+                let d = ((ry + y) * fbW + rx) * 4;
+                for (let x = 0; x < rw; x++){
+                  dst[d]   = src[s+2];
+                  dst[d+1] = src[s+1];
+                  dst[d+2] = src[s];
+                  dst[d+3] = 255;
+                  d += 4; s += 4;
+                }
+              }
+              off += bytesLen;
+            } else if (enc === 1){
+              if (buf.length < off + 4) return;
+              const sx = u16(buf, off), sy = u16(buf, off+2);
+              off += 4;
+              ctx.putImageData(imgData, 0, 0);
+              const tmp = ctx.getImageData(sx, sy, rw, rh);
+              ctx.putImageData(tmp, rx, ry);
+              imgData = ctx.getImageData(0, 0, fbW, fbH);
+            } else {
+              setStatus('Naməlum VNC kodlaması: ' + enc, 'err');
+              ws.close();
+              return;
+            }
+          }
+          take(off);
+          ctx.putImageData(imgData, 0, 0);
+          setTimeout(() => requestUpdate(!resized), 25);
+        } else if (mtype === 1){
+          if (buf.length < 6) return;
+          const ncolors = u16(buf, 4);
+          if (buf.length < 6 + ncolors * 6) return;
+          take(6 + ncolors * 6);
+        } else if (mtype === 2){
+          take(1);
+        } else if (mtype === 3){
+          if (buf.length < 8) return;
+          const clen = u32(buf, 4);
+          if (buf.length < 8 + clen) return;
+          take(8 + clen);
+        } else {
+          return;
+        }
+      }
+    }
+  }
+  function scheduleReconnect(){
+    if (manualClose || reconnectTimer) return;
+    reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 1500);
+  }
+  function connect(){
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (ws) { manualClose = true; try { ws.close(); } catch(_){} manualClose = false; }
+    buf = new Uint8Array(0); phase = 'ver';
+    setStatus('VNC Konsola qoşulur...', '');
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(proto + '//' + location.host + '/websockify');
+    ws.binaryType = 'arraybuffer';
+    ws.onmessage = (ev) => { appendBuf(ev.data); process(); };
+    ws.onclose = () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      setStatus('VM konsolu gözlənilir (avtomatik qoşulur)...', 'err');
+      scheduleReconnect();
+    };
+    ws.onerror = () => { setStatus('VNC gözlənilir...', 'err'); };
+  }
+  stage.addEventListener('click', () => canvas.focus());
+  canvas.addEventListener('keydown', (e) => {
+    const sym = keyToSym(e);
+    if (!sym) return;
+    e.preventDefault(); e.stopPropagation();
+    sendKey(sym, true);
+  });
+  canvas.addEventListener('keyup', (e) => {
+    const sym = keyToSym(e);
+    if (!sym) return;
+    e.preventDefault(); e.stopPropagation();
+    sendKey(sym, false);
+  });
+  let btnMask = 0;
+  function coords(e){
+    const r = canvas.getBoundingClientRect();
+    return [
+      Math.max(0, Math.min(fbW-1, Math.round((e.clientX - r.left) * fbW / r.width))),
+      Math.max(0, Math.min(fbH-1, Math.round((e.clientY - r.top) * fbH / r.height)))
+    ];
+  }
+  canvas.addEventListener('mousedown', (e) => { canvas.focus(); btnMask |= (1 << e.button); const [x,y]=coords(e); sendPointer(x,y,btnMask); });
+  canvas.addEventListener('mouseup', (e) => { btnMask &= ~(1 << e.button); const [x,y]=coords(e); sendPointer(x,y,btnMask); });
+  canvas.addEventListener('mousemove', (e) => { const [x,y]=coords(e); sendPointer(x,y,btnMask); });
+  document.getElementById('reconnectBtn').addEventListener('click', connect);
+  document.getElementById('pasteBtn').addEventListener('click', async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      for (const ch of (txt || '')) {
+        const sym = ch === '\\n' ? 0xff0d : (ch === '\\t' ? 0xff09 : ch.charCodeAt(0));
+        if (sym) { sendKey(sym, true); sendKey(sym, false); }
+      }
+      canvas.focus();
+    } catch (_) {}
+  });
+  document.getElementById('cadBtn').addEventListener('click', () => {
+    sendKey(0xffe3, true); sendKey(0xffe9, true); sendKey(0xffff, true);
+    sendKey(0xffff, false); sendKey(0xffe9, false); sendKey(0xffe3, false);
+    canvas.focus();
+  });
+  connect();
+})();
+</script>
+</body>
+</html>`;
+  }
+
+  _encodeWsBinaryFrame(payload) {
+    const len = payload.length;
+    let header;
+    if (len < 126) {
+      header = Buffer.alloc(2);
+      header[0] = 0x82;
+      header[1] = len;
+    } else if (len < 65536) {
+      header = Buffer.alloc(4);
+      header[0] = 0x82;
+      header[1] = 126;
+      header.writeUInt16BE(len, 2);
+    } else {
+      header = Buffer.alloc(10);
+      header[0] = 0x82;
+      header[1] = 127;
+      header.writeBigUInt64BE(BigInt(len), 2);
+    }
+    return Buffer.concat([header, payload]);
+  }
+
+  _ensureVncProxy(targetPort = 5900, listenPort = 6085) {
+    if (!(this._vncProxies instanceof Map)) this._vncProxies = new Map();
+    if (!(this._vncTargets instanceof Map)) this._vncTargets = new Map();
+    this._vncTargets.set(listenPort, targetPort);
+    if (this._vncProxies.has(listenPort)) {
+      return Promise.resolve(`http://127.0.0.1:${listenPort}/vnc.html`);
+    }
+    return new Promise((resolve) => {
+      const server = http.createServer((req, res) => {
+        const p = String(req.url || '/').split('?')[0];
+        if (p === '/health') {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ ok: true, vncPort: targetPort, wsUrl: `ws://127.0.0.1:${listenPort}/websockify` }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(this._buildVncViewerHtml());
+      });
+
+      server.on('upgrade', (req, socket) => {
+        const p = String(req.url || '/').split('?')[0];
+        if (p !== '/websockify') {
+          socket.destroy();
+          return;
+        }
+        const key = req.headers['sec-websocket-key'];
+        if (!key) {
+          socket.destroy();
+          return;
+        }
+        const accept = crypto.createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+        socket.write(
+          'HTTP/1.1 101 Switching Protocols\r\n' +
+          'Upgrade: websocket\r\n' +
+          'Connection: Upgrade\r\n' +
+          `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+        );
+
+        const tcp = net.createConnection({ host: '127.0.0.1', port: this._vncTargets.get(listenPort) || targetPort });
+        const cleanup = () => {
+          try { tcp.destroy(); } catch (_) {}
+          try { socket.destroy(); } catch (_) {}
+        };
+        tcp.on('data', (chunk) => {
+          if (socket.destroyed) return;
+          try { socket.write(this._encodeWsBinaryFrame(chunk)); } catch (_) { cleanup(); }
+        });
+        tcp.on('error', cleanup);
+        tcp.on('close', cleanup);
+
+        let wsBuf = Buffer.alloc(0);
+        socket.on('data', (chunk) => {
+          wsBuf = Buffer.concat([wsBuf, chunk]);
+          while (wsBuf.length >= 2) {
+            const opcode = wsBuf[0] & 0x0f;
+            const masked = (wsBuf[1] & 0x80) !== 0;
+            let len = wsBuf[1] & 0x7f;
+            let off = 2;
+            if (len === 126) {
+              if (wsBuf.length < 4) return;
+              len = wsBuf.readUInt16BE(2);
+              off = 4;
+            } else if (len === 127) {
+              if (wsBuf.length < 10) return;
+              len = Number(wsBuf.readBigUInt64BE(2));
+              off = 10;
+            }
+            const maskLen = masked ? 4 : 0;
+            if (wsBuf.length < off + maskLen + len) return;
+            const mask = masked ? wsBuf.subarray(off, off + 4) : null;
+            const payload = Buffer.from(wsBuf.subarray(off + maskLen, off + maskLen + len));
+            wsBuf = wsBuf.subarray(off + maskLen + len);
+            if (mask) {
+              for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+            }
+            if (opcode === 0x8) { cleanup(); return; }
+            if (opcode === 0x9) {
+              try { socket.write(Buffer.concat([Buffer.from([0x8a, payload.length]), payload])); } catch (_) {}
+              continue;
+            }
+            if (opcode === 0x2 || opcode === 0x1) {
+              if (!tcp.destroyed) tcp.write(payload);
+            }
+          }
+        });
+        socket.on('error', cleanup);
+        socket.on('close', cleanup);
+      });
+
+      server.on('error', () => resolve(''));
+      server.listen(listenPort, '127.0.0.1', () => {
+        if (!(this._vncProxies instanceof Map)) this._vncProxies = new Map();
+        this._vncProxies.set(listenPort, server);
+        this._vncProxyServer = server;
+        this._vncProxyPort = listenPort;
+        this._vncTargetPort = targetPort;
+        resolve(`http://127.0.0.1:${listenPort}/vnc.html`);
+      });
+    });
   }
 
   _patchSimulatorHtml(html, targetPort = 0) {
@@ -4294,6 +4938,8 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
       this._envProbeInFlight = false;
       this._envReadyState = null;
       this._closeSanitizerProxy();
+      this._closeVncProxy();
+      await this.stopSecondVm();
       const shouldWipe = options.wipeFiles !== false;
 
       if (this.vmProcess) {

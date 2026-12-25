@@ -162,11 +162,18 @@ public class EduTimeKeyBlocker {
                 }
 
                 // Strict Ctrl whitelist:
-                //   - In LabMode: allow ONLY Ctrl+C (0x43), Ctrl+Shift+C (0x43), Ctrl+V (0x56), Ctrl+Shift+V (0x56), and Ctrl+Shift+K (above)
-                //   - Outside LabMode: block ALL Ctrl combinations (except Ctrl+Shift+K above)
+                //   - In LabMode (RHCSA/CKS/CKA/CKAD): allow terminal/editor Ctrl+A..Z (0x41..0x5A, without Shift),
+                //     Ctrl+[/\/] (0xDB..0xDD), and Ctrl+Shift+C/V/X (0x43/0x56/0x58) + Panic Ctrl+Shift+K (above).
+                //     Keep Ctrl+Shift+I/J/N/T/W/R, Ctrl+Tab, Ctrl+Esc blocked.
+                //   - Outside LabMode: block ALL Ctrl combinations (except Ctrl+Shift+K above).
                 if (isCtrl && !isModifierKey) {
-                    if (IsLabMode && (vk == 0x43 || vk == 0x56)) {
-                        return CallNextHookEx(_hookID, nCode, wParam, lParam);
+                    if (IsLabMode) {
+                        bool isPlainAlpha = !isShift && (vk >= 0x41 && vk <= 0x5A);
+                        bool isTermPunct = !isShift && (vk >= 0xDB && vk <= 0xDD);
+                        bool isShiftCopyPasteCut = isShift && (vk == 0x43 || vk == 0x56 || vk == 0x58);
+                        if (isPlainAlpha || isTermPunct || isShiftCopyPasteCut) {
+                            return CallNextHookEx(_hookID, nCode, wParam, lParam);
+                        }
                     }
                     return (IntPtr)1;
                 }

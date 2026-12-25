@@ -3701,6 +3701,21 @@ window.__EDUTIME_TERM_FIT_FIX__ = true;
         out = out.includes('</body>') ? out.replace('</body>', termFixScript + '</body>') : (out + termFixScript);
         patched = true;
       }
+      // Mac: pəncərə 960 px-ə qədər kiçilə bilir, yuxarı zolaq iki sətrə düşüb kəsilməsin
+      if (process.platform === 'darwin' && out.includes('</head>') && !out.includes('__edutime_mac_topbar__')) {
+        out = out.replace('</head>', `<style id="__edutime_mac_topbar__">
+@media (max-width: 1240px) {
+  .topbar { gap: 8px !important; padding: 0 10px !important; flex-wrap: nowrap !important; }
+  .topbar .brand { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 13px !important; }
+  .topbar .brand .badge, .topbar .brand .pill { display: none !important; }
+  .topbar .controls { flex: 0 0 auto; flex-wrap: nowrap !important; gap: 6px !important; }
+  .topbar .controls > * { white-space: nowrap; font-size: 12px !important; padding-left: 9px !important; padding-right: 9px !important; }
+  .topbar .controls select { max-width: 190px; }
+  .qnav { max-height: 124px !important; }
+}
+</style></head>`);
+        patched = true;
+      }
       // Add Exit button in Exam Tasks topbar so fullscreen hides OS chrome cleanly without trapping user
       if (out.includes('submitResults') && !out.includes('__EDUTIME_TASKS_EXIT_BTN__')) {
         const exitTasksScript = `<script>

@@ -358,13 +358,23 @@ async function reportProblem({ quiet = false } = {}) {
   if (!isMac || !deps) return { ok: false, error: 'Yalnız Mac üçündür' };
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
-  const file = path.join(app.getPath('desktop'), `EduTime-problem-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`);
+  let file = path.join(app.getPath('desktop'), `EduTime-problem-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`);
   try {
-    fs.writeFileSync(file, await buildReport());
+    const text = await buildReport();
+    try {
+      await fs.promises.writeFile(file, text);
+    } catch (e) {
+      if (quiet || !['EPERM', 'EACCES'].includes(e.code)) throw e;
+      // İstifadəçi macOS-un "Masaüstü" icazəsini rədd edibsə: yeri özü seçir
+      const s = await dialog.showSaveDialog(win && !win.isDestroyed() ? win : undefined, { defaultPath: path.join(app.getPath('home'), path.basename(file)) });
+      if (s.canceled || !s.filePath) return { ok: false, error: 'Ləğv edildi' };
+      file = s.filePath;
+      await fs.promises.writeFile(file, text);
+    }
     if (!quiet && !deps.isLocked()) {
       const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {
         type: 'info', buttons: ['Tamam', 'Finder-də göstər'], defaultId: 0, cancelId: 0,
-        message: 'Hesabat Masaüstündədir', detail: `${path.basename(file)}\n\nFayl heç yerə göndərilməyib. Müəllimə özün göndərə bilərsən.`
+        message: path.dirname(file) === app.getPath('desktop') ? 'Hesabat Masaüstündədir' : 'Hesabat yazıldı', detail: `${path.basename(file)}\n\nFayl heç yerə göndərilməyib. Müəllimə özün göndərə bilərsən.`
       });
       if (r.response === 1) shell.showItemInFolder(file);
     }

@@ -858,6 +858,7 @@
             <button class="btn btn-locked" onclick="${accessState.isAuthenticated ? "showToast('Hesabınıza Admin Paneldən bu sınaq üçün icazə verilməyib.')" : 'toggleSiteLoginBox(true)'}">
               ${SVG_ICONS.lock} ${accessState.isAuthenticated ? 'Admin İcazəsi Gözlənilir' : 'Giriş Et (İcazə Yoxla)'}
             </button>
+            ${isInstalled && window.eduTimeAPI?.platform === 'darwin' ? `<button class="btn btn-danger" onclick="deletePack('${pack.id}')" title="Sil">${SVG_ICONS.trash}</button>` : ''}
           `;
         } else if (isInstalled) {
           actionsHtml = `
@@ -1101,7 +1102,7 @@
       const gb = packStatusCache[packId]?.installedSizeGB;
       const shared = packId === 'docker' || packId === 'exam-tasks-k8s'
         ? ' Kubernetes və Docker laboratoriyaları eyni paketdən istifadə edir, ikisi də silinəcək.' : '';
-      return `"${p.title || packId}" paketi silinsin? ${gb ? gb + ' GB yer boşalacaq. ' : ''}Yenidən lazım olsa, təkrar yükləmək lazım gələcək.${shared}`;
+      return `"${p.title || packId}" paketi silinsin? ${gb ? gb + ' GB yer boşalacaq. ' : ''}Sonra lazım olsa, yenidən yükləməli olacaqsan.${shared}`;
     }
 
     async function deletePack(packId) {

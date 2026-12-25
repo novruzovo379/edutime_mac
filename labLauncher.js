@@ -2482,7 +2482,7 @@ foreach ($p in $procs) {
       : [];
     const network = await qemuForwarding(port => this._log(`Optional QEMU forwarding port ${port} already in use; skipped`));
     const isRhcsaTasks = String(this.activeExamId || '').includes('exam-tasks-rhcsa') || String(diskPath || '').toLowerCase().includes('exam-tasks-rhcsa');
-    const lanArgs = isRhcsaTasks
+    const lanArgs = isRhcsaTasks && this._guestHasLan(guestArch)
       ? [
           '-netdev', 'socket,id=lan0,listen=127.0.0.1:14300',
           '-device', 'virtio-net-pci,netdev=lan0,mac=52:54:00:12:34:10'
@@ -2979,6 +2979,13 @@ foreach ($p in $procs) {
     this._vncTargetPort = 0;
   }
 
+  // arm64-v2 diskində VM1-VM2 şəbəkəsinin (lan0) sazlaması yoxdur: kart qoşulanda sistem onu 2 dəqiqə gözləyir
+  // (açılış 11 s əvəzinə 131 s). Yeni ARM diski hazır olanda paketə arm64Lan: true yazmaq kifayətdir.
+  _guestHasLan(guestArch) {
+    if (guestArch !== 'arm64') return true;
+    return PACK_REGISTRY.find((p) => p.id === 'exam-tasks-rhcsa')?.arm64Lan === true;
+  }
+
   // ARM "virt" maşınında standart ekran və klaviatura yoxdur, onlarsız VNC konsolu boş qalır.
   _arm64ConsoleArgs(isArm64Guest) {
     return isArm64Guest
@@ -3044,6 +3051,9 @@ foreach ($p in $procs) {
       return { ok: false, error: 'Əvvəlcə əsas VM (VM 1) başladılmalıdır.' };
     }
     const { qemuPath, accelMode, cpuProfile, guestArch } = this._lastQemuLaunch;
+    if (!this._guestHasLan(guestArch)) {
+      return { ok: false, error: 'İkinci VM Mac diskində hələ yoxdur. Digər tapşırıqlar adi qaydada işləyir.' };
+    }
     const baseDisk = this.activeBaseDiskPath;
     if (!fs.existsSync(baseDisk) || !baseDisk.endsWith('.qcow2')) {
       return { ok: false, error: 'VM 2 üçün əsas qcow2 disk faylı tapılmadı.' };

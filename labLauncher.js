@@ -66,8 +66,8 @@ const PACK_REGISTRY = [
     arm64InstallDirName: 'rhcsa-exam1-arm64',
     arm64Desc: 'Real EX200 Sınaq 1 (node1 + node2 · Apple Silicon · 3 Saat)',
     arm64SizeLabel: '0.67 GB',
-    arm64ArchiveSizeBytes: 721058719,
-    arm64ArchiveSha256: '5F785E47B8E6A7CDD338D4530C2660B2BD93023071CB30302D850466CCC87B91',
+    arm64ArchiveSizeBytes: 721072622,
+    arm64ArchiveSha256: '19DC743EAB1D18E755AEB8A83B4B254427480A88F171B10218881616521EE498',
     practiceMode: false
   },
   {
@@ -86,8 +86,8 @@ const PACK_REGISTRY = [
     arm64InstallDirName: 'rhcsa-exam2-arm64',
     arm64Desc: 'Real EX200 Sınaq 2 (node1 + node2 · Apple Silicon · 3 Saat)',
     arm64SizeLabel: '0.68 GB',
-    arm64ArchiveSizeBytes: 733424951,
-    arm64ArchiveSha256: 'CC2CF5E8A7C62835E56D74A73F7C0EAC188CE0F4015C79A4D00928EB9C2277B4',
+    arm64ArchiveSizeBytes: 733424186,
+    arm64ArchiveSha256: '7D23ABC0542F3D4D42F2CCA5600D9F7BE8F8EB8DBA1DFC90F3FCFBFCAD204A6F',
     practiceMode: false
   },
   {
@@ -106,8 +106,8 @@ const PACK_REGISTRY = [
     arm64InstallDirName: 'rhcsa-exam3-arm64',
     arm64Desc: 'Real EX200 Sınaq 3 (node1 + node2 · Apple Silicon · 3 Saat)',
     arm64SizeLabel: '0.67 GB',
-    arm64ArchiveSizeBytes: 721167558,
-    arm64ArchiveSha256: 'A0482B17F83B49D86F8D5C7995E07DFD092580578E7A793F80265339BCDADBD4',
+    arm64ArchiveSizeBytes: 721170139,
+    arm64ArchiveSha256: 'C6098E7B97CE7BB48B6ECD380642CD4CFF18511C0DC79DC8CE66EBC894E8EC21',
     practiceMode: false
   },
   {

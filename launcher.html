@@ -283,6 +283,7 @@
       <button id="updateHeaderBadge" class="top-btn" style="display:none;background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.5);color:#34d399;" onclick="handleUpdatePrimaryAction()"><span>Yeni Versiya</span></button>
       <span id="runtimeChipBtn" class="top-btn" onclick="manualCheckRuntime()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Runtime: Yoxlanır...</span></span>
       <span id="siteUserBadge" class="top-btn" onclick="toggleSiteLoginBox(true)"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Hesab: Giriş Et</span></span>
+      <button id="macReportBtn" class="top-btn" style="display:none;" title="Log və sistem məlumatı Masaüstünə yazılır, heç yerə göndərilmir" onclick="reportMacProblem()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22V4a1 1 0 0 1 1-1h13l-3 5 3 5H5"/></svg><span>Problem bildir</span></button>
       <button class="top-btn" onclick="openEduTimePortal()"><svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>Sayta Qayıt</span></button>
     </div>
   </div>
@@ -295,7 +296,7 @@
         <span id="rtPercent" style="color:#38bdf8;font-weight:800;font-size:14px;">0%</span>
       </div>
       <div style="font-size:12.5px;color:#94a3b8;line-height:1.5;">
-        İlk dəfə Lab və ya Sınaq açıldığı üçün yüngül runtime paketi (~48 MB) endirilir, SHA-256 ilə yoxlanır və <code>%LOCALAPPDATA%\EduTime\runtime\</code> qovluğuna qurulur. Proqram yenilənəndə bir daha endirilməyəcək.
+        İlk dəfə Lab və ya Sınaq açıldığı üçün yüngül runtime paketi (~48 MB) endirilir, SHA-256 ilə yoxlanır və <code id="rtDirText">%LOCALAPPDATA%\EduTime\runtime\</code> qovluğuna qurulur. Proqram yenilənəndə bir daha endirilməyəcək.
       </div>
       <div class="dl-track"><div id="rtFill" class="dl-fill"></div></div>
       <div class="dl-meta">
@@ -1085,10 +1086,28 @@
       });
     }
 
+    const IS_MAC = window.eduTimeAPI?.platform === 'darwin';
+    if (IS_MAC) {
+      document.getElementById('rtDirText').textContent = '~/.edutime/runtime';
+      document.getElementById('macReportBtn').style.display = '';
+    }
+    async function reportMacProblem() {
+      const r = await window.eduTimeAPI.reportProblem();
+      if (r && r.ok) showToast('Hesabat Masaüstünə yazıldı.');
+    }
+    function deletePackMessage(packId) {
+      if (!IS_MAC) return `"${packId}" paketini diskdən silmək istəyirsiniz?`;
+      const p = PACKS.find((x) => x.id === packId) || {};
+      const gb = packStatusCache[packId]?.installedSizeGB;
+      const shared = packId === 'docker' || packId === 'exam-tasks-k8s'
+        ? ' Kubernetes və Docker laboratoriyaları eyni paketdən istifadə edir, ikisi də silinəcək.' : '';
+      return `"${p.title || packId}" paketi silinsin? ${gb ? gb + ' GB yer boşalacaq. ' : ''}Yenidən lazım olsa, təkrar yükləmək lazım gələcək.${shared}`;
+    }
+
     async function deletePack(packId) {
       const ok = await showLauncherDialog({
         title: 'Paketi Sil',
-        message: `"${packId}" paketini diskdən silmək istəyirsiniz?`,
+        message: deletePackMessage(packId),
         confirmText: 'Sil',
         cancelText: 'Ləğv et',
         showCancel: true,
@@ -1185,7 +1204,7 @@
               vmReadyPollInt = null;
               const doRetry = await showLauncherDialog({
                 title: 'QEMU Xətası',
-                message: probe.error || 'Virtual maşın dayandı. BIOS VT-x və boş RAM-ı yoxlayın.',
+                message: probe.error || (IS_MAC ? 'Virtual maşın dayandı. Açıq proqramları bağlayıb yenidən cəhd edin; təkrar olsa, "Problem bildir" düyməsinə basın.' : 'Virtual maşın dayandı. BIOS VT-x və boş RAM-ı yoxlayın.'),
                 confirmText: 'Yenidən Cəhd Et',
                 cancelText: 'Bağla',
                 showCancel: true,
@@ -1242,7 +1261,7 @@
       } catch (err) {
         await finishExamAndUnlock(true);
         await showLauncherDialog({
-          title: 'Başlatma Xətası',
+          title: /^Başladılmadı:/.test(err.message || '') ? 'Başladılmadı' : 'Başlatma Xətası',
           message: err.message || String(err),
           confirmText: 'Bağla',
           danger: true

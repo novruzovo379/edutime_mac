@@ -212,7 +212,72 @@ function syncPower() {
   deps.logDebug('[Mac] yatmama rejimi:', type || 'söndürüldü');
 }
 
+// --- İmtahandan əvvəl yoxlama: macOS versiyası, boş yaddaş, boş yer ------------------------------------------------
+const GB = 1024 ** 3;
+const sys = {
+  totalMem: () => os.totalmem(),
+  // macOS-un öz göstəricisi: lazım olanda boşaldıla bilən yaddaş da daxil, boş faizi
+  freeMem: () => run('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_level']).then((v) => (Number(v) > 0 ? os.totalmem() * Number(v) / 100 : 0)),
+  freeDisk: () => deps.labLauncher.freeDiskBytes(),
+  darwinMajor: () => Number(os.release().split('.')[0]),
+  ask: (opts) => dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, opts)
+};
+
+async function preflightIssue(meta) {
+  const gb = (b) => (b / GB).toFixed(1);
+  if (sys.darwinMajor() < 24) {
+    return {
+      message: 'macOS köhnədir',
+      detail: 'Laboratoriyalar macOS 15 (Sequoia) və daha yeni versiya üçün yığılıb. Bu Mac-da daha köhnə versiya var, ona görə virtual maşın açılmaya bilər.\n\nYeniləmək üçün: Sistem Ayarları → Ümumi → Proqram Yeniləməsi.'
+    };
+  }
+  const need = deps.labLauncher.macVmRamMb(meta.id, sys.totalMem()) * 1024 ** 2;
+  const free = await sys.freeMem();
+  if (free && free < need * 0.85) {
+    const small = sys.totalMem() < 15 * GB && ['cka-exam', 'cks-exam', 'ckad-exam'].includes(meta.id);
+    return {
+      message: 'Yaddaş (RAM) azdır',
+      detail: `${meta.title} üçün təxminən ${gb(need)} GB boş yaddaş lazımdır, hazırda ${gb(free)} GB var. Belə başlasan, mühit yavaş işləyə və ya dona bilər.\n\n` +
+        'Nə etməli: Chrome, Telegram, Zoom kimi açıq proqramları tam bağla (Cmd+Q), sonra "Yenidən yoxla" düyməsinə bas.' +
+        (small ? '\n\nBu Mac-da 8 GB yaddaş var. Kubernetes imtahanları üçün 16 GB daha rahatdır.' : '')
+    };
+  }
+  const disk = sys.freeDisk();
+  const needDisk = (['cka-exam', 'cks-exam', 'ckad-exam'].includes(meta.id) ? 5 : 3) * GB;
+  if (disk && disk < needDisk) {
+    return {
+      message: 'Diskdə yer azdır',
+      detail: `İmtahan zamanı müvəqqəti fayllar üçün ən azı ${gb(needDisk)} GB boş yer lazımdır, hazırda ${gb(disk)} GB var. Yer bitsə, mühit dayanar.\n\nNə etməli: lazımsız faylları sil, Zibil qutusunu təmizlə, sonra "Yenidən yoxla" düyməsinə bas.`
+    };
+  }
+  return null;
+}
+
+// Boş sətir = başlamaq olar; əks halda niyə başlamadığı
+async function preflight(meta) {
+  if (!isMac || !deps || !meta) return '';
+  for (;;) {
+    let issue = null;
+    try { issue = await preflightIssue(meta); } catch (e) { deps.logDebug('[Mac] əvvəlcədən yoxlama xətası:', e.message); }
+    if (!issue) return '';
+    deps.logDebug('[Mac] əvvəlcədən yoxlama:', issue.message);
+    const r = await sys.ask({ type: 'warning', buttons: ['Yenidən yoxla', 'Yenə də başlat', 'Ləğv et'], defaultId: 0, cancelId: 2, ...issue });
+    if (r.response === 1) return '';
+    if (r.response === 2) return `Başladılmadı: ${issue.message}. Hazır olanda yenidən başlat.`;
+  }
+}
+
 // --- Bildiriş ------------------------------------------------------------------------------------------------------
+let vmReadyFor = 0;
+function notifyVmReady() {
+  // Hər açılış üçün bir dəfə və yalnız istifadəçi başqa proqramdadırsa (app öndədirsə, onsuz da görür)
+  if (!isMac || !deps || !deps.labLauncher.vmStartedAt || vmReadyFor === deps.labLauncher.vmStartedAt) return;
+  vmReadyFor = deps.labLauncher.vmStartedAt;
+  if (win && !win.isDestroyed() && win.isFocused()) return;
+  const meta = deps.labLauncher.resolvePackMeta(deps.labLauncher.activeExamId);
+  notify('Mühit hazırdır', `${meta.title} açıldı, başlaya bilərsən.`);
+}
+
 function notify(title, body) {
   if (!isMac || !deps || deps.isLocked()) return;
   try {
@@ -390,4 +455,4 @@ function attach(w) {
   win.on('closed', () => { if (win === w) win = null; });
 }
 
-module.exports = { isMac, css, init, attach, windowOptions, syncPage, buildMenu, onChromeHidden, rememberBounds, restoreAfterLab, notify, reportProblem, syncPower, scrub };
+module.exports = { isMac, css, init, attach, windowOptions, syncPage, buildMenu, onChromeHidden, rememberBounds, restoreAfterLab, notify, notifyVmReady, preflight, sys, reportProblem, syncPower, scrub, buildReport };

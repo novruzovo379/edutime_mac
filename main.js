@@ -1218,6 +1218,11 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
       mainWindow.webContents.send('edutime:download-progress', out);
     }
   };
+  const spaceError = labLauncher.packSpaceError(meta, { archivePath: destPath, download: true });
+  if (spaceError) {
+    sendProgress({ status: 'error', phase: 'disk-space', error: spaceError });
+    return { started: false, error: spaceError, packId: meta.id };
+  }
   labDownloader.start({ url, destPath, examId: meta.id, threads: options?.threads || 12 }, (progress) => {
     if (progress && progress.status === 'completed') {
       sendProgress({
@@ -1247,6 +1252,7 @@ ipcMain.handle('START_LAB_DOWNLOAD', async (_event, options) => {
           percent: 100,
           diskPath: unpacked.diskPath
         });
+        macShell.notify('Paket hazırdır', `${meta.title} quraşdırıldı, başlada bilərsən.`);
       } catch (unpackErr) {
         sendProgress({
           ...finalState,
@@ -1299,9 +1305,12 @@ ipcMain.handle('CHECK_LAB_WEB_READY', async (_event, options) => {
   if (res && res.crashed) {
     pendingLabLockdownConfig = null;
   } else if (res && res.ready && pendingLabLockdownConfig) {
+    macShell.notifyVmReady();
     const cfg = pendingLabLockdownConfig;
     pendingLabLockdownConfig = null;
     startExamLockdown(cfg);
+  } else if (res && res.ready) {
+    macShell.notifyVmReady();
   }
   return res;
 });
@@ -1390,6 +1399,7 @@ ipcMain.handle('IMPORT_LOCAL_PACK', async (_event, options) => {
         }
       }
     });
+    macShell.notify('Paket hazırdır', `${meta.title} quraşdırıldı, başlada bilərsən.`);
     return { ok: true, ...res };
   } catch (err) {
     return { ok: false, error: err?.message || 'Lokal fayl quraşdırıla bilmədi' };
@@ -1478,6 +1488,8 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     const isPractice = opts.practiceMode !== undefined
       ? Boolean(opts.practiceMode)
       : Boolean(meta && meta.practiceMode);
+    const stopReason = await macShell.preflight(meta);
+    if (stopReason) return { success: false, cancelled: true, error: stopReason };
     applyExamTitleBarHidden(mainWindow, true);
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
       try { mainWindow.maximize(); } catch (_) {}

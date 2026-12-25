@@ -61,6 +61,7 @@ const PACK_REGISTRY = [
     sizeLabel: '2.35 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam1-whpx.tar.zst',
     arm64Url: 'https://cdn.edutime.az/labs/rhcsa-exam1-arm64-v1.tar.zst',
+    arm64UnpackedSizeBytes: 2502049792,
     arm64ImageVersion: 'arm64-v1',
     arm64InstallDirName: 'rhcsa-exam1-arm64',
     arm64Desc: 'Real EX200 Sınaq 1 (node1 + node2 · Apple Silicon · 3 Saat)',
@@ -80,6 +81,7 @@ const PACK_REGISTRY = [
     sizeLabel: '2.46 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam2-whpx.tar.zst',
     arm64Url: 'https://cdn.edutime.az/labs/rhcsa-exam2-arm64-v1.tar.zst',
+    arm64UnpackedSizeBytes: 2502049792,
     arm64ImageVersion: 'arm64-v1',
     arm64InstallDirName: 'rhcsa-exam2-arm64',
     arm64Desc: 'Real EX200 Sınaq 2 (node1 + node2 · Apple Silicon · 3 Saat)',
@@ -99,6 +101,7 @@ const PACK_REGISTRY = [
     sizeLabel: '1.64 GB',
     url: 'https://cdn.edutime.az/labs/rhcsa-exam3-whpx.tar.zst',
     arm64Url: 'https://cdn.edutime.az/labs/rhcsa-exam3-arm64-v1.tar.zst',
+    arm64UnpackedSizeBytes: 2502049792,
     arm64ImageVersion: 'arm64-v1',
     arm64InstallDirName: 'rhcsa-exam3-arm64',
     arm64Desc: 'Real EX200 Sınaq 3 (node1 + node2 · Apple Silicon · 3 Saat)',
@@ -120,6 +123,7 @@ const PACK_REGISTRY = [
     archiveSizeBytes: 1225811314,
     archiveSha256: 'C4AAF06A1EF585386109B832C8FE8538A0CF5317CDE49E19B87F51556A5ECF77',
     arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-arm64-v2.qcow2.zst',
+    arm64UnpackedSizeBytes: 3760586752,
     arm64Slug: 'exam-tasks-rhcsa',
     arm64ImageVersion: 'arm64-v2',
     arm64SizeLabel: '1.25 GB',
@@ -136,6 +140,7 @@ const PACK_REGISTRY = [
     sizeLabel: '1.60 GB',
     url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst',
     arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-k8s-arm64-v1.qcow2.zst',
+    arm64UnpackedSizeBytes: 5619253248,
     arm64ImageVersion: 'arm64-v1',
     arm64SizeLabel: '1.48 GB',
     arm64ArchiveSizeBytes: 1593730936,
@@ -154,6 +159,7 @@ const PACK_REGISTRY = [
     sizeLabel: '12.89 GB',
     url: cksPack.ARCHIVE_URL,
     arm64Url: 'https://cdn.edutime.az/labs/cks-exam-arm64-v1.qcow2.zst',
+    arm64UnpackedSizeBytes: 18478727168,
     arm64ImageVersion: 'arm64-v1',
     arm64Slug: 'cks-exam',
     arm64SizeLabel: '4.14 GB',
@@ -175,6 +181,7 @@ const PACK_REGISTRY = [
     sizeLabel: '12.78 GB',
     url: 'https://cdn.edutime.az/labs/cka-exam.qcow2.zst',
     arm64Url: 'https://cdn.edutime.az/labs/cka-exam-arm64-v1.qcow2.zst',
+    arm64UnpackedSizeBytes: 21027487744,
     arm64ImageVersion: 'arm64-v1',
     arm64SizeLabel: '4.37 GB',
     arm64ArchiveSizeBytes: 4689875934,
@@ -198,6 +205,7 @@ const PACK_REGISTRY = [
     sizeLabel: '5.50 GB',
     url: 'https://cdn.edutime.az/labs/ckad-exam.qcow2.zst',
     arm64Url: 'https://cdn.edutime.az/labs/ckad-exam-arm64-v1.qcow2.zst',
+    arm64UnpackedSizeBytes: 6157762560,
     arm64ImageVersion: 'arm64-v1',
     arm64SizeLabel: '1.75 GB',
     arm64ArchiveSizeBytes: 1881829039,
@@ -220,6 +228,7 @@ const PACK_REGISTRY = [
     sizeLabel: '1.60 GB',
     url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst',
     arm64Url: 'https://cdn.edutime.az/labs/exam-tasks-k8s-arm64-v1.qcow2.zst',
+    arm64UnpackedSizeBytes: 5619253248,
     arm64ImageVersion: 'arm64-v1',
     arm64SizeLabel: '1.48 GB',
     arm64ArchiveSizeBytes: 1593730936,
@@ -248,6 +257,7 @@ function applyHostPackOverrides(pack) {
     sizeLabel: pack.arm64SizeLabel || pack.sizeLabel,
     archiveSizeBytes: pack.arm64ArchiveSizeBytes || 0,
     archiveSha256: pack.arm64ArchiveSha256 || '',
+    unpackedSizeBytes: pack.arm64UnpackedSizeBytes || 0,
     // Windows-a aid disk adı/overlay versiyası Mac-da quraşdırılmış paketi köhnəlmiş göstərməsin
     slug: pack.arm64Slug || pack.slug,
     overlayVersion: undefined,
@@ -319,6 +329,17 @@ function fetchJson(targetUrl, timeoutMs = 6000) {
     req.on('timeout', () => { req.destroy(new Error('Timeout')); });
     req.on('error', reject);
   });
+}
+
+// Mac: VM yaddaşı kompüterin RAM-ına görə seçilir (MB). 8 GB Mac-da macOS-a da yer qalmalıdır.
+function macVmRamMb(meta, totalBytes = os.totalmem()) {
+  const gb = totalBytes / (1024 ** 3);
+  if (!meta) return 3072;
+  if (meta.format === 'whpx-bundle') return 2 * 1536;                       // node1 + node2
+  if (meta.id === 'cka-exam' || meta.id === 'cks-exam') return gb >= 15 ? 6144 : 5120;
+  if (meta.id === 'ckad-exam') return gb >= 15 ? 4096 : 3584;
+  if (meta.id === 'exam-tasks-rhcsa') return gb >= 10 ? 3072 : 2560;
+  return 3072;
 }
 
 class LocalLabOrchestrator {
@@ -1497,6 +1518,8 @@ class LocalLabOrchestrator {
     if (!zstSource || !fs.existsSync(zstSource)) {
       throw new Error('Arxiv faylı tapılmadı: ' + (zstSource || installName));
     }
+    const spaceError = this.packSpaceError(meta);
+    if (spaceError) throw new Error(spaceError);
     await this._verifyPackArchive(zstSource, meta, onProgress);
 
     try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) {}
@@ -1554,6 +1577,38 @@ class LocalLabOrchestrator {
     return { ok: true, bundleDir: targetDir, diskPath: targetDir, slug: meta.slug };
   }
 
+  macVmRamMb(examId, totalBytes) {
+    return macVmRamMb(resolvePackMeta(examId), totalBytes);
+  }
+
+  freeDiskBytes(dir = this.getImagesDir()) {
+    try {
+      const st = fs.statfsSync(fs.existsSync(dir) ? dir : os.homedir());
+      return Number(st.bavail) * Number(st.bsize);
+    } catch (_) { return 0; }
+  }
+
+  // Yükləmədən/quraşdırmadan əvvəl: arxivin qalan hissəsi + açılmış disk + imtahanın özü üçün 2 GB.
+  // Yalnız açılmış ölçüsü məlum olan (Mac) paketlərdə yoxlanır; yer çatmırsa sadə dildə səbəb qaytarır.
+  packSpaceError(meta, { archivePath = '', download = false } = {}) {
+    if (!meta || !meta.unpackedSizeBytes) return '';
+    const free = this.freeDiskBytes();
+    if (!free) return '';
+    let archiveLeft = 0;
+    if (download) {
+      let have = 0;
+      for (const f of [archivePath, `${archivePath}.part`]) {
+        try { have = Math.max(have, fs.statSync(f).blocks * 512); } catch (_) {}
+      }
+      archiveLeft = Math.max(0, (meta.archiveSizeBytes || 0) - have);
+    }
+    const need = archiveLeft + meta.unpackedSizeBytes + 2 * 1024 ** 3;
+    if (free >= need) return '';
+    const gb = (b) => (Math.ceil(b / 1024 ** 3 * 10) / 10).toFixed(1);
+    return `${meta.title} üçün diskdə ${gb(need)} GB boş yer lazımdır, hazırda ${(free / 1024 ** 3).toFixed(1)} GB var. ` +
+      `Ən azı ${gb(need - free)} GB yer boşalt (məsələn, lazımsız faylları sil və Zibil qutusunu təmizlə), sonra yenidən cəhd et.`;
+  }
+
   async unpackZstToPack({ zstPath, examId, userDataDir, onProgress }) {
     const meta = resolvePackMeta(examId);
     if (meta.format === 'whpx-bundle' || String(zstPath || '').toLowerCase().endsWith('.tar.zst')) {
@@ -1575,6 +1630,8 @@ class LocalLabOrchestrator {
     if (!zstSource || !fs.existsSync(zstSource)) {
       throw new Error('Arxiv faylı tapılmadı: ' + (zstSource || meta.slug));
     }
+    const spaceError = this.packSpaceError(meta);
+    if (spaceError) throw new Error(spaceError);
     await this._verifyPackArchive(zstSource, meta, onProgress);
 
     this.safeUnlink(tmpDisk);
@@ -2792,6 +2849,7 @@ foreach ($p in $procs) {
     if (meta.cpus) {
       defaultCpus = meta.cpus;
     }
+    if (process.platform === 'darwin' && meta.guestArch === 'arm64') defaultRamMb = macVmRamMb(meta);
     const ramMb = Number(options.ramMb || defaultRamMb);
     const cpus = Number(options.cpus || defaultCpus);
     this.activeExamId = meta.id;

@@ -90,6 +90,8 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --prerelease --title "EduTime Mac $GITHUB_REF_NAME" --notes "macOS (Apple Silicon)"
           gh release upload "$GITHUB_REF_NAME" dist/*.dmg dist/*.zip dist/latest-mac.yml --clobber
+          # Tag silinib yenidən qoyulubsa, GitHub Release-i qaralamaya çevirir: yenidən açıq edirik
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease
       - name: R2 secrets check
         if: env.HAS_R2 != 'true'
         run: echo "::warning::R2 Secrets təyin olunmayıb, CDN-ə yükləmə keçildi. DMG GitHub Release və Artifacts-dadır."

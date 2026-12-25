@@ -112,23 +112,24 @@ const PACK_REGISTRY = [
   },
   {
     id: 'exam-tasks-rhcsa',
-    slug: 'exam-tasks-rhcsa-tools-v6',
-    overlayVersion: 'tools-v6',
+    slug: 'exam-tasks-rhcsa-tools-v7',
+    overlayVersion: 'tools-v7',
     group: 'labs',
     title: 'RHCSA Exam Tasks (1–17)',
     desc: 'Rocky Linux 9 · 17 Modul / 400 Sual (Avtomatik Yoxlama)',
-    sizeLabel: '1.14 GB',
-    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v6.qcow2.zst',
-    imageVersion: 'tools-v6',
-    archiveSizeBytes: 1225811314,
-    archiveSha256: 'C4AAF06A1EF585386109B832C8FE8538A0CF5317CDE49E19B87F51556A5ECF77',
-    arm64Url: 'https://cdn.edutime.az/mac/labs/exam-tasks-rhcsa-arm64-v2.qcow2.zst',
-    arm64UnpackedSizeBytes: 3760586752,
+    sizeLabel: '1.18 GB',
+    url: 'https://cdn.edutime.az/labs/exam-tasks-rhcsa-tools-v7.qcow2.zst',
+    imageVersion: 'tools-v7',
+    archiveSizeBytes: 1266918886,
+    archiveSha256: 'F6D75E95F8DA77A4C93EDD74D60012957BB8089D1622DB2DDA7C0849C41A5277',
+    arm64Url: 'https://cdn.edutime.az/mac/labs/exam-tasks-rhcsa-arm64-v3.qcow2.zst',
+    arm64UnpackedSizeBytes: 4659216384,
     arm64Slug: 'exam-tasks-rhcsa',
-    arm64ImageVersion: 'arm64-v2',
-    arm64SizeLabel: '1.25 GB',
-    arm64ArchiveSizeBytes: 1339842135,
-    arm64ArchiveSha256: 'A0A1A2ED97D01A6C615066D5F691A46DEE079353D95A1A48ED17CEC75054722E',
+    arm64ImageVersion: 'arm64-v3', // nmtui/nmcli, rd.break, VNC konsolu
+    arm64Lan: true, // VM1-VM2 şəbəkəsi diskdə sazlanıb (192.168.50.10/20)
+    arm64SizeLabel: '1.23 GB',
+    arm64ArchiveSizeBytes: 1322797639,
+    arm64ArchiveSha256: '8A13BD4C49C3956CE28A46CF21AF30552882DBBBE690E3BAD68BE89C8D4C76F8',
     practiceMode: true
   },
   {
@@ -2572,6 +2573,7 @@ foreach ($p in $procs) {
       ...this._arm64ConsoleArgs(isArm64Guest),
       '-display', 'none',
       '-vnc', `127.0.0.1:${vncDisplay}`,
+      '-qmp', 'tcp:127.0.0.1:14400,server=on,wait=off',
       '-monitor', 'none',
       '-serial', accelMode === 'whpx' ? 'stdio' : 'none'
     ];
@@ -2581,7 +2583,8 @@ foreach ($p in $procs) {
       spawnEnv.QEMU_MODULE_DIR = macModuleDir;
     }
     this._lastQemuLaunch = { qemuPath, diskPath, ramMb, cpus, accelMode, cpuProfile, guestArch };
-    this._ensureVncProxy(5900 + vncDisplay, 6085).catch(() => {});
+    this._vm1VncPort = 5900 + vncDisplay;
+    this._ensureVncProxy(this._vm1VncPort, 6085, 14400).catch(() => {});
 
     this.lastVmError = '';
     return new Promise((resolve, reject) => {
@@ -2711,6 +2714,7 @@ foreach ($p in $procs) {
         };
       }
       const isTasks = meta.slug.includes('exam-tasks') || Boolean(meta.practiceMode);
+      this._ensureVncProxy(this._vm1VncPort || 5900, 6085, 14400).catch(() => {});
       return {
         started: true,
         reused: true,
@@ -3048,7 +3052,7 @@ foreach ($p in $procs) {
   }
 
   // arm64-v2 diskində VM1-VM2 şəbəkəsinin (lan0) sazlaması yoxdur: kart qoşulanda sistem onu 2 dəqiqə gözləyir
-  // (açılış 11 s əvəzinə 131 s). Yeni ARM diski hazır olanda paketə arm64Lan: true yazmaq kifayətdir.
+  // (açılış 11 s əvəzinə 131 s). arm64-v3-dən disk bu şəbəkəni tanıyır, ona görə paketdə arm64Lan: true yazılıb.
   _guestHasLan(guestArch) {
     if (guestArch !== 'arm64') return true;
     return PACK_REGISTRY.find((p) => p.id === 'exam-tasks-rhcsa')?.arm64Lan === true;
@@ -3207,13 +3211,14 @@ foreach ($p in $procs) {
       ...this._arm64ConsoleArgs(isArm64Guest),
       '-display', 'none',
       '-vnc', `127.0.0.1:${vncDisplay}`,
+      '-qmp', 'tcp:127.0.0.1:14401,server=on,wait=off',
       '-monitor', 'none',
       '-serial', 'none'
     ];
 
     this.lastVm2Error = '';
     this.vm2Status = 'starting';
-    await this._ensureVncProxy(5900 + vncDisplay, 6086).catch(() => {});
+    await this._ensureVncProxy(5900 + vncDisplay, 6086, 14401).catch(() => {});
 
     return new Promise((resolve) => {
       const child = spawn(qemuPath, args, {
@@ -3287,6 +3292,7 @@ foreach ($p in $procs) {
 <div class="bar">
   <div class="title"><span id="dot" class="dot"></span><span id="status">VNC Konsola qoşulur...</span></div>
   <div class="btns">
+    <button id="rebootBtn" title="VM-i GRUB menyusuna yenidən başlat (rd.break / root şifrə sıfırlama üçün)">Yenidən Başlat (GRUB)</button>
     <button id="pasteBtn" title="Buferdəki mətni konsola yaz">Yapışdır</button>
     <button id="cadBtn" title="Ctrl+Alt+Del göndər">Ctrl+Alt+Del</button>
     <button id="reconnectBtn">Yenidən qoşul</button>
@@ -3538,6 +3544,11 @@ foreach ($p in $procs) {
       canvas.focus();
     } catch (_) {}
   });
+  document.getElementById('rebootBtn').addEventListener('click', () => {
+    setStatus('VM GRUB menyusuna yenidən başladılır (5s ərzində e basın)...', '');
+    fetch('/reset', { method: 'POST' }).catch(() => {});
+    canvas.focus();
+  });
   document.getElementById('cadBtn').addEventListener('click', () => {
     sendKey(0xffe3, true); sendKey(0xffe9, true); sendKey(0xffff, true);
     sendKey(0xffff, false); sendKey(0xffe9, false); sendKey(0xffe3, false);
@@ -3571,7 +3582,30 @@ foreach ($p in $procs) {
     return Buffer.concat([header, payload]);
   }
 
-  _ensureVncProxy(targetPort = 5900, listenPort = 6085) {
+  _sendQmpReset(qmpPort) {
+    return new Promise((resolve) => {
+      if (!qmpPort) return resolve(false);
+      const sock = net.createConnection({ host: '127.0.0.1', port: qmpPort });
+      let step = 0;
+      const done = (ok) => { try { sock.destroy(); } catch (_) {} resolve(ok); };
+      const timer = setTimeout(() => done(false), 3000);
+      sock.on('data', () => {
+        if (step === 0) {
+          step = 1;
+          try { sock.write('{"execute":"qmp_capabilities"}\n'); } catch (_) { clearTimeout(timer); done(false); }
+        } else if (step === 1) {
+          step = 2;
+          try { sock.write('{"execute":"system_reset"}\n'); } catch (_) { clearTimeout(timer); done(false); }
+        } else {
+          clearTimeout(timer);
+          done(true);
+        }
+      });
+      sock.on('error', () => { clearTimeout(timer); done(false); });
+    });
+  }
+
+  _ensureVncProxy(targetPort = 5900, listenPort = 6085, qmpPort = 14400) {
     if (!(this._vncProxies instanceof Map)) this._vncProxies = new Map();
     if (!(this._vncTargets instanceof Map)) this._vncTargets = new Map();
     this._vncTargets.set(listenPort, targetPort);
@@ -3581,9 +3615,21 @@ foreach ($p in $procs) {
     return new Promise((resolve) => {
       const server = http.createServer((req, res) => {
         const p = String(req.url || '/').split('?')[0];
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
+          res.end();
+          return;
+        }
         if (p === '/health') {
           res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
-          res.end(JSON.stringify({ ok: true, vncPort: targetPort, wsUrl: `ws://127.0.0.1:${listenPort}/websockify` }));
+          res.end(JSON.stringify({ ok: true, vncPort: targetPort, qmpPort, wsUrl: `ws://127.0.0.1:${listenPort}/websockify` }));
+          return;
+        }
+        if (p === '/reset' && req.method === 'POST') {
+          this._sendQmpReset(qmpPort).then((ok) => {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify({ ok }));
+          });
           return;
         }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

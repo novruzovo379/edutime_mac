@@ -2545,6 +2545,10 @@ foreach ($p in $procs) {
           '-device', 'virtio-net-pci,netdev=lan0,mac=52:54:00:12:34:10'
         ]
       : [];
+    // ARM UEFI hər açılışda ~5 s "Esc bas" gözləyir və şəbəkədən yükləmə ROM-unu oxuyur; laboratoriyaya heç biri lazım deyil
+    const fastBootArgs = isMac && isArm64Guest
+      ? ['-boot', 'menu=on,splash-time=0', '-global', 'virtio-net-pci.romfile=']
+      : [];
     const vncDisplay = await this._pickVncDisplay(0);
     const args = [
       '-machine', machineArg,
@@ -2552,6 +2556,7 @@ foreach ($p in $procs) {
       '-smp', accelMode === 'whpx' && cpuProfile === 'host'
         ? `${cpus},sockets=1,cores=${cpus},threads=1` : String(cpus),
       ...accelArgs,
+      ...fastBootArgs,
       ...dataArgs,
       ...firmwareArgs,
       '-drive', `file=${diskPath},format=${diskPath.endsWith('.qcow2') ? 'qcow2' : 'raw'},if=virtio`,

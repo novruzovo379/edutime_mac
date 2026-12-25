@@ -1258,7 +1258,7 @@
           } finally {
             pollInFlight = false;
           }
-        }, 1200);
+        }, IS_MAC ? 400 : 1200);
       } catch (err) {
         await finishExamAndUnlock(true);
         await showLauncherDialog({

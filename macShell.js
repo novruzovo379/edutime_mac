@@ -1,7 +1,7 @@
 'use strict';
 // macShell.js — yalnız macOS: pəncərə düymələri üçün yer, menyu və qısayollar, pəncərənin ölçüsü/yeri,
 // Mac-ın yatmaması, bildirişlər və "Problem bildir" faylı. Başqa sistemdə heç bir funksiya iş görmür.
-const { app, Menu, BrowserWindow, Notification, dialog, powerSaveBlocker, screen, shell } = require('electron');
+const { app, Menu, BrowserWindow, Notification, dialog, powerSaveBlocker, screen, shell, webFrameMain } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -311,6 +311,56 @@ async function reportProblem({ quiet = false } = {}) {
   }
 }
 
+// --- Klaviatura: terminal və konsol --------------------------------------------------------------------------------
+// Cmd Mac-a aiddir (kopyala/yapışdır), Ctrl isə olduğu kimi VM-ə gedir. noVNC Cmd-ni Alt kimi göndərirdi.
+const KEYS_JS = `(() => {
+  if (window.__eduMacKeys) return; window.__eduMacKeys = true;
+  const vnc = Boolean(document.getElementById('noVNC_container') || document.querySelector('.noVNC_container'));
+  if (vnc) {
+    let last = '', rfb = null;
+    const find = async () => {
+      if (rfb) return rfb;
+      try { const m = await import(new URL('app/ui.js', location.href).href); rfb = m.default && m.default.rfb; } catch (_) {}
+      if (!rfb && window.UI) rfb = window.UI.rfb;
+      if (rfb && !rfb.__eduClip) { rfb.__eduClip = true; rfb.addEventListener('clipboard', (e) => { last = e.detail.text || last; }); rfb.addEventListener('disconnect', () => { rfb = null; }); }
+      return rfb;
+    };
+    setInterval(find, 1500); find();
+    const desktop = location.pathname.includes('/desktop');
+    const type = (v, sym, down) => v.sendKey(sym, null, down);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const paste = async () => {
+      const v = await find(); if (!v) return;
+      const text = (await navigator.clipboard.readText()).replace(/\\r\\n?/g, '\\n'); if (!text) return;
+      if (desktop) { // qrafik masaüstü: mətn VM-in buferinə, sonra Shift+Insert
+        v.clipboardPasteFrom(text); await wait(150);
+        type(v, 0xffe1, true); type(v, 0xff63); type(v, 0xffe1, false); return;
+      }
+      for (const ch of text) { // mətn konsolu: hərf-hərf yazılır
+        const c = ch.codePointAt(0);
+        const sym = ch === '\\n' ? 0xff0d : ch === '\\t' ? 0xff09 : c < 0x100 ? c : 0x01000000 + c;
+        const shift = /[A-Z~!@#$%^&*()_+{}|:"<>?]/.test(ch);
+        if (shift) type(v, 0xffe1, true); type(v, sym); if (shift) type(v, 0xffe1, false);
+        await wait(8);
+      }
+    };
+    const on = (e) => {
+      if (!e.metaKey && e.key !== 'Meta') return;
+      e.stopImmediatePropagation();
+      if (e.type !== 'keydown' || e.repeat) return;
+      if (e.code === 'KeyV') { e.preventDefault(); paste().catch(() => {}); }
+      if (e.code === 'KeyC') { e.preventDefault(); find().then(() => { if (last) navigator.clipboard.writeText(last); }); }
+    };
+    for (const t of ['keydown', 'keyup', 'keypress']) window.addEventListener(t, on, true);
+    return;
+  }
+})()`;
+
+function installKeys(frame) {
+  if (!frame || !/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(frame.url)) return;
+  frame.executeJavaScript(KEYS_JS).catch(() => {});
+}
+
 function init(d) {
   if (!isMac) return;
   deps = d;
@@ -336,6 +386,7 @@ function attach(w) {
   const wc = win.webContents;
   for (const ev of ['dom-ready', 'did-finish-load']) wc.on(ev, syncPage);
   wc.on('did-navigate-in-page', () => { setTimeout(syncPage, 150); setTimeout(syncPage, 900); });
+  wc.on('did-frame-finish-load', (_e, _main, pid, rid) => { try { installKeys(webFrameMain.fromId(pid, rid)); } catch (_) {} });
   win.on('closed', () => { if (win === w) win = null; });
 }
 

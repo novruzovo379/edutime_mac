@@ -58,7 +58,8 @@
       "extendInfo": {
         "NSCameraUsageDescription": "Proctoring",
         "NSMicrophoneUsageDescription": "Proctoring"
-      }
+      },
+      "icon": "build/icon.icns"
     },
     "protocols": [
       {
@@ -75,6 +76,27 @@
         "url": "https://cdn.edutime.az/mac"
       }
     ],
-    "electronVersion": "33.2.1"
+    "electronVersion": "33.2.1",
+    "dmg": {
+      "title": "EduTime ${version}",
+      "icon": "build/icon.icns",
+      "iconSize": 110,
+      "window": {
+        "width": 560,
+        "height": 360
+      },
+      "contents": [
+        {
+          "x": 150,
+          "y": 170
+        },
+        {
+          "x": 410,
+          "y": 170,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
   }
 }

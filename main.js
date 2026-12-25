@@ -2287,6 +2287,9 @@ function createWindow() {
       return;
     }
 
+    // Mac: bəzi klaviatura dillərində [ ] { } | \\ @ yalnız Option ilə yazılır, laboratoriyada onlar lazımdır
+    if (macShell.isMac && isLabExamMode && isAlt && !isCtrl && String(input.key || '').length === 1) return;
+
     // Block all Alt combinations
     if (isAlt) {
       event.preventDefault();

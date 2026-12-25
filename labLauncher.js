@@ -3433,6 +3433,10 @@ foreach ($p in $procs) {
   }
   stage.addEventListener('click', () => canvas.focus());
   canvas.addEventListener('keydown', (e) => {
+    if (/Mac/.test(navigator.platform) && (e.metaKey || e.key === 'Meta')) {
+      if (e.code === 'KeyV') { e.preventDefault(); document.getElementById('pasteBtn').click(); }
+      return;
+    }
     const sym = keyToSym(e);
     if (!sym) return;
     e.preventDefault(); e.stopPropagation();
@@ -4138,6 +4142,23 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
 
       term.attachCustomKeyEventHandler(function (e) {
         if (!e) return true;
+        // Mac: Cmd+C/V/A Mac buferi üçündür, Ctrl isə olduğu kimi VM-ə gedir
+        if (/Mac/.test(navigator.platform)) {
+          if (e.metaKey) {
+            if (e.type === 'keydown' && !e.repeat && e.code === 'KeyC') {
+              e.preventDefault();
+              copyTextToClipboard(term.getSelection());
+            } else if (e.type === 'keydown' && !e.repeat && e.code === 'KeyV') {
+              e.preventDefault();
+              navigator.clipboard.readText().then(function (txt) { if (txt) term.paste(txt); }).catch(function () {});
+            } else if (e.type === 'keydown' && e.code === 'KeyA') {
+              e.preventDefault();
+              term.selectAll();
+            }
+            return false;
+          }
+          if (e.ctrlKey && !e.altKey) return true;
+        }
         if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return false;
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].indexOf(e.key) !== -1) {
           if (e.type === 'keydown') e.preventDefault();

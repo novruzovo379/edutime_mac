@@ -36,6 +36,7 @@
       "desktop-config.json",
       "package.json"
     ],
+    "afterPack": "scripts/mac-adhoc-sign.js",
     "mac": {
       "files": [
         "mac-icon.png"

@@ -24,6 +24,8 @@ upload() { # lokal fayl, açar, content-type
 
 upload "dist/${BASE}.dmg" "mac/${BASE}.dmg" "application/octet-stream"
 upload "dist/${BASE}.zip" "mac/${BASE}.zip" "application/octet-stream"
+# Saytdakı "Mac üçün yüklə" düyməsi üçün: versiya dəyişsə də, link eyni qalır
+upload "dist/${BASE}.dmg" "mac/EduTime-mac-arm64.dmg" "application/octet-stream"
 # latest-mac.yml həmişə sonda: app yeniləməni görəndə fayllar artıq yerində olsun
 upload "dist/latest-mac.yml" "mac/latest-mac.yml" "text/yaml; charset=utf-8"
 sed -E "s#(url|path): (EduTime-)#\\1: mac/\\2#" dist/latest-mac.yml > dist/latest-mac-root.yml

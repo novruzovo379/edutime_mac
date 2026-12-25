@@ -275,6 +275,12 @@
   <div class="titlebar">
     <div class="brand">
       <div class="brand-badge">ET</div>
+      <script>
+        // Mac-da app-in öz ikonu; Windows-da əvvəlki nişan qalır
+        if (window.eduTimeAPI?.platform === 'darwin') {
+          document.querySelector('.brand-badge').outerHTML = '<img src="mac-icon.png" alt="" draggable="false" style="width:28px;height:28px;margin:-3px">';
+        }
+      </script>
       <span>EduTime</span>
       <span class="version-tag">v3.3.2</span>
       <span id="sessionBadge" class="version-tag" style="display:none;color:#38bdf8;border-color:rgba(56,189,248,0.35);">Sessiya: --</span>

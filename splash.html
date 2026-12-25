@@ -56,6 +56,12 @@
 </head>
 <body>
   <div class="logo">ET</div>
+  <script>
+    // Mac-da app-in öz ikonu; Windows-da əvvəlki loqo qalır
+    if (/Mac/.test(navigator.platform)) {
+      document.querySelector('.logo').outerHTML = '<img src="mac-icon.png" alt="" draggable="false" style="width:96px;height:96px;margin-bottom:10px">';
+    }
+  </script>
   <h1>EduTime Desktop</h1>
   <p>Təhsil Portalı və İmtahan Simulyatoru Yüklənir...</p>
   <div class="bar"><div class="fill"></div></div>

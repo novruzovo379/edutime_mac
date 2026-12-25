@@ -37,6 +37,9 @@
       "package.json"
     ],
     "mac": {
+      "files": [
+        "mac-icon.png"
+      ],
       "category": "public.app-category.education",
       "target": [
         {

@@ -2553,7 +2553,8 @@ app.whenReady().then(() => {
   });
   createWindow();
   setupAutoUpdater({
-    feedUrl: DESKTOP_CFG.feedUrl || 'https://cdn.edutime.az',
+    // Mac faylları CDN-də ayrıca mac/ qovluğundadır
+    feedUrl: (DESKTOP_CFG.feedUrl || 'https://cdn.edutime.az').replace(/\/+$/, '') + (process.platform === 'darwin' ? '/mac' : ''),
     logDebug,
     isLockdownFn: () => isLockdownActive,
     beforeInstallSync: cleanupBeforeQuitSync,

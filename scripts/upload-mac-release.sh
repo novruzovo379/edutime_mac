@@ -1,5 +1,6 @@
 #!/bin/bash
-# DMG, ZIP və latest-mac.yml fayllarını R2-yə yükləyir.
+# DMG, ZIP və latest-mac.yml fayllarını R2-də mac/ qovluğuna yükləyir (x86/Windows faylları ilə qarışmır).
+# Köhnə Mac app-ləri yeniləməni kök qovluqdakı latest-mac.yml-də axtarır: onun nüsxəsi də yazılır, ünvanları mac/ ilə başlayır.
 # Açarlar yalnız GitHub Secrets-dən gəlir: R2_ACCESS_KEY, R2_SECRET_KEY, R2_ENDPOINT (və istəyə görə R2_BUCKET).
 set -euo pipefail
 
@@ -21,7 +22,9 @@ upload() { # lokal fayl, açar, content-type
   echo "Uploaded: https://cdn.edutime.az/${PREFIX}$2"
 }
 
-upload "dist/${BASE}.dmg" "${BASE}.dmg" "application/octet-stream"
-upload "dist/${BASE}.zip" "${BASE}.zip" "application/octet-stream"
+upload "dist/${BASE}.dmg" "mac/${BASE}.dmg" "application/octet-stream"
+upload "dist/${BASE}.zip" "mac/${BASE}.zip" "application/octet-stream"
 # latest-mac.yml həmişə sonda: app yeniləməni görəndə fayllar artıq yerində olsun
-upload "dist/latest-mac.yml" "latest-mac.yml" "text/yaml; charset=utf-8"
+upload "dist/latest-mac.yml" "mac/latest-mac.yml" "text/yaml; charset=utf-8"
+sed -E "s#(url|path): (EduTime-)#\\1: mac/\\2#" dist/latest-mac.yml > dist/latest-mac-root.yml
+upload "dist/latest-mac-root.yml" "latest-mac.yml" "text/yaml; charset=utf-8"

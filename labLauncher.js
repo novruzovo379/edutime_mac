@@ -139,12 +139,13 @@ const PACK_REGISTRY = [
     desc: 'Real K3s v1.30 Klaster & kubectl Sandbox (17 Modul)',
     sizeLabel: '1.60 GB',
     url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst',
-    arm64Url: 'https://cdn.edutime.az/mac/labs/exam-tasks-k8s-arm64-v1.qcow2.zst',
+    arm64Url: 'https://cdn.edutime.az/mac/labs/exam-tasks-k8s-arm64-v2.qcow2.zst',
     arm64UnpackedSizeBytes: 5619253248,
-    arm64ImageVersion: 'arm64-v1',
-    arm64SizeLabel: '1.48 GB',
-    arm64ArchiveSizeBytes: 1593730936,
-    arm64ArchiveSha256: 'B042B6A140A1DA34E05BE7B5F70EFD3E328A13D9634FFEBB282834628137DADC',
+    arm64ImageVersion: 'arm64-v2', // v1-dən fərqi: k3s açılışda və dərs sıfırlananda boş gözləmir (ilk əmrə qədər ~34 s əvəzinə ~13 s)
+    arm64CompatibleImageVersions: ['arm64-v1'],
+    arm64SizeLabel: '1.43 GB',
+    arm64ArchiveSizeBytes: 1531570713,
+    arm64ArchiveSha256: 'FCE53FD40DAAC3F2054B1400841F1B515E46065E2CA42CA563A679E263FF4353',
     practiceMode: true,
     defaultLesson: 'cka-1'
   },
@@ -227,12 +228,13 @@ const PACK_REGISTRY = [
     desc: 'Real Docker Engine CLI Sandbox (3 Modul / 72 Sual)',
     sizeLabel: '1.60 GB',
     url: 'https://cdn.edutime.az/labs/exam-tasks-k8s.qcow2.zst',
-    arm64Url: 'https://cdn.edutime.az/mac/labs/exam-tasks-k8s-arm64-v1.qcow2.zst',
+    arm64Url: 'https://cdn.edutime.az/mac/labs/exam-tasks-k8s-arm64-v2.qcow2.zst',
     arm64UnpackedSizeBytes: 5619253248,
-    arm64ImageVersion: 'arm64-v1',
-    arm64SizeLabel: '1.48 GB',
-    arm64ArchiveSizeBytes: 1593730936,
-    arm64ArchiveSha256: 'B042B6A140A1DA34E05BE7B5F70EFD3E328A13D9634FFEBB282834628137DADC',
+    arm64ImageVersion: 'arm64-v2', // v1-dən fərqi: k3s açılışda və dərs sıfırlananda boş gözləmir (ilk əmrə qədər ~34 s əvəzinə ~13 s)
+    arm64CompatibleImageVersions: ['arm64-v1'],
+    arm64SizeLabel: '1.43 GB',
+    arm64ArchiveSizeBytes: 1531570713,
+    arm64ArchiveSha256: 'FCE53FD40DAAC3F2054B1400841F1B515E46065E2CA42CA563A679E263FF4353',
     practiceMode: true,
     defaultLesson: 'docker-1'
   }
@@ -261,6 +263,8 @@ function applyHostPackOverrides(pack) {
     // Windows-a aid disk adı/overlay versiyası Mac-da quraşdırılmış paketi köhnəlmiş göstərməsin
     slug: pack.arm64Slug || pack.slug,
     overlayVersion: undefined,
+    // Bu versiyalar da işləyir: quraşdırılıbsa, silinmir və yenidən yükləmə tələb olunmur
+    compatibleImageVersions: pack.arm64CompatibleImageVersions || [],
     installDirName: pack.arm64InstallDirName || pack.installDirName,
     desc: pack.arm64Desc || pack.desc,
     guestArch: 'arm64'
@@ -681,6 +685,7 @@ class LocalLabOrchestrator {
     }
     if (!meta || !meta.imageVersion || !diskPath || !diskPath.endsWith('.qcow2')) return false;
     const marker = this._readPackVersionMarker(meta.slug);
+    if (marker && (meta.compatibleImageVersions || []).includes(marker.imageVersion)) return false;
     return !marker || marker.imageVersion !== meta.imageVersion;
   }
 

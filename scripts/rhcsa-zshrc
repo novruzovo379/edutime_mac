@@ -1,18 +1,169 @@
-# Interactive RHCSA shell, with the real Powerlevel10k theme.
+# Interactive RHCSA Zsh configuration:
+# - Compact 1-line Powerlevel10k prompt (no extra blank lines on Enter)
+# - Live command syntax highlighting (valid/invalid cmds, flags, strings, paths, pipes)
+# - Colored command output (ls, grep, ip, diff, man) and completion menu
 export LANG=C.UTF-8
 export TERM=xterm-256color
 HISTFILE=~/.zsh_history
 HISTSIZE=5000
 SAVEHIST=5000
-setopt HIST_IGNORE_SPACE HIST_IGNORE_DUPS
+setopt HIST_IGNORE_SPACE HIST_IGNORE_DUPS SHARE_HISTORY AUTO_CD INTERACTIVE_COMMENTS
+
 autoload -Uz compinit
 compinit -C
 
+# Colored output for common Linux/RHCSA commands
+if command -v dircolors >/dev/null 2>&1; then
+  eval "$(dircolors -b 2>/dev/null || true)"
+fi
+alias ls='ls --color=auto'
+alias ll='ls -lah --color=auto'
+alias la='ls -A --color=auto'
+alias grep='grep --color=auto'
+alias egrep='egrep --color=auto'
+alias fgrep='fgrep --color=auto'
+alias diff='diff --color=auto'
+alias ip='ip -color=auto'
+
+# Colored man pages
+export LESS_TERMCAP_mb=$'\e[1;31m'
+export LESS_TERMCAP_md=$'\e[1;36m'
+export LESS_TERMCAP_me=$'\e[0m'
+export LESS_TERMCAP_se=$'\e[0m'
+export LESS_TERMCAP_so=$'\e[1;44;37m'
+export LESS_TERMCAP_ue=$'\e[0m'
+export LESS_TERMCAP_us=$'\e[1;32m'
+
+# Styled tab-completion menu
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+
+# Keybindings (Home/End/Delete/Ctrl+Arrows/History prefix search)
+bindkey -e
+bindkey '^[[H' beginning-of-line
+bindkey '^[[F' end-of-line
+bindkey '^[[1~' beginning-of-line
+bindkey '^[[4~' end-of-line
+bindkey '^[[3~' delete-char
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search
+
+# Lightweight native Zsh live command syntax highlighter (0ms lag, zero deps)
+_edutime_highlight_line() {
+  region_highlight=()
+  local buf="$BUFFER"
+  local len=${#buf}
+  (( len == 0 )) && return
+
+  local i=0 start end word expect_cmd=1 ch prev quote
+  while (( i < len )); do
+    ch="${buf:$i:1}"
+    case "$ch" in
+      ' '|$'\t'|$'\n')
+        (( i++ ))
+        continue
+        ;;
+      '#')
+        prev=""
+        (( i > 0 )) && prev="${buf:$((i-1)):1}"
+        if (( i == 0 )) || [[ "$prev" == ' ' || "$prev" == $'\t' ]]; then
+          region_highlight+=("$i $len fg=244")
+          break
+        fi
+        ;;
+      ';'|'|'|'&')
+        start=$i
+        if [[ "${buf:$i:2}" == '&&' || "${buf:$i:2}" == '||' ]]; then
+          (( i += 2 ))
+        else
+          (( i++ ))
+        fi
+        region_highlight+=("$start $i fg=177,bold")
+        expect_cmd=1
+        continue
+        ;;
+      '<'|'>')
+        start=$i
+        while (( i < len )); do
+          case "${buf:$i:1}" in
+            '<'|'>'|'&'|0|1|2) (( i++ )) ;;
+            *) break ;;
+          esac
+        done
+        region_highlight+=("$start $i fg=177,bold")
+        continue
+        ;;
+      "'"|'"')
+        quote="$ch"
+        start=$i
+        (( i++ ))
+        while (( i < len )); do
+          if [[ "$quote" == '"' && "${buf:$i:1}" == '\' ]]; then
+            (( i += 2 ))
+            continue
+          fi
+          if [[ "${buf:$i:1}" == "$quote" ]]; then
+            (( i++ ))
+            break
+          fi
+          (( i++ ))
+        done
+        region_highlight+=("$start $i fg=221")
+        expect_cmd=0
+        continue
+        ;;
+    esac
+
+    # Regular token
+    start=$i
+    while (( i < len )); do
+      ch="${buf:$i:1}"
+      case "$ch" in
+        ' '|$'\t'|$'\n'|';'|'|'|'&'|'<'|'>'|"'"|'"') break ;;
+      esac
+      (( i++ ))
+    done
+    end=$i
+    word="${buf:$start:$((end - start))}"
+
+    if (( expect_cmd )); then
+      if [[ "$word" == [A-Za-z_][A-Za-z0-9_]*=* ]]; then
+        region_highlight+=("$start $end fg=215")
+      elif [[ "$word" == (sudo|time|env|command|builtin|exec|nohup|watch|xargs) ]]; then
+        region_highlight+=("$start $end fg=81,bold")
+      elif (( $+aliases[$word] || $+builtins[$word] || $+functions[$word] || $+commands[$word] )) || [[ -x "$word" ]] || [[ "$word" == (if|then|else|elif|fi|for|in|do|done|while|until|case|esac) ]]; then
+        region_highlight+=("$start $end fg=82,bold")
+        expect_cmd=0
+      else
+        region_highlight+=("$start $end fg=203,bold")
+        expect_cmd=0
+      fi
+    else
+      if [[ "$word" == -* ]]; then
+        region_highlight+=("$start $end fg=117")
+      elif [[ "$word" == \$* ]]; then
+        region_highlight+=("$start $end fg=215")
+      elif [[ -e "${word/#\~/$HOME}" ]]; then
+        region_highlight+=("$start $end fg=75,underline")
+      fi
+    fi
+  done
+}
+autoload -Uz add-zle-hook-widget
+add-zle-hook-widget zle-line-pre-redraw _edutime_highlight_line
+
+# Compact 1-line Powerlevel10k prompt (NO extra blank line on Enter!)
 typeset -g POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true
 typeset -g POWERLEVEL9K_INSTANT_PROMPT=off
 typeset -g POWERLEVEL9K_DISABLE_GITSTATUS=true
 typeset -g POWERLEVEL9K_MODE=compatible
-typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(context dir newline prompt_char)
+typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(context dir prompt_char)
 typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(status command_execution_time time)
 typeset -g POWERLEVEL9K_ALWAYS_SHOW_CONTEXT=true
 typeset -g POWERLEVEL9K_CONTEXT_ROOT_TEMPLATE='%n@%m'
@@ -26,8 +177,10 @@ typeset -g POWERLEVEL9K_LEFT_SEGMENT_SEPARATOR=
 typeset -g POWERLEVEL9K_RIGHT_SEGMENT_SEPARATOR=
 typeset -g POWERLEVEL9K_LEFT_SUBSEGMENT_SEPARATOR=' '
 typeset -g POWERLEVEL9K_RIGHT_SUBSEGMENT_SEPARATOR=' '
-typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_CONTENT_EXPANSION='%F{76}❯%f'
-typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_VIINS_CONTENT_EXPANSION='%F{196}❯%f'
-typeset -g POWERLEVEL9K_PROMPT_ADD_NEWLINE=true
+typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_CONTENT_EXPANSION='%F{82}❯%f'
+typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_VIINS_CONTENT_EXPANSION='%F{203}❯%f'
+typeset -g POWERLEVEL9K_PROMPT_ADD_NEWLINE=false
 typeset -g POWERLEVEL9K_TIME_FORMAT='%D{%H:%M}'
-source /usr/local/share/powerlevel10k/powerlevel10k.zsh-theme
+typeset -g POWERLEVEL9K_TIME_FOREGROUND=244
+typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_FOREGROUND=221
+[ -f /usr/local/share/powerlevel10k/powerlevel10k.zsh-theme ] && source /usr/local/share/powerlevel10k/powerlevel10k.zsh-theme

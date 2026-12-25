@@ -11,6 +11,11 @@ on:
     branches: ["main"]
     tags: ["v*"]
 
+# main və tag eyni versiyanı ayrıca yığır; CDN-də DMG ilə latest-mac.yml qarışmasın deyə növbə ilə işləyirlər
+concurrency:
+  group: build-mac
+  cancel-in-progress: false
+
 jobs:
   build-mac:
     runs-on: macos-15   # Apple Silicon (arm64)

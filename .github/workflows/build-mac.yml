@@ -8,6 +8,7 @@ on:
         default: "prod"
         required: true
   push:
+    branches: ["main"]
     tags: ["v*"]
 
 jobs:
@@ -16,7 +17,10 @@ jobs:
     permissions:
       contents: write
     env:
-      HAS_R2: ${{ secrets.R2_ACCESS_KEY != '' && secrets.R2_SECRET_KEY != '' && secrets.R2_ENDPOINT != '' }}
+      R2_ENDPOINT_VAL: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
+      R2_BUCKET_VAL: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
+      CHANNEL_VAL: ${{ github.event.inputs.channel || vars.MAC_CHANNEL || 'prod' }}
+      HAS_R2: ${{ secrets.R2_ACCESS_KEY != '' && secrets.R2_SECRET_KEY != '' && (vars.R2_ENDPOINT != '' || secrets.R2_ENDPOINT != '') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,7 +28,7 @@ jobs:
           node-version: 20
       - name: Write desktop-config.json
         run: |
-          CH="${{ github.event.inputs.channel || 'prod' }}"
+          CH="${CHANNEL_VAL:-prod}"
           if [ "$CH" = "demo" ]; then
             printf '{"channel":"demo","appName":"EduTime Demo","defaultSiteUrl":"https://demo.edutime.az","feedUrl":"https://cdn.edutime.az/demo","protocols":["edutime-demo","edutime-lab"]}' > desktop-config.json
           else
@@ -92,7 +96,7 @@ jobs:
           AWS_DEFAULT_REGION: auto
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET || 'edutime' }}
-          CHANNEL: ${{ github.event.inputs.channel || 'prod' }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
+          CHANNEL: ${{ github.event.inputs.channel || vars.MAC_CHANNEL || 'prod' }}
         run: bash scripts/upload-mac-release.sh

@@ -23,6 +23,7 @@ const cksPack = require('./cksPack');
 const aiProctor = require('./aiProctor');
 const labLauncher = require('./labLauncher');
 const siteSync = require('./siteSync');
+const macShell = require('./macShell'); // yalnız macOS-da işləyir
 
 let CLIENT_VERSION = '3.3.2';
 try {
@@ -788,6 +789,7 @@ function startExamLockdown(config = {}) {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { x, y, width, height } = primaryDisplay.bounds;
 
+  macShell.rememberBounds();
   if (mainWindow && !mainWindow.isDestroyed()) {
     try {
       if (mainWindow.isMinimized()) mainWindow.restore();
@@ -825,6 +827,8 @@ function startExamLockdown(config = {}) {
     try {
       mainWindow.webContents.send('edutime:state-changed', { isLockdown: true });
     } catch (e) {}
+    macShell.buildMenu();
+    macShell.syncPage();
   }
 
   // 7. Secondary display blocking
@@ -912,6 +916,7 @@ function startExamLockdown(config = {}) {
 function applyExamTitleBarHidden(win, hidden) {
   const hide = Boolean(hidden);
   isExamChromeHidden = hide;
+  macShell.onChromeHidden(hide);
   if (!win || win.isDestroyed()) return;
   try {
     if (hide) {
@@ -1009,7 +1014,7 @@ function stopExamLockdown(redirectUrl = null) {
       const normalHeight = 820;
       const normalX = Math.round((primaryDisplay.bounds.width - normalWidth) / 2);
       const normalY = Math.round((primaryDisplay.bounds.height - normalHeight) / 2);
-      mainWindow.setBounds({ x: normalX, y: normalY, width: normalWidth, height: normalHeight });
+      if (!macShell.restoreAfterLab()) mainWindow.setBounds({ x: normalX, y: normalY, width: normalWidth, height: normalHeight });
       mainWindow.focus();
 
       mainWindow.webContents.executeJavaScript(
@@ -1019,6 +1024,8 @@ function stopExamLockdown(redirectUrl = null) {
         mainWindow.loadURL(redirectUrl);
       }
       mainWindow.webContents.send('edutime:state-changed', { isLockdown: false });
+      macShell.buildMenu();
+      macShell.syncPage();
     } catch (e) {
       console.warn('Error restoring mainWindow:', e);
     }
@@ -1532,6 +1539,8 @@ ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
   return { success: true, syncResult, ...wipeRes };
 });
 
+ipcMain.handle('REPORT_PROBLEM', () => macShell.reportProblem());
+
 ipcMain.handle('QUIT_APP', () => {
   if (isLockdownActive) {
     logDebug('[Lockdown] QUIT_APP refused — imtahan aktivdir');
@@ -1688,7 +1697,7 @@ function createSplashWindow() {
 
 function createWindow() {
   logDebug('createWindow: start');
-  try { Menu.setApplicationMenu(null); } catch (e) {}
+  if (!macShell.isMac) { try { Menu.setApplicationMenu(null); } catch (e) {} }
   restoreSystemDefaults();
   startKeyboardHook();
   setHookLockdownState(false);
@@ -1820,8 +1829,10 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       webviewTag: true
-    }
+    },
+    ...macShell.windowOptions()
   });
+  macShell.attach(mainWindow);
 
   // Harden embedded <webview> sandbox browser: no Node/preload access, http(s) only, target=_blank loads inside webview
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
@@ -1940,13 +1951,13 @@ function createWindow() {
           height: 0 !important;
           visibility: hidden !important;
         }
-      `);
+      ` + macShell.css);
     } catch (_) {}
   };
 
   const syncWindowStateToDom = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const isMax = Boolean(mainWindow.isMaximized());
+    const isMax = !macShell.isMac && Boolean(mainWindow.isMaximized());
     mainWindow.webContents.executeJavaScript(`
       window.__IS_EDUTIME_DESKTOP__ = true;
       window.__IS_EDUTIME_LAB__ = true;
@@ -2015,6 +2026,7 @@ function createWindow() {
   mainWindow.on('maximize', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     applyNormalTitleBarOverlay(mainWindow);
+    if (macShell.isMac) return;
     mainWindow.webContents.executeJavaScript(
       "document.documentElement && document.documentElement.classList.add('edutime-desktop-maximized');"
     ).catch(() => {});
@@ -2061,7 +2073,8 @@ function createWindow() {
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
     // HARD-LOCK v3.2: kilid/tam ekran (HTML5 daxil) rejimində ESC + F1-F12 bloklanır
-    const kioskLike = isLockdownActive || mainWindow.isKiosk() || mainWindow.isFullScreen() || htmlFullscreen;
+    // Mac-da yaşıl düymənin tam ekranı imtahan deyil: orada ESC və F1-F12 adi qaydada işləyir
+    const kioskLike = isLockdownActive || mainWindow.isKiosk() || (!macShell.isMac && mainWindow.isFullScreen()) || htmlFullscreen;
     if (!kioskLike) return;
     const k = String(input.key || '');
     const keyLower = k.toLowerCase();
@@ -2519,6 +2532,10 @@ Get-CimInstance Win32_Process | Where-Object {
 app.whenReady().then(() => {
   logDebug('app.whenReady triggered!');
   restoreSystemDefaults();
+  macShell.init({
+    isLocked: () => isLockdownActive, isChromeHidden: () => isExamChromeHidden, logDebug, logFile, labLauncher,
+    channel: DESKTOP_CFG.channel, checkForUpdates: () => checkForUpdatesManual()
+  });
   createWindow();
   setupAutoUpdater({
     feedUrl: DESKTOP_CFG.feedUrl || 'https://cdn.edutime.az',
@@ -2533,6 +2550,17 @@ app.whenReady().then(() => {
       } catch (_) {}
     }
   });
+});
+
+// Mac: pəncərə bağlanıb, app isə Dock-dadır. İkona basanda pəncərə yenidən açılır.
+app.on('activate', () => {
+  if (!macShell.isMac || !app.isReady()) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    return;
+  }
+  createWindow();
 });
 
 app.on('before-quit', () => {

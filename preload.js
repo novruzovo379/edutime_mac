@@ -60,6 +60,8 @@ const api = {
   openExternal: (url) => ipcRenderer.invoke('OPEN_EXTERNAL_URL', url || ''),
   setExamChromeHidden: (hidden) => ipcRenderer.invoke('SET_EXAM_CHROME_HIDDEN', Boolean(hidden)),
   quitApp: () => ipcRenderer.invoke('QUIT_APP'),
+  platform: process.platform,
+  reportProblem: () => ipcRenderer.invoke('REPORT_PROBLEM'),
   getDesktopConfig: () => ipcRenderer.invoke('GET_DESKTOP_CONFIG'),
   getUpdateStatus: () => ipcRenderer.invoke('GET_UPDATE_STATUS'),
   checkForUpdates: () => ipcRenderer.invoke('CHECK_FOR_UPDATES'),

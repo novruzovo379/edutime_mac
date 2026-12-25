@@ -27,6 +27,7 @@
       "assets/*.qcow2",
       "pcCheck.js",
       "siteSync.js",
+      "macShell.js",
       "aiProctor.js",
       "launcher.html",
       "splash.html",

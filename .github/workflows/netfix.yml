@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [first1, first2, first3, reset, used, old]
+        v: [first1, first2, first3, used, old, oldrun]
     steps:
       - uses: actions/checkout@v4
       - run: sudo -E bash slim/netfix.sh ${{ matrix.v }} 2>&1 | tee result.txt

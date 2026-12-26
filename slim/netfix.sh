@@ -16,7 +16,7 @@ n=n.replace("  default: {}\n","  # never 172.17-172.19: the cluster inside k8s-e
 open(c,'w').write(h+'\nnetworks:\n'+n)
 s=open(b).read(); u='docker compose -p cka-simulator up -d\n'; assert s.count(u)==1
 s=s.replace(u,'''# networks made by an earlier version may overlap with the cluster network: make them again (volumes stay)
-if docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' cka-simulator_default cka-simulator_controlnet 2>/dev/null | grep -qE '172\\.1[789]\\.'; then
+if { docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' cka-simulator_default cka-simulator_controlnet 2>/dev/null || true; } | grep -qE '172\\.1[789]\\.'; then
   docker compose -p cka-simulator down >/dev/null 2>&1 || true
 fi
 '''+u); open(b,'w').write(s)
@@ -31,5 +31,6 @@ case $1 in
  reset) echo "== first start"; mk_vm $F; start_vm; one; echo "== reset"; vm "timeout 600 bash /opt/cka-simulator/pristine_reset.sh >/dev/null 2>&1; echo reset exit \$?"; T0=$(date +%s.%N); until_ok "2 nodes Ready after reset" 200 nodes || bad reset; state; stop_vm;;
  used) echo "== first start"; mk_vm $F; start_vm; one; for n in 2 3; do echo "== start $n of the same disk"; stop_vm; start_vm; one; done; vm "docker ps --format '{{.Names}} {{.Status}}'"; stop_vm;;
  old) echo "== first start"; mk_vm $F; start_vm; one; echo "== start with the old overlapping network"; vm "cd /opt/cka-simulator && docker compose -p cka-simulator down 2>&1 | tail -1; docker network create --subnet 172.19.0.0/16 --label com.docker.compose.project=cka-simulator --label com.docker.compose.network=default cka-simulator_default >/dev/null && echo old network made; sync"; stop_vm; start_vm; one; stop_vm;;
+ oldrun) echo "== first start"; mk_vm $F; start_vm; one; echo "== start after a full run on the old overlapping network"; vm "cd /opt/cka-simulator && f=\$(ls docker-compose.y*ml | head -1) && cp \$f /root/c && docker compose -p cka-simulator down 2>&1 | tail -1; sed -i 's/172\\.30\\.0\\.0/172.19.0.0/' \$f; docker compose -p cka-simulator up -d 2>&1 | tail -1; docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}}{{end}} {{len .Containers}} containers' cka-simulator_default; cp /root/c \$f; sync"; stop_vm; start_vm; one; stop_vm;;
 esac
 echo "file bytes $(stat -c %s $W/keep.qcow2) sha256 $(sha256sum $W/keep.qcow2 | cut -d' ' -f1)"; [ $FAIL = 0 ] && { echo "ALL TESTS PASSED"; touch $W/passed; }; chmod -R a+rX $W; log done

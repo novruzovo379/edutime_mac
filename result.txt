@@ -1,0 +1,18 @@
+-rw-r--r-- 1 root root 23570350080 Dec 26 10:49 /work/b.qcow2
+=== cka cpu=host ram=6144
+  page 12s
+  agent ready (what the app waits for) 124s
+  5055/health -> {"ok": true, "service": "cka-local-controller"} [200]
+  5055/status?examId=cka -> {"ok": true, "ready": true, "isReady": true, "isBooting": false, "state": "running", "examId": "cka", "activeBank": "cka-mock-01", "remainingSeconds": 7199, "url": "http://127.0.0.1:8088/", "desktopUrl": "http://127.0.0.1:6080/vnc.html"} [200]
+         Starting [0;1;39mDocker Application Container Engine[0m...
+[[0;32m  OK  [0m] Started [0;1;39mDocker Application Container Engine[0m.
+         Starting [0;1;39mCKA Simulator Docker Stack Boot[0m...
+
+EduTime CKA Simulator VM (Ubuntu 24.04) ubuntu ttyS0
+Web UI: http://127.0.0.1:8088/
+
+ubuntu login: 
+   terminal rhcsa-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal docker-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal cka-1  -> no connection InvalidMessage did not receive a valid HTTP response
+qemu-system-x86_64: terminating on signal 15 from pid 2057 (bash)

@@ -1,0 +1,131 @@
+AlmaLinux-9-GenericCloud-ext4-latest.x86_64.qcow2: OK
+[12:12:23] downloads
+/dev/vda4        19G  777M   17G   5% /
+[12:12:44] machine up
+[12:14:59] provisioned
+kernel-5.14.0-741.27.1.el9_9.x86_64
+/boot/vmlinuz-5.14.0-741.27.1.el9_9.x86_64
+/dev/vda4        19G  2.4G   16G  14% /
+cat: /work/b.pid: No such file or directory
+No errors were found on the image.
+disk bytes 2618949632 sha256 b6ee89636965d4517bd33ac088210b8a3dc0a3ac0e91ae1c6b920bb7cfab8bc3
+[12:15:06] test machine 1
+[W][02284.055870] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02284.056509] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 25s
+NAME="AlmaLinux"
+VERSION="9.9 (Chartreuse Bobcat)"
+5.14.0-741.27.1.el9_9.x86_64
+vm1
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 fec0::5054:ff:fe12:3456/64 fe80::5054:ff:fe12:3456/64 
+eth1             UP             192.168.50.10/24 fe80::5054:ff:fe12:3410/64 
+docker0          UP             172.17.0.1/16 fe80::445d:a0ff:fef3:e770/64 
+vethf9ae6ed@if2  UP             fe80::38b2:9eff:fe55:bb79/64 
+Mem:            2966         515        2256          19         360        2451
+/dev/vda4        19G  2.2G   16G  13% /
+Startup finished in 1.450s (kernel) + 3.310s (initrd) + 10.285s (userspace) = 15.047s 
+multi-user.target reached after 10.251s in userspace.
+ok   no failed units
+ok   addresses ready
+ok   name vm1
+ok   internet
+ok   SELinux on
+ok   firewall
+ok   httpd
+ok   podman
+ok   grub menu without serial
+ok   tuned
+
+ok   dnf install
+ok   LVM on an added disk
+ok   nmcli
+first prompt 1.0 s
+ok   prompt has the icon and arrow 
+second tab prompt 0.2 s
+ok   second tab prompt 
+ok   two different terminals 
+ok   size 32 110 
+ok   real system 
+ok   SELinux session 
+ok   nmtui opens 
+ok   nmtui lists eth0 
+ok   terminal fine after nmtui 
+ok   exit closes with reconnect code 
+ok   connects again 
+ok   first tab still works 
+ok   lesson terminal is AlmaLinux 9 
+console picture, bright bytes 9453
+[12:16:26] second machine
+[W][02363.724003] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02363.724569] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5057 ready after 12s
+ok   name vm2
+ok   vm1 sees vm2
+ok   vm2 sees vm1
+ok   ssh vm2 to vm1 port
+ok   NFS export on vm1
+ok   NFS mount on vm2
+ok   file came back
+ok   autofs on vm2
+cat: /work/v2.pid: No such file or directory
+cat: /work/v1.pid: No such file or directory
+[12:17:06] older processor, second start
+[W][02403.594787] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02403.594852] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 12s
+ok   changes stay after a restart
+cat: /work/v1.pid: No such file or directory
+[12:17:30] NFS without internet, 4 fresh pairs
+[W][02427.857808] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02427.857872] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][02427.923341] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02427.923397] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 13s
+terminal service of 5057 ready after 0s
+ok   pair 1: mount, read, write, list
+  took 496 ms
+[W][02444.224651] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02444.224716] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][02444.290612] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02444.290711] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 13s
+terminal service of 5057 ready after 0s
+ok   pair 2: mount, read, write, list
+  took 460 ms
+[W][02460.588653] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02460.588708] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][02460.656721] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02460.656764] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 13s
+terminal service of 5057 ready after 0s
+ok   pair 3: mount, read, write, list
+  took 518 ms
+[W][02476.828958] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02476.829020] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][02476.887181] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02476.887260] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 12s
+terminal service of 5057 ready after 1s
+ok   pair 4: mount, read, write, list
+  took 412 ms
+[12:18:35] 400 questions: old and new disk
+[W][02493.086414] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02493.086468] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 21s
+200 practical tasks, 200 accepted after the solution, 0 accepted before it, 42 s
+[W][02582.925280] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02582.925336] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 12s
+{"ok": true, "mode": "local-vm", "track": "rhcsa", "k8sReady": false, "httpPort": 5055, "wsPort": 5056, "wsListening": true, "warmReady": true}
+200 practical tasks, 200 accepted after the solution, 0 accepted before it, 42 s
+worse on the new disk: {}
+better: []
+different before the solution: {}
+not accepted on either: []
+cat: /work/v1.pid: No such file or directory
+archive unpacks to the same disk
+archive bytes 936140080 sha256 62cdb5b6efd42724a402d3e901bcf72237842f22e4502cf659e1f6b9c5899457
+ALL TESTS PASSED
+[12:21:44] done
+UPLOADED labs/exam-tasks-alma9-v1.qcow2.zst, the CDN copy matches

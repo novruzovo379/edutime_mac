@@ -1,0 +1,21 @@
+-rw-r--r-- 1 root root 23570350080 Dec 26 10:45 /work/b.qcow2
+=== cka cpu=Nehalem ram=6144
+qemu-system-x86_64: KVM does not support userspace APIC
+  QEMU stopped
+  NOT READY FOR THE APP within 240s
+  5055/health ->  [000]
+  5055/status?examId=cka ->  [000]
+   terminal rhcsa-1  -> no connection ConnectionRefusedError [Errno 111] Connect call failed ('127.0.0.1', 5056)
+   terminal docker-1  -> no connection ConnectionRefusedError [Errno 111] Connect call failed ('127.0.0.1', 5056)
+   terminal cka-1  -> no connection ConnectionRefusedError [Errno 111] Connect call failed ('127.0.0.1', 5056)
+slim/probe.sh: line 32: kill: (3996) - No such process
+=== cka cpu=host ram=6144
+qemu-system-x86_64: KVM does not support userspace APIC
+  QEMU stopped
+  NOT READY FOR THE APP within 240s
+  5055/health ->  [000]
+  5055/status?examId=cka ->  [000]
+   terminal rhcsa-1  -> no connection ConnectionRefusedError [Errno 111] Connect call failed ('127.0.0.1', 5056)
+   terminal docker-1  -> no connection ConnectionRefusedError [Errno 111] Connect call failed ('127.0.0.1', 5056)
+   terminal cka-1  -> no connection ConnectionRefusedError [Errno 111] Connect call failed ('127.0.0.1', 5056)
+slim/probe.sh: line 32: kill: (4037) - No such process

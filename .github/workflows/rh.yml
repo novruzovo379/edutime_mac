@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        track: [ubuntu]
+        track: [alma]
     steps:
       - uses: actions/checkout@v4
       - name: Build and test

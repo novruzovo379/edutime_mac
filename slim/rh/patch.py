@@ -65,4 +65,7 @@ r('typeset -g POWERLEVEL9K_MODE=compatible', 'typeset -g POWERLEVEL9K_MODE=nerdf
 r('typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(context dir prompt_char)', 'typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(os_icon context dir prompt_char)\ntypeset -g POWERLEVEL9K_OS_ICON_FOREGROUND=117')
 r('export TERM=xterm-256color', '[[ "$TERM" == linux ]] || export TERM=xterm-256color')
 r('[ -f /usr/local/share/powerlevel10k/powerlevel10k.zsh-theme ] &&', '# the bare console has no icon font\nif [[ "$TERM" == linux ]]; then PROMPT="[%n@%m %1~]%# "; return 0; fi\n[ -f /usr/local/share/powerlevel10k/powerlevel10k.zsh-theme ] &&')
+# this powerlevel10k does not know AlmaLinux yet
+r('typeset -g POWERLEVEL9K_OS_ICON_FOREGROUND=117', r"""typeset -g POWERLEVEL9K_OS_ICON_FOREGROUND=117
+if grep -q '^ID=.*almalinux' /etc/os-release 2>/dev/null; then typeset -g POWERLEVEL9K_OS_ICON_CONTENT_EXPANSION=$'\uf31d'; fi""")
 open(z, 'w').write(t)

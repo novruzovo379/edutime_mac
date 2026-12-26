@@ -8,7 +8,8 @@ ls -la $M/opt/edutime-tasks | cut -c1-120; ls $M/etc/netplan $M/etc/modules-load
 echo "-- packages"; chroot $M apt-mark showmanual | tr '\n' ' '
 tar -C $M/opt -czf $W/s.tgz --exclude='*.rpm' edutime-tasks; tar -C $M -czf $W/e.tgz etc/systemd/system etc/default etc/netplan etc/docker etc/modules-load.d etc/sysctl.d usr/local 2>/dev/null
 mkdir -p $M/root/.ssh; ssh-keygen -q -t ed25519 -N '' -f $W/key; install -m600 $W/key.pub $M/root/.ssh/authorized_keys; umount $M; qemu-nbd -d /dev/nbd0 >/dev/null; sleep 1
-qemu-system-x86_64 -machine pc,hpet=off -m 3072 -smp 4 -accel kvm -cpu host -drive file=$W/vm.qcow2,format=qcow2,if=virtio -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5055-:5055 -device virtio-net-pci,netdev=n0,mac=52:54:00:12:34:56 -display none &
+qemu-system-x86_64 -machine pc,hpet=off -m 3072 -smp 4 -accel kvm -cpu host -drive file=$W/vm.qcow2,format=qcow2,if=virtio -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5055-:5055 -device virtio-net-pci,netdev=n0,mac=52:54:00:12:34:56 -display none >/dev/null 2>&1 &
+Q=$!; trap 'kill $Q 2>/dev/null' EXIT
 vm() { ssh -i $W/key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=4 root@127.0.0.1 "$@"; }
 for i in $(seq 90); do curl -s -m 2 http://127.0.0.1:5055/health | grep -q '"ok"' && break; sleep 1; done; sleep 8
 vm 'docker version -f "{{.Server.Version}}"; docker info -f "{{.Driver}} cgroup={{.CgroupVersion}} {{.CgroupDriver}}"; docker images; docker ps -a --format "{{.Names}} {{.Image}} {{.Status}}"; for i in $(docker images -q | sort -u); do echo "== $i"; docker inspect -f "{{json .Config.Cmd}} {{json .Config.Entrypoint}}" $i; done; ip -br a; losetup -a; lsmod | awk "{print \$1}" | tr "\n" " "; docker run --rm --entrypoint sh $(docker images -q | head -1) -c "cat /etc/redhat-release; rpm -qa | wc -l; ls /etc/yum.repos.d; ls -a /root"'

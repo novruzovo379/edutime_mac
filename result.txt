@@ -1,0 +1,23 @@
+-rw-r--r-- 1 root root 6353649664 Dec 26 10:47 /work/b.qcow2
+nbd0        12G        
+├─nbd0p1  11.9G ext4   cloudimg-rootfs
+├─nbd0p14    4M        
+└─nbd0p15  106M vfat   UEFI
+disk system: PRETTY_NAME="Ubuntu 22.04.5 LTS"
+/work/m/opt:
+containerd
+edutime-tasks
+
+/work/m/root:
+snap
+agent file /opt/edutime-tasks/task_docker_service.py
+31:DEFAULT_IMAGE = os.environ.get("TASK_SANDBOX_IMAGE", "exam-task-sandbox:latest")
+agent file /opt/edutime-tasks/task-term/vendor/xterm.js
+=== k8s cpu=host ram=3072
+  health 10s
+  5055/health -> {"ok": true, "mode": "local-vm", "track": "k8s", "k8sReady": false, "httpPort": 5055, "wsPort": 5056} [200]
+   terminal rhcsa-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal docker-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal cka-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal docker-1 &distro=ubuntu -> no connection InvalidMessage did not receive a valid HTTP response
+qemu-system-x86_64: terminating on signal 15 from pid 2076 (bash)

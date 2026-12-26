@@ -1,0 +1,18 @@
+-rw-r--r-- 1 root root 19322109952 Dec 26 10:48 /work/b.qcow2
+=== cks cpu=Nehalem ram=6144
+  page 12s
+  agent ready (what the app waits for) 30s
+  5055/health -> {"ok": true, "ready": true, "examId": "cks", "bank": "cks-mock-01"} [200]
+  5055/status?examId=cks -> {"ok": true, "ready": true, "isReady": true, "isBooting": false, "running": true, "state": "running", "sessionState": "running", "examId": "cks", "activeExamId": "cks", "activeBank": "cks-mock-01", "sessionHash": "local-cks", "url": "http://127.0.0.1:8088/", "simulatorUrl": "http://127.0.0.1:8088/", "desktopUrl": "http://127.0.0
+================================================================================
+
+  EduTime Desktop & Local Web UI: http://127.0.0.1:8088/
+  Direct Desktop VNC:             http://127.0.0.1:6080/vnc.html
+  Controller Status API:          http://127.0.0.1:5055/status
+
+================================================================================
+ubuntu login: 
+   terminal rhcsa-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal docker-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal cka-1  -> no connection InvalidMessage did not receive a valid HTTP response
+qemu-system-x86_64: terminating on signal 15 from pid 2053 (bash)

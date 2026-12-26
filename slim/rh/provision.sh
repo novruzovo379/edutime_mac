@@ -29,6 +29,8 @@ else
   id student >/dev/null 2>&1 || true; mkdir -p $K/p; tar -xzf $K/svc/powerlevel10k.tar.gz -C $K/p; cp -r $(dirname $(find $K/p -name powerlevel10k.zsh-theme | head -1)) /usr/local/share/powerlevel10k
   printf 'EDU_TRACK=ubuntu\nEDU_LOCAL_K3S=0\nEDU_HOST_ONLY=1\n' > /etc/default/edutime-tasks
 fi
+# without a fixed domain NFS asks the internet for one and the first access waits when there is no answer
+sed -i '/^[# ]*Domain *=/d;s/^\[General\].*/[General]\nDomain = lab.local/' /etc/idmapd.conf; grep -q '^Domain = lab.local' /etc/idmapd.conf
 echo 'kernel.printk = 3 4 1 3' > /etc/sysctl.d/90-console.conf
 mkdir -p /opt/edutime-tasks; cp -r $K/svc/{task_docker_service.py,task_setup_scripts.py,tasks_questions.json,rhcsa-nm-service.sh,rhcsa-zshrc,vendor-pty-v15,ui,task-term} /opt/edutime-tasks/
 [ $D = ubuntu ] && rm -f /opt/edutime-tasks/{tasks_questions.json,rhcsa-nm-service.sh}; chown -R root:root /opt/edutime-tasks /usr/local/share/powerlevel10k

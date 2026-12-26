@@ -1,0 +1,23 @@
+name: Candidate path of single questions
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/ckq.sh", "slim/ckq.enc", ".github/workflows/ckq.yml"]
+permissions:
+  contents: write
+jobs:
+  ckq:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [q11, q14, q15]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/ckq.sh ${{ matrix.v }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt /work/*.enc $d/; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "probe ${{ matrix.v }} ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-ckq-${{ matrix.v }}

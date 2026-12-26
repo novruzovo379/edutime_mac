@@ -1,0 +1,9 @@
+-rw-r--r-- 1 root root 6353649664 Dec 26 10:46 /work/b.qcow2
+=== k8s cpu=Nehalem ram=3072
+  health 13s
+  5055/health -> {"ok": true, "mode": "local-vm", "track": "k8s", "k8sReady": false, "httpPort": 5055, "wsPort": 5056} [200]
+   terminal rhcsa-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal docker-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal cka-1  -> no connection InvalidMessage did not receive a valid HTTP response
+   terminal docker-1 &distro=ubuntu -> no connection InvalidMessage did not receive a valid HTTP response
+qemu-system-x86_64: terminating on signal 15 from pid 2050 (bash)

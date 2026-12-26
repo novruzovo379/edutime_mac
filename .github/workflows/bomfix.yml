@@ -1,0 +1,19 @@
+name: Build and test the CKS tools file
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/bomfix.sh", "slim/bomfix.enc", ".github/workflows/bomfix.yml"]
+permissions:
+  contents: write
+jobs:
+  bomfix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/bomfix.sh 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/*.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "bomfix ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-bomfix

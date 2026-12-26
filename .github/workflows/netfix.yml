@@ -1,0 +1,25 @@
+name: Build and test the CKA network fix
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/netfix.sh", ".github/workflows/netfix.yml"]
+permissions:
+  contents: write
+jobs:
+  netfix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [first1, first2, first3, reset, used, old]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/netfix.sh ${{ matrix.v }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/
+          if [ -f /work/passed ]; then openssl rand -hex 32 > k; openssl enc -aes-256-cbc -pbkdf2 -pass file:k -in /work/keep.qcow2 -out $d/file.enc; openssl pkeyutl -encrypt -pubin -inkey slim/result-key.pub -in k -out $d/key.enc; fi
+          cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "netfix ${{ matrix.v }} ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-netfix-${{ matrix.v }}

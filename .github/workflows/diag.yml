@@ -1,0 +1,23 @@
+name: Diagnose the CKA cluster start
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/diag.sh", ".github/workflows/diag.yml"]
+permissions:
+  contents: write
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [new, old]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/diag.sh ${{ matrix.v }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "diag ${{ matrix.v }} ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-diag-${{ matrix.v }}

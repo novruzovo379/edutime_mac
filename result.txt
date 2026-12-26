@@ -1,0 +1,88 @@
+/dev/nbd0p1        11725  3070      8639  27% /work/m
+895	/work/m/var/lib/containerd
+324	/work/m/var/lib/apt
+225	/work/m/var/lib/snapd
+25	/work/m/var/lib/dpkg
+total 980
+drwxr-xr-x 7 root root   4096 Dec 25 03:32 .
+drwxr-xr-x 4 root root   4096 Nov 29 07:56 ..
+drwxr-xr-x 2 root root   4096 Dec 25 04:29 __pycache__
+-rwxr-xr-x 1 root root   2113 Dec 24 04:54 install-rhcsa-security-tools.sh
+-rw-r--r-- 1 root root 385508 Dec 21 15:52 powerlevel10k.tar.gz
+-rw-r--r-- 1 root root   1413 Dec 21 15:52 rhcsa-firewalld-service.sh
+-rwxr-xr-x 1 root root   5983 Dec 25 03:43 rhcsa-nm-service.sh
+-rw-r--r-- 1 root root   6281 Dec 25 04:29 rhcsa-zshrc
+-rw-r--r-- 1 root root     55 Dec 24 04:54 security-image.env
+drwxr-xr-x 4 root root  12288 Dec 24 04:54 security-rpms
+drwxr-xr-x 3 root root   4096 Nov 29 08:00 task-term
+-rw-r--r-- 1 root root  50921 Dec 25 04:29 task_docker_service.py
+-rw-r--r-- 1 root root  20725 Dec 25 03:32 task_setup_scripts.py
+-rw-r--r-- 1 root root 468490 Dec 21 04:49 tasks_questions.json
+drwxr-xr-x 2 root root   4096 Nov 29 08:00 ui
+drwxr-xr-x 4 root root   4096 Dec 21 14:48 vendor-pty-v15
+/work/m/etc/modules-load.d:
+modules.conf
+
+/work/m/etc/netplan:
+50-cloud-init.yaml
+
+/work/m/etc/sysctl.d:
+10-console-messages.conf
+10-ipv6-privacy.conf
+10-kernel-hardening.conf
+10-magic-sysrq.conf
+10-network-security.conf
+10-ptrace.conf
+10-zeropage.conf
+99-cloudimg-ipv6.conf
+99-sysctl.conf
+README.sysctl
+-- packages
+base-files base-passwd bash bolt bsdutils cloud-init curl dash diffutils docker.io eatmydata findutils fwupd-signed grep grub-pc gzip hostname init libarchive13 libatasmart4 libblockdev-crypto2 libblockdev-fs2 libblockdev-loop2 libblockdev-part-err2 libblockdev-part2 libblockdev-swap2 libblockdev-utils2 libblockdev2 libdebconfclient0 libeatmydata1 libefiboot1 libefivar1 libflashrom1 libftdi1-2 libfwupd2 libfwupdplugin5 libgcab-1.0-0 libgpgme11 libgudev-1.0-0 libgusb2 libjcat1 libjson-glib-1.0-0 libjson-glib-1.0-common libmbim-glib4 libmbim-proxy libmm-glib0 libnspr4 libnss3 libparted-fs-resize0 libqmi-glib5 libqmi-proxy libsmbios-c2 libtcl8.6 libtss2-esys-3.0.2-0 libtss2-mu0 libtss2-sys1 libtss2-tcti-cmd0 libtss2-tcti-device0 libtss2-tcti-mssim0 libtss2-tcti-swtpm0 libudisks2-0 libvolume-key1 libwrap0 linux-virtual login ncurses-base ncurses-bin ncurses-term openssh-server openssh-sftp-server python-babel-localedata python3-babel python3-certifi python3-distutils python3-jinja2 python3-json-pointer python3-jsonpatch python3-jsonschema python3-lib2to3 python3-markupsafe python3-pyrsistent python3-requests python3-serial python3-setuptools python3-tz python3-urllib3 python3-websockets sbsigntool secureboot-db shim-signed socat ssh-import-id sysvinit-utils tcl tcl8.6 tpm-udev ubuntu-minimal ubuntu-server ubuntu-standard usb-modeswitch usb-modeswitch-data zstd 29.1.3
+overlayfs cgroup=2 systemd
+IMAGE                                 ID             DISK USAGE   CONTENT SIZE   EXTRA
+exam-task-sandbox:latest              b05a77e6e39d        830MB          313MB        
+exam-task-sandbox:security-tools-v4   7cd7b0ff6fcb        936MB          337MB        
+exam-task-sandbox:security-tools-v5   c626f321aa48       1.03GB          359MB   U    
+rhcsa-task-sandbox:latest             b05a77e6e39d        830MB          313MB        
+rockylinux:9                          75d4ca31e92f        384MB          187MB        
+WARNING: This output is designed for human readability. For machine-readable output, please use --format.
+edutime-warm-rhcsa exam-task-sandbox:security-tools-v5 Up 9 seconds
+== 75d4ca31e92f
+["/bin/bash"] null
+== 7cd7b0ff6fcb
+["/bin/bash","-ec","\n        dnf -y --disablerepo=\"*\" --repofrompath=edutime,file:///security-rpms \\\n            --enablerepo=edutime --setopt=edutime.gpgcheck=1 \\\n            --setopt=edutime.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9 \\\n            --setopt=install_weak_deps=False install \\\n            firewalld dbus-daemon dbus-tools policycoreutils policycoreutils-python-utils \\\n            libselinux-utils selinux-policy-targeted zsh\n        chmod 755 /usr/local/bin/edutime-firewalld\n        mkdir -p /usr/local/share/powerlevel10k\n        tar -xzf /tmp/powerlevel10k.tar.gz --strip-components=1 -C /usr/local/share/powerlevel10k\n        rm /tmp/powerlevel10k.tar.gz\n        test -f /root/.zshrc\n        zsh -n /root/.zshrc\n        for command in firewall-cmd firewalld getenforce sestatus setenforce semanage restorecon getsebool setsebool; do\n            command -v \"$command\"\n        done\n        dnf clean all\n    "] null
+== b05a77e6e39d
+["/bin/bash"] null
+== c626f321aa48
+["/bin/bash","-ec","\n        dnf -y --disablerepo=\"*\" --repofrompath=edutime,file:///security-rpms \\\n            --enablerepo=edutime --setopt=edutime.gpgcheck=1 \\\n            --setopt=edutime.gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9 \\\n            --setopt=install_weak_deps=False install \\\n            firewalld dbus-daemon dbus-tools policycoreutils policycoreutils-python-utils \\\n            libselinux-utils selinux-policy-targeted zsh \\\n            NetworkManager NetworkManager-tui\n        chmod 755 /usr/local/bin/edutime-firewalld\n        mkdir -p /usr/local/share/powerlevel10k\n        tar -xzf /tmp/powerlevel10k.tar.gz --strip-components=1 -C /usr/local/share/powerlevel10k\n        rm /tmp/powerlevel10k.tar.gz\n        test -f /root/.zshrc\n        zsh -n /root/.zshrc\n        for command in firewall-cmd firewalld getenforce sestatus setenforce semanage restorecon getsebool setsebool nmcli nmtui; do\n            command -v \"$command\"\n        done\n        dnf clean all\n    "] null
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+ens3             UP             10.0.2.15/24 metric 100 fec0::5054:ff:fe12:3456/64 fe80::5054:ff:fe12:3456/64 
+docker0          UP             172.17.0.1/16 fe80::706f:e4ff:feb1:f5ba/64 
+vethcf6e8aa@if2  UP             fe80::b40f:f0ff:fea8:1b02/64 
+/dev/loop1: [64513]:72869 (/var/lib/snapd/snaps/core22_2987.snap)
+/dev/loop2: [64513]:72870 (/var/lib/snapd/snaps/snapd_28332.snap)
+/dev/loop0: [64513]:72868 (/var/lib/snapd/snaps/lxd_41283.snap)
+Module nft_fib_inet nft_fib_ipv4 nft_fib_ipv6 nft_fib nft_reject_inet nf_reject_ipv4 nf_reject_ipv6 nft_reject nft_ct tls nf_conntrack_netlink veth xt_conntrack xt_MASQUERADE bridge stp llc xfrm_user xfrm_algo xt_set ip_set nft_counter nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 xt_addrtype nft_compat nf_tables nfnetlink overlay ppdev kvm_intel kvm binfmt_misc nls_iso8859_1 joydev input_leds serio_raw parport_pc parport dm_multipath scsi_dh_rdac scsi_dh_emc scsi_dh_alua sch_fq_codel efi_pstore drm ip_tables x_tables autofs4 btrfs blake2b_generic zstd_compress raid10 raid456 async_raid6_recov async_memcpy async_pq async_xor async_tx xor raid6_pq libcrc32c raid1 raid0 multipath linear crct10dif_pclmul crc32_pclmul ghash_clmulni_intel sha256_ssse3 sha1_ssse3 aesni_intel crypto_simd virtio_net cryptd net_failover psmouse virtio_blk failover floppy sh: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+Rocky Linux release 9.9 (Blue Onyx)
+366
+epel-cisco-openh264.repo
+epel-testing.repo
+epel.repo
+rocky-addons.repo
+rocky-devel.repo
+rocky-extras.repo
+rocky-security.repo
+rocky.repo
+.
+..
+.bash_logout
+.bash_profile
+.bashrc
+.cshrc
+.ssh
+.tcshrc
+.viminfo
+.zshrc
+sh: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8)
+-rw-r--r-- 1 root root 2570272 Dec 26 11:10 /work/file.enc

@@ -13,11 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         v: [cks, cka, rhcsa, k8s]
+        cpu: [nehalem, host]
     steps:
       - uses: actions/checkout@v4
-      - run: sudo -E bash slim/probe.sh ${{ matrix.v }} 2>&1 | tee result.txt
+      - run: sudo -E bash slim/probe.sh ${{ matrix.v }} ${{ matrix.cpu }} 2>&1 | tee result.txt
       - if: always()
         run: |
           d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .
           git -c user.name=ci -c user.email=ci@localhost commit -qm "probe ${{ matrix.v }} ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-probe-${{ matrix.v }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-probe2-${{ matrix.v }}-${{ matrix.cpu }}

@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [ip]
+        v: [m1, m2, m3, m4, m5]
     steps:
       - uses: actions/checkout@v4
       - run: sudo -E bash slim/diag.sh ${{ matrix.v }} 2>&1 | tee result.txt

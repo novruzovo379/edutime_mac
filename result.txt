@@ -1,0 +1,7 @@
+[13:01:32] download
+-rw-r--r-- 1 root root 19322109952 Dec 26 13:02 /work/base.qcow2
+  ssh 14s
+  boot service 35s
+  nodes 35s
+[13:03:45] test starts
+[13:04:32] test ended, 183 lines

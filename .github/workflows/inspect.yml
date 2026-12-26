@@ -1,0 +1,23 @@
+name: Inspect the Red Hat practice disk
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/inspect.sh", ".github/workflows/inspect.yml"]
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [rhcsa]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/inspect.sh ${{ matrix.v }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt /work/*.enc $d/; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "probe ${{ matrix.v }} ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-inspect-${{ matrix.v }}

@@ -1,0 +1,108 @@
+noble-server-cloudimg-amd64.img: OK
+[12:08:10] downloads
+/dev/vda1        19G  1.6G   17G   9% /
+[12:08:31] machine up
+[12:09:10] provisioned
+/boot/vmlinuz
+/boot/vmlinuz-6.8.0-155-generic
+/boot/vmlinuz.old
+/dev/vda1        19G  1.9G   17G  10% /
+cat: /work/b.pid: No such file or directory
+No errors were found on the image.
+disk bytes 1762656256 sha256 430d40670cd469e1f15dcd70d3cd9c482dc47c51c9482b04c7835163067ee904
+[12:09:17] test machine 1
+[W][00168.974523] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00168.975353] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 12s
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+6.8.0-155-generic
+vm1
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 fe80::5054:ff:fe12:3456/64 
+eth1             UP             192.168.50.10/24 fe80::5054:ff:fe12:3410/64 
+Mem:            2972         316        2652           0         155        2655
+/dev/vda1        19G  1.5G   17G   8% /
+Startup finished in 2.772s (kernel) + 3.305s (userspace) = 6.077s 
+graphical.target reached after 3.285s in userspace.
+ok   no failed units
+ok   addresses ready
+ok   name vm1
+ok   internet
+
+ok   apt
+  took 20s
+ok   LVM on an added disk
+ok   nmcli
+first prompt 0.4 s
+ok   prompt has the icon and arrow 
+second tab prompt 0.1 s
+ok   second tab prompt 
+ok   two different terminals 
+ok   size 32 110 
+ok   real system 
+ok   nmtui opens 
+ok   nmtui lists eth0 
+ok   terminal fine after nmtui 
+ok   exit closes with reconnect code 
+ok   connects again 
+ok   first tab still works 
+console picture, bright bytes 3549
+[12:10:01] second machine
+[W][00212.653079] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00212.653169] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5057 ready after 12s
+ok   name vm2
+ok   vm1 sees vm2
+ok   vm2 sees vm1
+ok   ssh vm2 to vm1 port
+ok   NFS export on vm1
+ok   NFS mount on vm2
+ok   file came back
+ok   autofs on vm2
+cat: /work/v2.pid: No such file or directory
+cat: /work/v1.pid: No such file or directory
+[12:10:22] older processor, second start
+[W][00234.327226] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00234.328001] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 9s
+ok   changes stay after a restart
+cat: /work/v1.pid: No such file or directory
+[12:10:34] NFS without internet, 4 fresh pairs
+[W][00245.568588] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00245.568689] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][00245.630041] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00245.630174] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 9s
+terminal service of 5057 ready after 0s
+ok   pair 1: mount, read, write, list
+  took 278 ms
+[W][00257.405264] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00257.405351] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][00257.465006] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00257.465093] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 9s
+terminal service of 5057 ready after 0s
+ok   pair 2: mount, read, write, list
+  took 270 ms
+[W][00269.230830] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00269.230915] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][00269.291083] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00269.291175] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 10s
+terminal service of 5057 ready after 0s
+ok   pair 3: mount, read, write, list
+  took 280 ms
+[W][00281.076307] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00281.076393] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][00281.140732] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00281.140841] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 9s
+terminal service of 5057 ready after 0s
+ok   pair 4: mount, read, write, list
+  took 279 ms
+archive unpacks to the same disk
+archive bytes 417444687 sha256 f755d92e534c5a7fa743400cca16ce170eaafc5c70ba875ddd26bc2cfea026ca
+ALL TESTS PASSED
+[12:11:27] done
+UPLOADED labs/exam-tasks-ubuntu24-v1.qcow2.zst, the CDN copy matches

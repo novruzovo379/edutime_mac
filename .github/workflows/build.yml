@@ -42,4 +42,4 @@ jobs:
         run: |
           d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .
           git -c user.name=ci -c user.email=ci@localhost commit -qm "build ${{ matrix.track }} ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-build-${{ matrix.track }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-build2-${{ matrix.track }}

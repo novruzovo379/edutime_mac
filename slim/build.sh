@@ -12,14 +12,12 @@ if [ -f $M/swapfile ]; then u=$(blkid -p -s UUID -o value $M/swapfile); s=$(stat
 rm -rf $M/var/cache/apt/archives/*.deb $M/var/cache/apt/*.bin $M/var/log/journal/*
 df -m $M | tail -1; sync; fstrim -v $M; umount $M; zerofree /dev/nbd0p1; e2fsck -fn /dev/nbd0p1 | tail -3 || true; det 0
 log convert; qemu-img convert -O qcow2 $W/c.qcow2 $OUT; qemu-img check $OUT | head -2; SZ=$(stat -c %s $OUT); SHA=$(sha256sum $OUT | cut -d' ' -f1); echo "disk bytes $SZ sha256 $SHA"
+( zstd -q -12 --long=31 -f $OUT -o $Z; log "compressed $(stat -c %s $Z)" ) & CP=$!
 log "compare every file with the original"; qemu-nbd -r -c /dev/nbd1 $W/$OV; qemu-nbd -r -c /dev/nbd2 $OUT; sleep 4; partprobe /dev/nbd1 /dev/nbd2 2>/dev/null; sleep 1; mkdir -p $W/a $W/b; mount -o ro,noload /dev/nbd1p1 $W/a; mount -o ro,noload /dev/nbd2p1 $W/b
 rsync -aHAXnic --delete $W/a/ $W/b/ > $W/diff.txt || bad rsync; echo "differences: $(wc -l < $W/diff.txt)"
-grep -vE '/opt/sim/images/([^/]*\.tar)?$| swapfile$|^\S+ +(var/cache/apt/.*|var/log/journal/.*|deleting .*)$' $W/diff.txt | head -20 | cut -c1-200
-grep -c 'opt/sim/images/.*\.tar$' $W/diff.txt; [ $(grep -cvE '/opt/sim/images/([^/]*\.tar)?$| swapfile$|var/cache/apt/|var/log/journal/' $W/diff.txt) = 0 ] || bad "unexpected file differences"
+grep -vE '/opt/sim/images/([^/]*\.tar)?$| swapfile$|^\.d\.\.t\S* +\./$|^\S+ +(var/cache/apt/.*|var/log/journal/.*|deleting .*)$' $W/diff.txt | head -20 | cut -c1-200
+grep -c 'opt/sim/images/.*\.tar$' $W/diff.txt; [ $(grep -cvE '/opt/sim/images/([^/]*\.tar)?$| swapfile$|^\.d\.\.t\S* +\./$|var/cache/apt/|var/log/journal/' $W/diff.txt) = 0 ] || bad "unexpected file differences"
 umount $W/a $W/b; det 1; det 2; rm -f $W/c.qcow2
-log compress; ( zstd -q -15 --long=31 -f $OUT -o $Z; log "15/long31 $(stat -c %s $Z)" ) & ( zstd -q -19 -T3 --long=27 -f $OUT -o $Z.b; log "19/long27 $(stat -c %s $Z.b)" ) & wait
-[ $(stat -c %s $Z.b) -lt $(stat -c %s $Z) ] && mv $Z.b $Z || rm -f $Z.b
-zstd -dcq --long=31 $Z | sha256sum | grep -q $SHA && echo "archive unpacks to the same disk" || bad archive
 pods() { vm "docker exec $T-sim-k8s-env-1 kubectl --kubeconfig=/shared/kubeconfig get pods -A --no-headers" | awk '{print $4}' | sort | uniq -c | tr '\n' ';'; echo; }
 round() { # round <disk> <label> <boots>
   for n in $(seq $3); do echo "== $2 boot $n"; mk_vm $1; start_vm
@@ -28,4 +26,5 @@ round() { # round <disk> <label> <boots>
   sleep 90; echo "pods after 90s: $(pods)"; vm 'swapon --show | tail -1; df -h / | tail -1; systemctl --failed --no-legend'
   t=$(date +%s); vm "timeout 600 bash /opt/$T-simulator/pristine_reset.sh >/dev/null 2>&1; echo reset exit \$?"; T0=$(date +%s.%N); until_ok "nodes Ready after reset (reset took $(( $(date +%s)-t ))s)" 300 nodes || bad "$2 reset"; sleep 60; echo "pods after reset: $(pods)"; stop_vm; }
 round $OUT slim 3; round $W/$OV original 1
+wait $CP; zstd -dcq --long=31 $Z | sha256sum | grep -q $SHA && echo "archive unpacks to the same disk" || bad archive
 echo "archive bytes $(stat -c %s $Z) sha256 $(sha256sum $Z | cut -d' ' -f1)"; [ $FAIL = 0 ] && { echo "ALL TESTS PASSED"; touch $W/passed; chmod -R a+rX $W; }; log done

@@ -1,0 +1,46 @@
+name: Build AlmaLinux 9 and Ubuntu practice machines
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/rh.sh", "slim/rh/**", ".github/workflows/rh.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        track: [alma, ubuntu]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: sudo -E bash slim/rh.sh ${{ matrix.track }} 2>&1 | tee result.txt
+      - name: Upload under a new name
+        if: contains(github.event.head_commit.message, '[publish]')
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
+        run: |
+          set -euo pipefail
+          test -f /work/passed || { echo "tests did not pass, nothing is uploaded" | tee -a result.txt; exit 1; }
+          clean() { printf '%s' "$1" | tr -d '[:space:]"'"'"; }
+          export AWS_ACCESS_KEY_ID="$(clean "$AWS_ACCESS_KEY_ID")" AWS_SECRET_ACCESS_KEY="$(clean "$AWS_SECRET_ACCESS_KEY")"
+          B="$(clean "$R2_BUCKET")"; E="$(clean "$R2_ENDPOINT")"; E="${E%/}"; E="${E%/$B}"; case "$E" in http*) ;; *) E="https://$E";; esac
+          f=$(cat /work/name).zst; u=https://cdn.edutime.az/labs/$f
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -I $u?new=1)" = 404 ] || { echo "$f exists already, not overwritten" | tee -a result.txt; exit 1; }
+          aws s3 cp /work/$f s3://$B/labs/$f --endpoint-url "$E" --content-type application/zstd --only-show-errors
+          a=$(sha256sum /work/$f | cut -d' ' -f1); b=$(curl -sf $u | sha256sum | cut -d' ' -f1)
+          [ "$a" = "$b" ] && echo "UPLOADED labs/$f, the CDN copy matches" | tee -a result.txt || { echo "CDN copy differs" | tee -a result.txt; exit 1; }
+      - name: Keep the result
+        if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt /work/tty.png $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "rh ${{ matrix.track }} ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-rh-${{ matrix.track }}

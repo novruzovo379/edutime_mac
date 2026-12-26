@@ -25,10 +25,11 @@ else
   apt-get purge -y -qq cloud-init snapd >/dev/null; apt-get autoremove -y -qq >/dev/null; rm -rf /etc/cloud /var/lib/cloud /etc/netplan/*
   printf 'network:\n  version: 2\n  renderer: NetworkManager\n  ethernets:\n    eth0:\n      dhcp4: true\n      optional: true\n' > /etc/netplan/01-net.yaml; chmod 600 /etc/netplan/*
   systemctl disable systemd-networkd-wait-online.service NetworkManager-wait-online.service nfs-server 2>/dev/null || true; systemctl mask systemd-networkd-wait-online.service
-  rm -f /etc/default/grub.d/50-cloudimg-settings.cfg; sed -i 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=menu/;s/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/;s/^GRUB_CMDLINE_LINUX=.*/GRUB_CMDLINE_LINUX="net.ifnames=0 console=tty0"/;s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet"/' /etc/default/grub; echo 'GRUB_RECORDFAIL_TIMEOUT=2' >> /etc/default/grub; update-grub
+  rm -f /etc/default/grub.d/50-cloudimg-settings.cfg; sed -i 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=menu/;s/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/;s/^GRUB_CMDLINE_LINUX=.*/GRUB_CMDLINE_LINUX="net.ifnames=0 console=tty0"/;s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet"/' /etc/default/grub; printf 'GRUB_RECORDFAIL_TIMEOUT=2\nGRUB_TERMINAL=console\nGRUB_GFXPAYLOAD_LINUX=text\n' >> /etc/default/grub; update-grub
   id student >/dev/null 2>&1 || true; mkdir -p $K/p; tar -xzf $K/svc/powerlevel10k.tar.gz -C $K/p; cp -r $(dirname $(find $K/p -name powerlevel10k.zsh-theme | head -1)) /usr/local/share/powerlevel10k
   printf 'EDU_TRACK=ubuntu\nEDU_LOCAL_K3S=0\nEDU_HOST_ONLY=1\n' > /etc/default/edutime-tasks
 fi
+echo 'kernel.printk = 3 4 1 3' > /etc/sysctl.d/90-console.conf
 mkdir -p /opt/edutime-tasks; cp -r $K/svc/{task_docker_service.py,task_setup_scripts.py,tasks_questions.json,rhcsa-nm-service.sh,rhcsa-zshrc,vendor-pty-v15,ui,task-term} /opt/edutime-tasks/
 [ $D = ubuntu ] && rm -f /opt/edutime-tasks/{tasks_questions.json,rhcsa-nm-service.sh}; chown -R root:root /opt/edutime-tasks /usr/local/share/powerlevel10k
 install -m644 $K/svc/rhcsa-zshrc /root/.zshrc; touch /root/.hushlogin; usermod -s /bin/zsh root

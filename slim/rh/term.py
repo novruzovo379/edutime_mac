@@ -16,7 +16,7 @@ async def rd(w, s, until=None):
         if until and re.search(until, o): break
     return o
 async def main():
-    t = time.time(); a = await tab(); s = await rd(a, 25, '❯|#'); print('first prompt', round(time.time() - t, 1), 's'); ok('prompt has the icon and arrow', '❯' in s and re.search('[\uf300-\uf3ff]', s), repr(s[-300:]))
+    t = time.time(); a = await tab(); s = await rd(a, 25, '❯'); print('first prompt', round(time.time() - t, 1), 's'); ok('prompt has the icon and arrow', '❯' in s and re.search('[\uf300-\uf3ff]', s), repr(s[-300:]))
     t = time.time(); b = await tab(); s = await rd(b, 25, '❯'); print('second tab prompt', round(time.time() - t, 1), 's'); ok('second tab prompt', '❯' in s, repr(s[-300:]))
     async def run(w, c, s=15): await w.send(c + '; echo E""ND\r'); return await rd(w, s, r'\nEND|\rEND')
     x = await run(a, 'tty'); y = await run(b, 'tty'); g = lambda q: re.findall(r'/dev/pts/\d+', q); ok('two different terminals', g(x) and g(y) and g(x)[-1] != g(y)[-1], (g(x), g(y)))

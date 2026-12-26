@@ -14,6 +14,14 @@ def is_host_session(token):
     return HOST_ONLY or str(token or "").startswith("sbx_")
 
 
+def host_shell():
+    # under SELinux only systemd may open a full root session
+    if os.path.exists("/sys/fs/selinux/enforce"):
+        return ["/usr/bin/systemd-run", "--quiet", "--pty", "--collect", "-p", "PAMName=login", "-p", "User=root",
+                "-p", "WorkingDirectory=/root", "-E", "TERM=xterm-256color", "-E", "LANG=C.UTF-8", "/bin/zsh", "-l"]
+    return ["/usr/bin/login", "-f", "root"]
+
+
 def host_exec(script, env_list=None, timeout=25):
     env = dict(os.environ, HOME="/root", LANG="C.UTF-8")
     env.update(dict(x.split("=", 1) for x in (env_list or []) if "=" in x))
@@ -41,7 +49,7 @@ r('    if EDU_LOCAL_K3S:\n        return\n    # Wait up to 45s', '    if EDU_LOC
 r('    if lesson_id:\n        ensure_container(safe_token, lesson_id)\n    return {"ok": True, "token": safe_token, "reset": True}', '    if lesson_id and not is_host_session(safe_token):\n        ensure_container(safe_token, lesson_id)\n    return {"ok": True, "token": safe_token, "reset": True}')
 # the lesson containers keep their own SELinux view, a lesson can not change the policy of the machine
 r('        "--privileged",\n', '        "--privileged",\n        "--tmpfs", "/sys/fs/selinux",\n')
-r('        proc = subprocess.Popen(\n            [\n                "docker", "exec", "-it",', '        proc = subprocess.Popen(\n            ["/usr/bin/login", "-f", "root"] if target_cname == HOST else [\n                "docker", "exec", "-it",')
+r('        proc = subprocess.Popen(\n            [\n                "docker", "exec", "-it",', '        proc = subprocess.Popen(\n            host_shell() if target_cname == HOST else [\n                "docker", "exec", "-it",')
 r('            preexec_fn=_setup_tty, close_fds=True,\n', '            preexec_fn=_setup_tty, close_fds=True,\n            env=dict(os.environ, TERM="xterm-256color"),\n')
 r('            if proc is None or proc.poll() is not None:\n                running =', '''            if cname == HOST and proc is not None and proc.poll() is not None:
                 # login gives every shell a fresh terminal: the page connects again by itself

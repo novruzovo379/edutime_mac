@@ -1,0 +1,28 @@
+-rw-r--r-- 1 root root 3810000896 Dec 26 10:47 /work/b.qcow2
+nbd0        12G        
+├─nbd0p1  11.9G ext4   cloudimg-rootfs
+├─nbd0p14    4M        
+└─nbd0p15  106M vfat   UEFI
+disk system: PRETTY_NAME="Ubuntu 22.04.5 LTS"
+/work/m/opt:
+containerd
+edutime-tasks
+
+/work/m/root:
+snap
+agent file /opt/edutime-tasks/task_docker_service.py
+36:DEFAULT_IMAGE = os.environ.get("TASK_SANDBOX_IMAGE", "exam-task-sandbox:latest")
+62:CHOSEN_SANDBOX_IMAGE = None
+253:    global CHOSEN_SANDBOX_IMAGE
+254:    if CHOSEN_SANDBOX_IMAGE:
+255:        return CHOSEN_SANDBOX_IMAGE
+259:            CHOSEN_SANDBOX_IMAGE = img
+264:                CHOSEN_SANDBOX_IMAGE = img
+agent file /opt/edutime-tasks/task-term/vendor/xterm.js
+=== rhcsa cpu=host ram=3072
+  health 27s
+  5055/health -> {"ok": true, "mode": "local-vm", "track": "rhcsa", "k8sReady": false, "httpPort": 5055, "wsPort": 5056, "wsListening": true, "warmReady": false} [200]
+   terminal rhcsa-1  -> '\x1b[0m\x1b[39m \x1b[38;5;221m\'\x1b[39m\x08\x1b[38;5;221m\'\x1b[38;5;221mE\x1b[39m\x08\x1b[38;5;221mE\x1b[38;5;221mD\x1b[39m\x08\x1b[38;5;221mD\x1b[38;5;221mU\x1b[39m\x08\x1b[38;5;221mU\x1b[38;5;221m_\x1b[39m\x08\x1b[38;5;221m_\x1b[38;5;221m\'\x1b[39m\x1b[38;5;221m\'\x1b[39m\x08\x1b[38;5;221m\'\x1b[38;5;221mE\x1b[39m\x08\x1b[38;5;221mE\x1b[38;5;221mN\x1b[39m\x08\x1b[38;5;221mN\x1b[38;5;221mD\x1b[39m\x08\x1b[38;5;221mD\x1b[38;5;221m\'\x1b[39m\x1b[?2004l\r\r\n\r\n\x1b[01;31m\x1b[KPRETTY_NAME\x1b[m\x1b[K="Rocky Linux 9.9 (Blue Onyx)"\r\nroot\r\n5.15.0-203-generic\r\nEDU_END'
+   terminal docker-1  -> ';221mU\x1b[39m\x08\x1b[38;5;221mU\x1b[38;5;221m_\x1b[39m\x08\x1b[38;5;221m_\x1b[38;5;221m\'\x1b[39m\x1b[38;5;221m\'\x1b[39m\x08\x1b[38;5;221m\'\x1b[38;5;221mE\x1b[39m\x08\x1b[38;5;221mE\x1b[38;5;221mN\x1b[39m\x08\x1b[38;5;221mN\x1b[38;5;221mD\x1b[39m\x08\x1b[38;5;221mD\x1b[38;5;221m\'\x1b[39m\x1b[?2004l\r\r\n\r\n\x1b[01;31m\x1b[KPRETTY_NAME\x1b[m\x1b[K="Rocky Linux 9.9 (Blue Onyx)"\r\nroot\r\n5.15.0-203-generic\r\nEDU_END\r\n\x1b[1m\x1b[7m#\x1b[27m\x1b[1m\x1b[0m                                                                               \r \r'
+   terminal cka-1  -> ';221mU\x1b[39m\x08\x1b[38;5;221mU\x1b[38;5;221m_\x1b[39m\x08\x1b[38;5;221m_\x1b[38;5;221m\'\x1b[39m\x1b[38;5;221m\'\x1b[39m\x08\x1b[38;5;221m\'\x1b[38;5;221mE\x1b[39m\x08\x1b[38;5;221mE\x1b[38;5;221mN\x1b[39m\x08\x1b[38;5;221mN\x1b[38;5;221mD\x1b[39m\x08\x1b[38;5;221mD\x1b[38;5;221m\'\x1b[39m\x1b[?2004l\r\r\n\r\n\x1b[01;31m\x1b[KPRETTY_NAME\x1b[m\x1b[K="Rocky Linux 9.9 (Blue Onyx)"\r\nroot\r\n5.15.0-203-generic\r\nEDU_END\r\n\x1b[1m\x1b[7m#\x1b[27m\x1b[1m\x1b[0m                                                                               \r \r'
+qemu-system-x86_64: terminating on signal 15 from pid 2069 (bash)

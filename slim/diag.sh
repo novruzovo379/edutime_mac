@@ -1,12 +1,12 @@
 #!/bin/bash
-# diag.sh <new|old> : boots the CKA disk with (new) or without (old) the latest fixes and shows why the cluster is not Ready
+# Why is the CKA API sometimes refused after a boot, and do fixed node addresses cure it?
 T=cka; . $(dirname $(readlink -f $0))/lib.sh; V=$1
-prepare_host; fetch_base; D=$W/$T-exam.qcow2; [ $V = new ] && { fetch_overlay; D=$W/$OV; }
-K="docker exec cka-sim-k8s-env-1"; KC="$K timeout 20 kubectl --kubeconfig=/shared/kubeconfig --request-timeout=8s"
-for n in 1 2; do echo "== $V boot $n"; mk_vm $D; start_vm; until_ok "web page" 300 web; until_ok ssh 100 vm true; until_ok "shared/ready" 300 shready
-  for i in 1 2 3 4 5 6; do echo "-- $(el)s"; vm "$KC get nodes --no-headers 2>&1 | cut -c1-140; $KC get --raw /readyz 2>&1 | head -3 | cut -c1-150"; sleep 25; done
-  echo "-- containers"; vm "docker ps -a --format '{{.Names}} {{.Status}}'; $K docker ps -a --format '{{.Names}} {{.Status}}'; $K docker inspect -f '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' \$($K docker ps -aq); free -m; uptime"
-  for c in $(vm "$K docker ps --format '{{.Names}}'"); do echo "-- $c"; vm "$K docker exec $c sh -c 'crictl ps -a 2>/dev/null | cut -c1-150 | head -14; systemctl is-active kubelet containerd; journalctl -u kubelet --no-pager -n 6 2>/dev/null | cut -c1-260'"; done
-  echo "-- api log"; vm "$K docker exec sim-control-plane sh -c 'for x in kube-apiserver etcd; do id=\$(crictl ps -a --name \$x -q | head -1); echo \$x; crictl logs --tail 12 \$id 2>&1 | cut -c1-260; done; grep -E \"advertise|etcd-servers\" /etc/kubernetes/manifests/kube-apiserver.yaml; ls /var/lib/etcd* | head'"
-  echo "-- env log"; vm "docker logs --timestamps --since 15m cka-sim-k8s-env-1 2>&1 | grep -vE 'level=info' | tail -25 | cut -c1-220; journalctl -b -o short-monotonic -u cka-sim-boot.service | tail -8 | cut -c1-160"
+prepare_host; fetch_base; fetch_overlay; D=$W/$OV
+K="docker exec cka-sim-k8s-env-1"; api() { vm "$K timeout 10 kubectl --kubeconfig=/shared/kubeconfig --request-timeout=5s get --raw /readyz" 2>/dev/null | grep -q ok; }
+ips() { vm "$K docker inspect -f '{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{.MacAddress}}{{end}}' aux-master1-control-plane sim-control-plane sim-worker" | tr '\n' ' '; echo; }
+for n in 1 2 3; do echo "== boot $n"; mk_vm $D; start_vm; until_ok ssh 100 vm true; sleep 45; until_ok api 30 api; R=$?; ips
+  if [ $n = 1 ]; then echo "-- start script"; vm "$K sed -n '/fast-boot/,/Standard cold/p' /start.sh"; fi
+  if [ $R != 0 ]; then echo "-- network"; vm "$K sh -c 'grep server: /shared/kubeconfig; for c in aux-master1-control-plane sim-control-plane sim-worker; do echo \$c; docker port \$c; docker inspect -f \"{{json .NetworkSettings.Networks}}\" \$c | cut -c1-600; done; iptables -t nat -S | grep -iE \"6443|DOCKER\" | head -20; (ss -ltnp || netstat -ltnp) 2>/dev/null | head -20; curl -sk -m 3 https://172.19.0.3:6443/readyz; echo; hostname -i; docker exec sim-control-plane sh -c \"ss -ltnp | grep 6443; crictl ps | grep apiserver\"'"
+    echo "-- fixed addresses"; vm "$K sh -c 'N=\$(docker inspect -f \"{{range \\\$k,\\\$v := .NetworkSettings.Networks}}{{\\\$k}}{{end}}\" sim-control-plane); docker stop -t 2 aux-master1-control-plane sim-control-plane sim-worker >/dev/null; for x in aux-master1-control-plane:172.19.0.2 sim-control-plane:172.19.0.3 sim-worker:172.19.0.4; do docker network disconnect \$N \${x%%:*}; docker network connect --ip \${x##*:} \$N \${x%%:*}; done; docker start sim-control-plane sim-worker aux-master1-control-plane'"
+    T0=$(date +%s.%N); until_ok "api after fixed addresses" 120 api; ips; vm "$K docker port sim-control-plane; $K kubectl --kubeconfig=/shared/kubeconfig get nodes --no-headers"; fi
   stop_vm; done; log done

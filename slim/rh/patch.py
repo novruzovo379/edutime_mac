@@ -15,10 +15,9 @@ def is_host_session(token):
 
 
 def host_shell():
-    # under SELinux only systemd may open a full root session
+    # the service runs as a full administrator under SELinux, so this session is the same as a real root login
     if os.path.exists("/sys/fs/selinux/enforce"):
-        return ["/usr/bin/systemd-run", "--quiet", "--pty", "--collect", "-p", "PAMName=login", "-p", "User=root",
-                "-p", "WorkingDirectory=/root", "-E", "TERM=xterm-256color", "-E", "LANG=C.UTF-8", "/bin/zsh", "-l"]
+        return ["/usr/sbin/runuser", "-l", "root"]
     return ["/usr/bin/login", "-f", "root"]
 
 

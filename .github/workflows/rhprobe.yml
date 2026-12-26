@@ -18,6 +18,6 @@ jobs:
       - run: sudo -E bash slim/rhprobe.sh ${{ matrix.v }} 2>&1 | tee result.txt
       - if: always()
         run: |
-          d=$(mktemp -d); cp result.txt /work/*.enc $d/; cd $d; git init -q; git add .
+          d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .
           git -c user.name=ci -c user.email=ci@localhost commit -qm "probe ${{ matrix.v }} ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-rhprobe-${{ matrix.v }}

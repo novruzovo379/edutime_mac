@@ -9,6 +9,8 @@ const { spawn, execFile, execFileSync } = require('child_process');
 const pcCheck = require('./pcCheck');
 const MultiThreadDownloader = require('./labDownloader');
 const cksPack = require('./cksPack');
+const { applyRhcsaChecks } = require('./rhcsaChecks');
+const { applyRhcsaFirstStart } = require('./rhcsaStart');
 const { selectQemuAcceleration, guestBootFault, bootFallbackReason, qemuForwarding, availableLoopbackPort } = require('./qemuAcceleration');
 
 let CLIENT_VERSION = '3.3.3';
@@ -2114,6 +2116,16 @@ foreach ($p in $procs) {
     if (!bundleDir) return;
     const appDir = path.join(bundleDir, 'app');
     if (!fs.existsSync(appDir)) return;
+
+    // Cavab yoxlamalarının düzəlişləri: paket yenidən yüklənmir, köhnə fayllar yerində əvəz olunur
+    if (isRhcsa) {
+      try {
+        applyRhcsaChecks(appDir);
+        if (!applyRhcsaFirstStart(appDir)) this._log('[labLauncher]', 'RHCSA first-start fix not applied: unknown pack files');
+      } catch (e) {
+        console.warn('[labLauncher] RHCSA checks patch error:', e?.message || e);
+      }
+    }
 
     // 1. Patch virsh.py: resilient Windows overlay deletion + conditional orphan QEMU cleanup on destroy/rebuild
     try {

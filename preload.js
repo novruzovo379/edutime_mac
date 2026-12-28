@@ -99,6 +99,7 @@ const api = {
   stopSecondVm: () => ipcRenderer.invoke('STOP_SECOND_VM'),
   getSecondVmStatus: () => ipcRenderer.invoke('GET_SECOND_VM_STATUS'),
   openBrowserWindow: (url) => ipcRenderer.invoke('OPEN_BROWSER_WINDOW', url || ''),
+  listPendingResults: () => ipcRenderer.invoke('LIST_PENDING_RESULTS'),
   checkOfflineAccess: (options) => ipcRenderer.invoke('CHECK_OFFLINE_ACCESS', options || {}),
   siteLogin: (payload) => ipcRenderer.invoke('EDUTIME_SITE_LOGIN', payload || {}),
   getSavedSiteSession: () => ipcRenderer.invoke('GET_SAVED_SITE_SESSION'),

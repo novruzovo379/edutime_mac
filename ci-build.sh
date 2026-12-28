@@ -62,7 +62,7 @@ if ! command -v makensis >/dev/null 2>&1 || ! command -v 7z >/dev/null 2>&1 || !
 fi
 
 # Validate JS syntax
-node --check main.js preload.js preload_pin.js autoUpdateHelper.js labDownloader.js labLauncher.js pcCheck.js siteSync.js aiProctor.js
+node --check main.js preload.js preload_pin.js autoUpdateHelper.js labDownloader.js labLauncher.js pcCheck.js siteSync.js offlineStore.js aiProctor.js
 node scripts/test-qemu-acceleration.js
 node scripts/test-cks-bundle.js
 node -e '

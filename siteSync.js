@@ -3,6 +3,7 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const { URL } = require('url');
+const offlineStore = require('./offlineStore');
 
 let CLIENT_VERSION = '3.3.2';
 try {
@@ -209,6 +210,7 @@ async function checkOfflineAccess({ token = '', siteBase = '', userDataDir = '' 
   }
   const tryBases = base === DEFAULT_SITE_BASE ? [base] : [base, DEFAULT_SITE_BASE];
   let lastErr = '';
+  let offlineReason = '';
   for (const b of tryBases) {
     try {
       const res = await requestJson(
@@ -219,8 +221,9 @@ async function checkOfflineAccess({ token = '', siteBase = '', userDataDir = '' 
         8000
       );
       if (res.status === 404 && b !== DEFAULT_SITE_BASE) continue;
+      if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
       const d = res.data || {};
-      return {
+      const access = {
         ok: Boolean(d.ok),
         allowed: Boolean(d.allowed),
         isAuthenticated: Boolean(d.isAuthenticated),
@@ -230,12 +233,23 @@ async function checkOfflineAccess({ token = '', siteBase = '', userDataDir = '' 
         assignedMock: d.assignedMock || null,
         userEmail: d.userEmail || saved?.userEmail || ''
       };
+      // Öz saytı cavab vermədi, ehtiyat ünvan isə bu hesabı tanımır: bu, "icazə yoxdur" demək deyil
+      if (b !== base && lastErr && !access.isAuthenticated) break;
+      if (access.ok && b === base) offlineStore.rememberAccess(userDataDir, { base, token: tok, access });
+      return access;
     } catch (err) {
       lastErr = err.message;
+      if (b === base) {
+        const kept = offlineStore.offlineAccess(userDataDir, { base, token: tok });
+        if (kept.allowed) return { ok: true, offline: true, isAuthenticated: true, assignedMock: null, ...kept };
+        offlineReason = kept.reason;
+      }
     }
   }
   return {
     ok: false,
+    offline: true,
+    reason: offlineReason,
     allowed: false,
     isAuthenticated: Boolean(tok),
     allowedMocks: [],
@@ -614,19 +628,84 @@ async function syncLabResultToSite(options = {}) {
     payload.userEmail = saved.userEmail || '';
   }
 
-  const headers = token ? { Authorization: `Bearer ${token}` } : {};
-  const postRes = await requestJson(`${base}/api/simulators/log-activity`, 'POST', payload, headers, 12000);
-  return {
-    ok: postRes.status >= 200 && postRes.status < 300 && Boolean(postRes.data?.ok),
-    status: postRes.status,
+  // Eyni imtahan təkrar göndəriləndə saytda ikinci sətir yaranmasın
+  payload.details.sessionKey = sessionKey || `desk_${startedAt}`;
+  const result = {
     score: payload.score,
-    earnedPoints: payload.details?.earnedPoints,
-    maxPoints: payload.details?.maxPoints,
+    earnedPoints: payload.details.earnedPoints,
+    maxPoints: payload.details.maxPoints,
     correctAnswers: payload.correctAnswers,
     totalQuestions: payload.totalQuestions,
-    passed: payload.passed,
-    response: postRes.data
+    passed: payload.passed
   };
+  const id = `${base}|${offlineStore.userIdOf(token)}|${payload.examId}|${payload.details.sessionKey}`;
+  if (flushing) await flushing;
+  try {
+    const postRes = await postResult(base, token, payload);
+    if (postRes.status >= 500) throw new Error(`HTTP ${postRes.status}`);
+    const ok = isStored(postRes);
+    if (ok) offlineStore.dropResult(userDataDir, id);
+    return { ok, status: postRes.status, ...result, response: postRes.data };
+  } catch (err) {
+    // İnternet yoxdur və ya sayt cavab vermir: nəticə kompüterdə qalır, sonra göndərilir
+    offlineStore.queueResult(userDataDir, {
+      id,
+      base,
+      token,
+      userEmail: (saved && saved.userEmail) || '',
+      payload: { ...payload, details: { ...payload.details, offline: true, finishedAt: new Date().toISOString() } }
+    });
+    return { ok: false, queued: true, error: err.message, ...result };
+  }
+}
+
+function postResult(base, token, payload) {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return requestJson(`${base}/api/simulators/log-activity`, 'POST', payload, headers, 12000);
+}
+function isStored(res) {
+  return res.status >= 200 && res.status < 300 && Boolean(res.data?.ok);
+}
+
+// Kompüterdə qalan nəticələri göndərir. Vaxtı keçmiş girişlə göndərilmir, yoxsa sayt onu adsız yazar.
+let flushing = null;
+function flushPendingResults(userDataDir) {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    let sent = 0;
+    for (const item of offlineStore.pendingResults(userDataDir)) {
+      try {
+        let token = item.token;
+        if (token && !(await isLoggedIn(item.base, token))) {
+          const saved = loadSavedSession(userDataDir);
+          const sameUser = saved && offlineStore.userIdOf(saved.token) === offlineStore.userIdOf(token) && sanitizeSiteBase(saved.siteBase) === item.base;
+          if (!sameUser || !(await isLoggedIn(item.base, saved.token))) continue;
+          token = saved.token;
+        }
+        if (isStored(await postResult(item.base, token, item.payload))) {
+          offlineStore.dropResult(userDataDir, item.id);
+          sent++;
+        }
+      } catch (_) {
+        break;
+      }
+    }
+    return sent;
+  })().finally(() => { flushing = null; });
+  return flushing;
+}
+async function isLoggedIn(base, token) {
+  const res = await requestJson(`${base}/api/simulators/offline-access/check`, 'GET', null, { Authorization: `Bearer ${token}` }, 8000);
+  if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+  return Boolean(res.data?.isAuthenticated);
+}
+
+// Səhifə üçün: bu hesabın hələ göndərilməmiş nəticələri (giriş açarı verilmir)
+function listPendingResults(userDataDir) {
+  const uid = offlineStore.userIdOf(loadSavedSession(userDataDir)?.token);
+  return offlineStore.pendingResults(userDataDir)
+    .filter((q) => offlineStore.userIdOf(q.token) === uid)
+    .map((q) => ({ ...q.payload, _id: q.id, pending: true, createdAt: q.payload.details.finishedAt }));
 }
 
 module.exports = {
@@ -641,6 +720,8 @@ module.exports = {
   saveSessionFromClient,
   loginToSite,
   checkOfflineAccess,
+  flushPendingResults,
+  listPendingResults,
   triggerMockExamGradeAndWait,
   fetchMockExamResults,
   fetchLocalTasksResults,

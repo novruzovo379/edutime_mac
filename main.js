@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard, powerMonitor, Menu, dialog, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard, powerMonitor, Menu, dialog, shell, safeStorage } = require('electron');
 const { exec, execSync, spawn } = require('child_process');
 const {
   setupAutoUpdater,
@@ -23,6 +23,7 @@ const cksPack = require('./cksPack');
 const aiProctor = require('./aiProctor');
 const labLauncher = require('./labLauncher');
 const siteSync = require('./siteSync');
+const offlineStore = require('./offlineStore');
 const macShell = require('./macShell'); // yalnız macOS-da işləyir
 
 let CLIENT_VERSION = '3.3.2';
@@ -1461,6 +1462,8 @@ ipcMain.handle('OPEN_BROWSER_WINDOW', async (_event, targetUrl) => {
   }
 });
 
+ipcMain.handle('LIST_PENDING_RESULTS', () => siteSync.listPendingResults(app.getPath('userData')));
+
 ipcMain.handle('CHECK_OFFLINE_ACCESS', async (_event, options) => {
   return siteSync.checkOfflineAccess({ ...(options || {}), userDataDir: app.getPath('userData') });
 });
@@ -1490,6 +1493,13 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
       : Boolean(meta && meta.practiceMode);
     const stopReason = await macShell.preflight(meta);
     if (stopReason) return { success: false, cancelled: true, error: stopReason };
+    if (!isPractice) {
+      // İnternet varsa icazəni sayt yoxlayır; yoxdursa kompüterdə saxlanmış icazəyə baxılır
+      const access = await siteSync.checkOfflineAccess({ userDataDir: opts.userDataDir });
+      if (access.offline && !offlineStore.permits(access, meta ? meta.id : opts.examId)) {
+        return { success: false, error: access.reason || 'Bu sınaq üçün hesabınıza icazə verilməyib.' };
+      }
+    }
     applyExamTitleBarHidden(mainWindow, true);
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
       try { mainWindow.maximize(); } catch (_) {}
@@ -2546,6 +2556,15 @@ Get-CimInstance Win32_Process | Where-Object {
 
 app.whenReady().then(() => {
   logDebug('app.whenReady triggered!');
+  offlineStore.useEncryption(macShell.isMac ? macShell.fileCrypt : safeStorage);
+  // İnternetsiz bitən imtahanların nəticəsi internet gələn kimi sayta yazılır
+  setInterval(() => {
+    const dir = app.getPath('userData');
+    if (!offlineStore.pendingResults(dir).length) return;
+    siteSync.flushPendingResults(dir).then((sent) => {
+      if (sent) logDebug('[Offline] sayta göndərilən nəticə:', sent);
+    });
+  }, 60000);
   restoreSystemDefaults();
   macShell.init({
     isLocked: () => isLockdownActive, isChromeHidden: () => isExamChromeHidden, logDebug, logFile, labLauncher,

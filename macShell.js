@@ -2,7 +2,8 @@
 // macShell.js — yalnız macOS: pəncərə düymələri üçün yer, menyu və qısayollar, pəncərənin ölçüsü/yeri,
 // Mac-ın yatmaması, bildirişlər və "Problem bildir" faylı. Başqa sistemdə heç bir funksiya iş görmür.
 const { app, Menu, BrowserWindow, Notification, dialog, powerSaveBlocker, screen, shell, webFrameMain } = require('electron');
-const { execFile } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -465,4 +466,32 @@ function attach(w) {
   win.on('closed', () => { if (win === w) win = null; });
 }
 
-module.exports = { isMac, css, init, attach, windowOptions, syncPage, buildMenu, onChromeHidden, rememberBounds, restoreAfterLab, notify, notifyVmReady, preflight, sys, reportProblem, syncPower, scrub, buildReport };
+// İnternetsiz iş faylı üçün şifrələmə. Electron-un safeStorage-i Mac-da Keychain-ə yazır: app Apple imzası ilə
+// imzalanmadığı üçün hər yeniləmədən sonra macOS istifadəçidən parol istəyərdi. Açar bu Mac-ın öz nömrəsindən alınır.
+let fileKey = null;
+function keyOfThisMac() {
+  if (!fileKey) {
+    const out = execFileSync('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { encoding: 'utf8', timeout: 5000 });
+    const id = /"IOPlatformUUID" = "([^"]+)"/.exec(out);
+    if (!id) throw new Error('IOPlatformUUID tapılmadı');
+    fileKey = crypto.createHash('sha256').update(`edutime-offline|${id[1]}`).digest();
+  }
+  return fileKey;
+}
+const fileCrypt = {
+  isEncryptionAvailable() { return Boolean(keyOfThisMac()); },
+  encryptString(text) {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', keyOfThisMac(), iv);
+    const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
+    return Buffer.concat([Buffer.from('mac1'), iv, c.getAuthTag(), body]);
+  },
+  decryptString(raw) {
+    if (raw.subarray(0, 4).toString() !== 'mac1') throw new Error('naməlum fayl');
+    const d = crypto.createDecipheriv('aes-256-gcm', keyOfThisMac(), raw.subarray(4, 16));
+    d.setAuthTag(raw.subarray(16, 32));
+    return Buffer.concat([d.update(raw.subarray(32)), d.final()]).toString('utf8');
+  }
+};
+
+module.exports = { isMac, fileCrypt, css, init, attach, windowOptions, syncPage, buildMenu, onChromeHidden, rememberBounds, restoreAfterLab, notify, notifyVmReady, preflight, sys, reportProblem, syncPower, scrub, buildReport };

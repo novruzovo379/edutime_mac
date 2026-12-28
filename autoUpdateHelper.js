@@ -26,6 +26,10 @@ let savedLogDebug = console.log;
 let savedIsLockdownFn = () => false;
 let promptedAvailableVersion = '';
 let isInitialized = false;
+// Sayt yeniləməni üstdə "Update et" düyməsi ilə göstərirsə, ayrıca sual pəncərəsi açılmır
+let shownByPage = false;
+
+function pageShowsUpdates() { shownByPage = true; }
 let macInfo = null;
 let macFeedUrl = '';
 let macDmgPath = '';
@@ -183,7 +187,7 @@ function setupAutoUpdater({
       macInfo = info;
       logDebug('[Updater] Update available:', nextVer);
       emitStatus({ status: 'available', version: nextVer, percent: 0, error: '' });
-      if (savedIsLockdownFn()) return;
+      if (savedIsLockdownFn() || shownByPage) return;
       if (nextVer && promptedAvailableVersion === nextVer) return;
       promptedAvailableVersion = nextVer;
       try {
@@ -228,7 +232,7 @@ function setupAutoUpdater({
       const nextVer = info?.version || updateState.version || '';
       logDebug('[Updater] Update downloaded:', nextVer);
       emitStatus({ status: 'downloaded', version: nextVer, percent: 100, error: '' });
-      if (savedIsLockdownFn()) return;
+      if (savedIsLockdownFn() || shownByPage) return;
       try {
         const res = await dialog.showMessageBox({
           type: 'info',
@@ -250,6 +254,11 @@ function setupAutoUpdater({
         logDebug('[Updater] checkForUpdates err:', err?.message || err);
       });
     }, 3500);
+    // Proqram saatlarla açıq qalanda da yeni versiya görünsün; imtahan və yükləmə vaxtı yoxlanmır
+    setInterval(() => {
+      if (savedIsLockdownFn() || ['checking', 'downloading', 'downloaded'].includes(updateState.status)) return;
+      autoUpdater.checkForUpdates().catch(() => {});
+    }, 60 * 60 * 1000).unref();
   } catch (err) {
     logDebug('[Updater] Setup error:', err?.message || err);
   }
@@ -257,6 +266,7 @@ function setupAutoUpdater({
 
 module.exports = {
   setupAutoUpdater,
+  pageShowsUpdates,
   checkForUpdatesManual,
   downloadUpdateManual,
   installUpdateManual,

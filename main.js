@@ -2,6 +2,7 @@ const { app, BrowserWindow, globalShortcut, session, ipcMain, screen, clipboard,
 const { exec, execSync, spawn } = require('child_process');
 const {
   setupAutoUpdater,
+  pageShowsUpdates,
   checkForUpdatesManual,
   downloadUpdateManual,
   installUpdateManual,
@@ -1088,7 +1089,8 @@ ipcMain.handle('GET_DESKTOP_CONFIG', async () => {
   return Object.assign({ version: CLIENT_VERSION }, DESKTOP_CFG);
 });
 
-ipcMain.handle('GET_UPDATE_STATUS', async () => {
+ipcMain.handle('GET_UPDATE_STATUS', async (_event, options) => {
+  if (options?.notice === true) pageShowsUpdates();
   return getUpdateState();
 });
 

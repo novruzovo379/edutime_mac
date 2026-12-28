@@ -274,6 +274,7 @@ class MultiThreadDownloader {
         } catch (e) {}
       }
 
+      const resumed = chunks.length > 0;
       if (chunks.length === 0) {
         if (probe.supportsRanges) {
           const chunkSize = Math.ceil(totalBytes / workerCount);
@@ -291,7 +292,7 @@ class MultiThreadDownloader {
       this._lastBytes = this.state.downloadedBytes;
       this._lastTick = Date.now();
 
-      fd = fs.openSync(partPath, fs.existsSync(partPath) ? 'r+' : 'w+');
+      fd = fs.openSync(partPath, resumed ? 'r+' : 'w+'); // başqa faylın yarımçıq qalığı üstünə yazılmır
 
       const saveMeta = () => {
         try {

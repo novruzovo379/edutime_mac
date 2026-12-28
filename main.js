@@ -1705,7 +1705,7 @@ function createSplashWindow() {
     show: true,
     alwaysOnTop: true,
     skipTaskbar: false,
-    backgroundColor: '#0b1120',
+    backgroundColor: '#0f1113',
     webPreferences: {
       devTools: false,
       nodeIntegration: false

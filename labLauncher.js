@@ -3271,7 +3271,7 @@ foreach ($p in $procs) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>EduTime VNC Konsol</title>
+<title>EduTime Konsol</title>
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:#0b0f17;color:#e2e8f0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
@@ -3284,16 +3284,15 @@ foreach ($p in $procs) {
   button{background:#1f2937;border:1px solid #374151;color:#e5e7eb;border-radius:6px;padding:4px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
   button:hover{background:#374151}
   .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000;position:relative;overflow:hidden}
-  canvas{max-width:100%;max-height:100%;object-fit:contain;outline:none;cursor:text}
+  canvas{display:block;flex:none;outline:none;cursor:text}
   .badge{position:absolute;bottom:10px;right:12px;background:rgba(15,23,42,.85);border:1px solid #334155;color:#cbd5e1;font-size:11px;padding:4px 8px;border-radius:6px;pointer-events:none}
 </style>
 </head>
 <body>
 <div class="bar">
-  <div class="title"><span id="dot" class="dot"></span><span id="status">VNC Konsola qoşulur...</span></div>
+  <div class="title"><span id="dot" class="dot"></span><span id="status">Konsola qoşulur...</span></div>
   <div class="btns">
     <button id="rebootBtn" title="VM-i GRUB menyusuna yenidən başlat (rd.break / root şifrə sıfırlama üçün)">Yenidən Başlat (GRUB)</button>
-    <button id="pasteBtn" title="Buferdəki mətni konsola yaz">Yapışdır</button>
     <button id="cadBtn" title="Ctrl+Alt+Del göndər">Ctrl+Alt+Del</button>
     <button id="reconnectBtn">Yenidən qoşul</button>
   </div>
@@ -3310,7 +3309,8 @@ foreach ($p in $procs) {
   const dot = document.getElementById('dot');
   const statusEl = document.getElementById('status');
   let ws = null, buf = new Uint8Array(0), phase = 'ver', fbW = 800, fbH = 600;
-  let imgData = null, reconnectTimer = null, pollTimer = null, manualClose = false;
+  let imgData = null, reconnectTimer = null, pollTimer = null;
+  const held = new Map(); // basılı düymələr: e.code -> göndərilmiş keysym
 
   function setStatus(txt, cls){ statusEl.textContent = txt; dot.className = 'dot ' + (cls || ''); }
   function appendBuf(chunk){
@@ -3369,10 +3369,19 @@ foreach ($p in $procs) {
     }
     return 0;
   }
+  // Ekran pəncərə ilə birgə böyüyür və kiçilir, nisbət pozulmur
+  function fitCanvas(){
+    const k = Math.min(stage.clientWidth / canvas.width, stage.clientHeight / canvas.height);
+    if (!(k > 0)) return;
+    canvas.style.width = Math.floor(canvas.width * k) + 'px';
+    canvas.style.height = Math.floor(canvas.height * k) + 'px';
+  }
+  new ResizeObserver(fitCanvas).observe(stage);
   function resizeCanvas(w, h){
     if (!w || !h) return;
     fbW = w; fbH = h;
     canvas.width = fbW; canvas.height = fbH;
+    fitCanvas();
     imgData = ctx.createImageData(fbW, fbH);
     setStatus('Qoşuldu · ' + fbW + 'x' + fbH + ' (root)', 'ok');
   }
@@ -3386,20 +3395,20 @@ foreach ($p in $procs) {
       } else if (phase === 'sec_types'){
         if (buf.length < 1) return;
         const n = buf[0];
-        if (n === 0){ setStatus('VNC rədd edildi', 'err'); ws.close(); return; }
+        if (n === 0){ setStatus('Bağlantı rədd edildi', 'err'); ws.close(); return; }
         if (buf.length < 1 + n) return;
         const types = Array.from(take(1 + n).subarray(1));
         if (types.includes(1)){
           sendBytes([1]);
           phase = 'sec_res';
         } else {
-          setStatus('VNC autentifikasiya tələb edir', 'err');
+          setStatus('Konsol parol tələb edir', 'err');
           ws.close(); return;
         }
       } else if (phase === 'sec_res'){
         if (buf.length < 4) return;
         const res = u32(take(4), 0);
-        if (res !== 0){ setStatus('VNC əlaqə xətası', 'err'); ws.close(); return; }
+        if (res !== 0){ setStatus('Bağlantı xətası', 'err'); ws.close(); return; }
         sendBytes([1]);
         phase = 'server_init';
       } else if (phase === 'server_init'){
@@ -3458,7 +3467,7 @@ foreach ($p in $procs) {
               ctx.putImageData(tmp, rx, ry);
               imgData = ctx.getImageData(0, 0, fbW, fbH);
             } else {
-              setStatus('Naməlum VNC kodlaması: ' + enc, 'err');
+              setStatus('Naməlum ekran kodlaması: ' + enc, 'err');
               ws.close();
               return;
             }
@@ -3485,43 +3494,60 @@ foreach ($p in $procs) {
     }
   }
   function scheduleReconnect(){
-    if (manualClose || reconnectTimer) return;
-    reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 1500);
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 600);
   }
   function connect(){
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    if (ws) { manualClose = true; try { ws.close(); } catch(_){} manualClose = false; }
+    const old = ws; ws = null;
+    if (old) { try { old.close(); } catch(_){} }
+    held.clear();
     buf = new Uint8Array(0); phase = 'ver';
-    setStatus('VNC Konsola qoşulur...', '');
+    setStatus('Konsola qoşulur...', '');
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(proto + '//' + location.host + '/websockify');
-    ws.binaryType = 'arraybuffer';
-    ws.onmessage = (ev) => { appendBuf(ev.data); process(); };
-    ws.onclose = () => {
+    const sock = new WebSocket(proto + '//' + location.host + '/websockify');
+    ws = sock;
+    sock.binaryType = 'arraybuffer';
+    // Köhnə soketin gecikmiş hadisələri yeni bağlantıya toxunmur
+    sock.onmessage = (ev) => { if (ws !== sock) return; appendBuf(ev.data); process(); };
+    sock.onclose = () => {
+      if (ws !== sock) return;
+      ws = null;
+      phase = 'ver';
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       setStatus('VM konsolu gözlənilir (avtomatik qoşulur)...', 'err');
       scheduleReconnect();
     };
-    ws.onerror = () => { setStatus('VNC gözlənilir...', 'err'); };
+    sock.onerror = () => { if (ws !== sock) return; setStatus('Konsol gözlənilir...', 'err'); };
+  }
+  // Pəncərə fokusunu itirəndə "buraxıldı" hadisəsi gəlmir, düymə VM-də basılı qalır
+  function releaseKeys(){
+    for (const sym of held.values()) sendKey(sym, false);
+    held.clear();
   }
   stage.addEventListener('click', () => canvas.focus());
   canvas.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && e.code === 'KeyV') { e.preventDefault(); e.stopPropagation(); releaseKeys(); pasteText(); return; }
     if (/Mac/.test(navigator.platform) && (e.metaKey || e.key === 'Meta')) {
-      if (e.code === 'KeyV') { e.preventDefault(); document.getElementById('pasteBtn').click(); }
+      if (e.code === 'KeyV') { e.preventDefault(); releaseKeys(); pasteText(); }
       return;
     }
     const sym = keyToSym(e);
     if (!sym) return;
     e.preventDefault(); e.stopPropagation();
+    held.set(e.code, sym);
     sendKey(sym, true);
   });
   canvas.addEventListener('keyup', (e) => {
-    const sym = keyToSym(e);
+    const sym = held.get(e.code) || keyToSym(e);
+    held.delete(e.code);
     if (!sym) return;
     e.preventDefault(); e.stopPropagation();
     sendKey(sym, false);
   });
+  canvas.addEventListener('blur', releaseKeys);
+  window.addEventListener('blur', releaseKeys);
   let btnMask = 0;
   function coords(e){
     const r = canvas.getBoundingClientRect();
@@ -3533,8 +3559,8 @@ foreach ($p in $procs) {
   canvas.addEventListener('mousedown', (e) => { canvas.focus(); btnMask |= (1 << e.button); const [x,y]=coords(e); sendPointer(x,y,btnMask); });
   canvas.addEventListener('mouseup', (e) => { btnMask &= ~(1 << e.button); const [x,y]=coords(e); sendPointer(x,y,btnMask); });
   canvas.addEventListener('mousemove', (e) => { const [x,y]=coords(e); sendPointer(x,y,btnMask); });
-  document.getElementById('reconnectBtn').addEventListener('click', connect);
-  document.getElementById('pasteBtn').addEventListener('click', async () => {
+  document.getElementById('reconnectBtn').addEventListener('click', () => connect());
+  async function pasteText(){
     try {
       const txt = await navigator.clipboard.readText();
       for (const ch of (txt || '')) {
@@ -3543,9 +3569,9 @@ foreach ($p in $procs) {
       }
       canvas.focus();
     } catch (_) {}
-  });
+  }
   document.getElementById('rebootBtn').addEventListener('click', () => {
-    setStatus('VM GRUB menyusuna yenidən başladılır (5s ərzində e basın)...', '');
+    setStatus('VM GRUB menyusuna yenidən başladılır (menyu görünəndə e basın)...', '');
     fetch('/reset', { method: 'POST' }).catch(() => {});
     canvas.focus();
   });
@@ -4800,7 +4826,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
     if (phase === 'qemu_up') {
       return this.vmType === 'whpx-bundle'
         ? 'node1 və node2 WHPX VM-ləri açılır...'
-        : 'Ubuntu lab sistemi açılır...';
+        : 'Lab sistemi açılır...';
     }
     if (phase === 'restoring') return 'node1 və node2 snapshot bərpa olunur...';
     if (phase === 'ssh_wait') {

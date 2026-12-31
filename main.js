@@ -83,7 +83,7 @@ let isLockdownActive = false;
 let isExamChromeHidden = false;
 let isLabExamMode = false;
 let pendingLabLockdownConfig = null;
-let isPresenting = false; // müəllim mock-u dərsdə göstərir: kilid və qara ekran yoxdur
+let isPresenting = false; // müəllim mock-u dərsdə göstərir: kilid tam qalır, yalnız ekran paylaşımı qara olmur
 let activeExitPin = '';
 let lockdownStartTime = 0;
 let activeExamUrl = '';
@@ -801,7 +801,7 @@ function startExamLockdown(config = {}) {
       mainWindow.setBounds({ x, y, width, height });
     } catch (_) {}
 
-    mainWindow.setContentProtection(true); // Screen capture is 100% black
+    mainWindow.setContentProtection(!isPresenting); // Screen capture is 100% black, except when a teacher shows the mock in a lesson
     mainWindow.setAlwaysOnTop(true, 'screen-saver');
     mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     mainWindow.setFullScreen(true);
@@ -1476,7 +1476,7 @@ ipcMain.handle('WIPE_LAB_ARTIFACTS', async () => {
 });
 
 ipcMain.handle('SET_EXAM_CHROME_HIDDEN', async (_event, hidden) => {
-  applyExamTitleBarHidden(mainWindow, Boolean(hidden) && !isPresenting);
+  applyExamTitleBarHidden(mainWindow, Boolean(hidden));
   return { ok: true };
 });
 
@@ -1507,12 +1507,12 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
       isPresenting = Boolean(access.canPresent);
     }
     // Praktikada pəncərə düymələri qalır; yalnız mock imtahanda gizlənir
-    applyExamTitleBarHidden(mainWindow, !isPractice && !isPresenting);
+    applyExamTitleBarHidden(mainWindow, !isPractice);
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
       try { mainWindow.maximize(); } catch (_) {}
     }
     const labInfo = await labLauncher.prepareAndStartLab(opts);
-    if (!isPractice && !isPresenting) {
+    if (!isPractice) {
       // Engage lockdown only once VM HTTP/env endpoints are actually ready (prevents kiosk freeze during 45-60s QEMU boot)
       pendingLabLockdownConfig = {
         labMode: true,

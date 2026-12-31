@@ -1,0 +1,19 @@
+name: Walk through the changed CKS questions
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/cksv3.sh", "slim/cksv3.enc", ".github/workflows/cksv3.yml"]
+permissions:
+  contents: write
+jobs:
+  cksv3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/cksv3.sh 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "cksv3 ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-cksv3

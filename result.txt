@@ -1,0 +1,32 @@
+crw-rw---- 1 root kvm 10, 232 Dec 31 18:17 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[18:18:21] download small disk
+No errors were found on the image.
+== first start
+  ssh 14s
+  web page 14s
+  boot service 75s
+  nodes 76s
+[18:20:31] test: full
+  full passed
+== after a restart
+cat: /work/pid: No such file or directory
+  ssh 13s
+  web page 13s
+  boot service 46s
+  nodes 47s
+[18:26:14] test: kept
+FAIL: kept
+== after a reset
+reset exit 0
+  nodes after reset 108s
+[18:27:15] test: untouched
+  untouched passed
+cat: /work/pid: No such file or directory
+checks as expected: 41
+checks not as expected: 1
+[18:27:30] done

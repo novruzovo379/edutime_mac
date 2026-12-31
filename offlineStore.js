@@ -48,7 +48,7 @@ function rememberAccess(dir, { base, token, access }) {
   const data = read(dir);
   const key = grantKey(base, uid);
   if (access.isAuthenticated && (access.allowed || access.isAdmin)) {
-    data.grants[key] = { isAdmin: access.isAdmin, allowedMocks: access.allowedMocks, userEmail: access.userEmail };
+    data.grants[key] = { isAdmin: access.isAdmin, canPresent: Boolean(access.canPresent), allowedMocks: access.allowedMocks, userEmail: access.userEmail };
   } else if (data.grants[key]) {
     delete data.grants[key];
   } else {
@@ -63,7 +63,7 @@ function offlineAccess(dir, { base, token }) {
   if (!g) {
     return { allowed: false, isAdmin: false, allowedMocks: [], reason: 'İnternet yoxdur. Mock üçün bir dəfə internetlə hesabınıza daxil olun.' };
   }
-  return { allowed: true, isAdmin: Boolean(g.isAdmin), allowedMocks: g.allowedMocks || [], userEmail: g.userEmail || '', reason: '' };
+  return { allowed: true, isAdmin: Boolean(g.isAdmin), canPresent: Boolean(g.canPresent), allowedMocks: g.allowedMocks || [], userEmail: g.userEmail || '', reason: '' };
 }
 
 // Saytdakı qayda ilə eynidir: boş siyahı = bütün mocklar

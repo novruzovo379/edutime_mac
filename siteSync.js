@@ -228,6 +228,7 @@ async function checkOfflineAccess({ token = '', siteBase = '', userDataDir = '' 
         allowed: Boolean(d.allowed),
         isAuthenticated: Boolean(d.isAuthenticated),
         isAdmin: Boolean(d.isAdmin),
+        canPresent: Boolean(d.canPresent || d.isAdmin),
         restrictedToWhitelist: d.restrictedToWhitelist !== false,
         allowedMocks: Array.isArray(d.allowedMocks) ? d.allowedMocks : [],
         assignedMock: d.assignedMock || null,

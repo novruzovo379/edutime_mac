@@ -83,6 +83,7 @@ let isLockdownActive = false;
 let isExamChromeHidden = false;
 let isLabExamMode = false;
 let pendingLabLockdownConfig = null;
+let isPresenting = false; // müəllim mock-u dərsdə göstərir: kilid və qara ekran yoxdur
 let activeExitPin = '';
 let lockdownStartTime = 0;
 let activeExamUrl = '';
@@ -1475,11 +1476,12 @@ ipcMain.handle('WIPE_LAB_ARTIFACTS', async () => {
 });
 
 ipcMain.handle('SET_EXAM_CHROME_HIDDEN', async (_event, hidden) => {
-  applyExamTitleBarHidden(mainWindow, Boolean(hidden));
+  applyExamTitleBarHidden(mainWindow, Boolean(hidden) && !isPresenting);
   return { ok: true };
 });
 
 ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
+  isPresenting = false;
   try {
     const opts = Object.assign({
       userDataDir: app.getPath('userData'),
@@ -1501,13 +1503,16 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
       if (access.offline && !offlineStore.permits(access, meta ? meta.id : opts.examId)) {
         return { success: false, error: access.reason || 'Bu sınaq üçün hesabınıza icazə verilməyib.' };
       }
+      // Hesabın müəllim və ya admin olduğunu server deyir, səhifədən gələn sözə baxılmır
+      isPresenting = Boolean(access.canPresent);
     }
-    applyExamTitleBarHidden(mainWindow, true);
+    // Praktikada pəncərə düymələri qalır; yalnız mock imtahanda gizlənir
+    applyExamTitleBarHidden(mainWindow, !isPractice && !isPresenting);
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
       try { mainWindow.maximize(); } catch (_) {}
     }
     const labInfo = await labLauncher.prepareAndStartLab(opts);
-    if (!isPractice) {
+    if (!isPractice && !isPresenting) {
       // Engage lockdown only once VM HTTP/env endpoints are actually ready (prevents kiosk freeze during 45-60s QEMU boot)
       pendingLabLockdownConfig = {
         labMode: true,
@@ -1518,6 +1523,7 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     }
     return { success: true, lab: labInfo };
   } catch (err) {
+    isPresenting = false;
     pendingLabLockdownConfig = null;
     applyExamTitleBarHidden(mainWindow, false);
     return { success: false, error: err.message || 'Lab başlatma xətası' };
@@ -1525,6 +1531,7 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
 });
 
 ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
+  isPresenting = false;
   pendingLabLockdownConfig = null;
   const shouldWipe = options?.wipeFiles !== false;
   const sessionsDir = labLauncher.getSessionsDir(app.getPath('userData'));

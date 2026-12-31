@@ -8,7 +8,7 @@ on:
         default: "prod"
         required: true
   push:
-    branches: ["main"]
+    branches: ["main", "dev"]   # main -> prod, dev -> demo
     tags: ["v*"]
 
 # main və tag eyni versiyanı ayrıca yığır; CDN-də DMG ilə latest-mac.yml qarışmasın deyə növbə ilə işləyirlər
@@ -24,7 +24,7 @@ jobs:
     env:
       R2_ENDPOINT_VAL: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
       R2_BUCKET_VAL: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
-      CHANNEL_VAL: ${{ github.event.inputs.channel || vars.MAC_CHANNEL || 'prod' }}
+      CHANNEL_VAL: ${{ github.event.inputs.channel || (github.ref == 'refs/heads/dev' && 'demo') || vars.MAC_CHANNEL || 'prod' }}
       HAS_R2: ${{ secrets.R2_ACCESS_KEY != '' && secrets.R2_SECRET_KEY != '' && (vars.R2_ENDPOINT != '' || secrets.R2_ENDPOINT != '') }}
     steps:
       - uses: actions/checkout@v4
@@ -105,5 +105,5 @@ jobs:
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
-          CHANNEL: ${{ github.event.inputs.channel || vars.MAC_CHANNEL || 'prod' }}
+          CHANNEL: ${{ github.event.inputs.channel || (github.ref == 'refs/heads/dev' && 'demo') || vars.MAC_CHANNEL || 'prod' }}
         run: bash scripts/upload-mac-release.sh

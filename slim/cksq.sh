@@ -2,7 +2,7 @@
 # cksq.sh <fix yes|no> <processor share>: question 1 and 2 on the published disk, how long kubectl is silent
 T=cks; H=$(dirname $(readlink -f $0)); . $H/lib.sh; FAIL=0; bad() { echo "FAIL: $*"; FAIL=1; }; P=$W/p; mkdir -p $P $W/o
 S=$W/cks-exam.qcow2; prepare_host
-log "download disk"; curl -sf --retry 3 https://cdn.edutime.az/labs/cks-exam-slim-v2.qcow2.zst | zstd -dcq --long=31 > $S; [ $(stat -c %s $S) = 19500171264 ] || { echo "wrong disk size"; exit 1; }
+log "download disk"; curl -sf --retry 3 https://cdn.edutime.az/labs/cks-exam-slim-v3.qcow2.zst | zstd -dcq --long=31 > $S; [ $(stat -c %s $S) = 19424739328 ] || { echo "wrong disk size"; exit 1; }
 qemu-nbd -r -c /dev/nbd0 $S; for i in $(seq 40); do [ -b /dev/nbd0p1 ] && break; partprobe /dev/nbd0 2>/dev/null; sleep .5; done; mkdir -p $W/m; mount -o ro,noload /dev/nbd0p1 $W/m
 K=$(sha256sum < $W/m/opt/cks-simulator/banks/cks-mock-01/q11/solution.md | cut -d' ' -f1); umount $W/m; qemu-nbd -d /dev/nbd0 >/dev/null; sleep 1
 openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:$K -in $H/cksq.enc > $W/q12.sh || { echo "cannot open the payload"; exit 1; }; cd $W

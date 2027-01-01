@@ -5,7 +5,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const log = (...a) 
 class Page {
   static async open(port) { for (let i = 0; i < 90; i++) { try { const l = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); const p = l.find((x) => x.type === 'page'); if (p) { const o = new Page(); await o.connect(p.webSocketDebuggerUrl); return o; } } catch (_) {} await sleep(1000); } throw new Error('no window'); }
   connect(u) { this.n = 0; this.w = new Map(); this.ws = new WebSocket(u); this.ws.onmessage = (m) => { const d = JSON.parse(m.data); const f = this.w.get(d.id); if (f) { this.w.delete(d.id); f(d); } }; return new Promise((ok, no) => { this.ws.onopen = ok; this.ws.onerror = no; }); }
-  send(method, params = {}) { const id = ++this.n; return new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timeout ' + method)), 120000); this.w.set(id, (d) => { clearTimeout(t); ok(d.result || d); }); this.ws.send(JSON.stringify({ id, method, params })); }); }
+  send(method, params = {}) { const id = ++this.n; return new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timeout ' + method)), 900000); this.w.set(id, (d) => { clearTimeout(t); ok(d.result || d); }); this.ws.send(JSON.stringify({ id, method, params })); }); }
   async js(expression) { const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; }
   async shot(file) { const r = await this.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); }
 }

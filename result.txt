@@ -1,0 +1,34 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 20:01 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   22G  123G  16% /
+/dev/mapper/cow-root  145G   22G  123G  16% /
+[20:02:11] download small disk
+No errors were found on the image.
+[20:03:39] build
+[20:03:39] 1. changed files
+[20:03:54] 2. start the machine and make the starting state
+[20:05:13] machine started (78 s)
+[20:05:13] the Kubernetes files are here
+[20:12:00] the cluster has its version
+[20:14:32] all Pods run, the old ones are gone (49 s)
+[20:14:32] 3. stop the cluster cleanly and keep its etcd as the golden copy
+  golden etcd: 16801792 bytes
+[20:14:45] 4. power off
+[20:14:57] machine is off (12 s)
+[20:14:57] 5. remove temporary files
+[20:15:11] 6. one flat file
+[20:17:17] disk 21291663360 bytes, sha256 9284ee66477772acf5ec55a36a9bbbc53f0b60b68a18d059c086cd1d94e95c86
+[20:19:40] archive 3678299201 bytes, sha256 ff37cd07c48f51b03661a0215d8d7212cf5e672aaa4b394658df18c4c84f210c
+== new, processor 400%
+  READY FOR THE APP 23s
+  all Pods run 96s
+cat: /work/pid: No such file or directory
+21291663360 /work/cks-exam-slim-v5.qcow2
+3678299201 /work/cks-exam-slim-v5.qcow2.zst
+ff37cd07c48f51b03661a0215d8d7212cf5e672aaa4b394658df18c4c84f210c  /work/cks-exam-slim-v5.qcow2.zst
+seconds until the app opens the exam (disk, processor %, seconds):
+new 400 23
+ALL TESTS PASSED
+[20:21:37] done

@@ -3,9 +3,6 @@ on:
   push:
     branches: ["x86-slim-disks"]
     paths: ["slim/ckslab.enc", "slim/ckslab.sh", ".github/workflows/ckslab.yml"]
-concurrency:
-  group: ckslab
-  cancel-in-progress: true
 permissions:
   contents: write
 jobs:

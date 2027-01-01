@@ -14,7 +14,7 @@ if [ $FAIL = 0 ]; then
   pip3 list 2>/dev/null | grep -iE "^flask|^websockets" ; PYTHONPATH=/opt/edutime-tasks/vendor-pty-v15 python3 /opt/edutime-tasks/task_docker_service.py > $W/svc.txt 2>&1 &
   for i in $(seq 40); do curl -s -m 2 http://127.0.0.1:5055/health | grep -q ckslab && break; sleep 1; done; curl -s -m 3 http://127.0.0.1:5055/health | cut -c1-200; echo
   DETAIL=$W/detail.txt timeout ${LIMIT:-2400} python3 trylab.py 5055 $W/lessons.json $(printf 'ckslab-%s ' $*) 2>&1 | tee $W/r.txt; grep -q '^END bad 0' $W/r.txt || FAIL=1
-  tail -5 $W/svc.txt | cut -c1-300 >> $W/detail.txt; for h in cp1 node1; do docker exec lab-$h bash -c 'echo "## $(hostname)"; crictl ps -a | head -40; journalctl -u kubelet -n 15 --no-pager | cut -c1-300'; done >> $W/detail.txt 2>&1
+  tail -5 $W/svc.txt | cut -c1-300 >> $W/detail.txt; for h in cp1 node1; do docker exec lab-$h bash -c 'echo "## $(hostname)"; crictl ps -a | head -40; journalctl -u kubelet -n 15 --no-pager | cut -c1-300; [ ! -f /var/log/falco.log ] || { echo falco; tail -n 8 /var/log/falco.log | cut -c1-400; journalctl -u falco-modern-bpf -n 15 --no-pager | cut -c1-300; }'; done >> $W/detail.txt 2>&1
 fi
 cat $W/bake.txt >> $W/detail.txt; openssl rand -hex 32 > $W/k; openssl enc -aes-256-cbc -pbkdf2 -pass file:$W/k -in $W/detail.txt -out $W/out.enc; openssl pkeyutl -encrypt -pubin -inkey $H/result-key.pub -in $W/k -out $W/key.enc; rm $W/k; chmod -R a+rX $W
 [ $FAIL = 0 ] && echo "ALL TESTS PASSED"; log done

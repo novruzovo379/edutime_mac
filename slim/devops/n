@@ -1,0 +1,2 @@
+#!/bin/bash
+h=$1; shift; exec ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR devops@$h "sudo bash -c $(printf %q "$*")"

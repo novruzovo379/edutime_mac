@@ -1,0 +1,3 @@
+#!/bin/bash
+# a second run of the playbook must change nothing
+cd /root/ansible && ansible-playbook "$@" > /tmp/.idem 2>&1 && ! grep -Eq '(changed|unreachable|failed)=[1-9]' /tmp/.idem

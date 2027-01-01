@@ -4,7 +4,7 @@ terraform-N = AWS emulator (floci) + terminal, ansible-N = terminal + 3 servers,
 One lesson is open at a time. The student's terminal container has the name that the practice service gives."""
 import json, os, re, shutil, subprocess, sys, threading, time
 
-TRACKS = ("terraform", "ansible", "istio", "cks")
+TRACKS = ("terraform", "ansible", "istio", "ckslab")
 # one machine per course; "devops" = all of them together (only for tests)
 HERE = os.environ.get("EDU_TRACK") in TRACKS + ("devops",)
 LESSONS = os.environ.get("DEVOPS_LESSONS", "/opt/edutime-tasks/devops_lessons.json")
@@ -151,14 +151,32 @@ def cks_up():
         nx(h, f"ip route replace {META} dev eth0")
 
 
-def cks(cname, lesson):
+REG = "registry.edutime.local"
+IMDS = "public.ecr.aws/aws-ec2/amazon-ec2-metadata-mock:v1.13.0"
+
+
+def cks_side():
+    """the private registry (own certificate, login) and the metadata service of the cloud"""
+    c = f"{DATA}/cks/run/registry"
+    d("run", "-d", "--name", "lab-registry", "--network", "lab", "--ip", "172.30.0.20", "--network-alias", REG, "-v", f"{c}:/var/lib/registry", "-e", "OTEL_TRACES_EXPORTER=none",
+      *sum([["-e", f"REGISTRY_{k}"] for k in ("HTTP_ADDR=:443", "HTTP_TLS_CERTIFICATE=/var/lib/registry/tls.crt", "HTTP_TLS_KEY=/var/lib/registry/tls.key", "AUTH=htpasswd", "AUTH_HTPASSWD_REALM=edutime", "AUTH_HTPASSWD_PATH=/var/lib/registry/htpasswd")], []), "registry:3")
+    d("run", "-d", "--name", "lab-imds", "--network", "lab", "--ip", "172.30.0.30", "--sysctl", "net.ipv4.ip_unprivileged_port_start=0", "-e", "AEMM_SERVER_PORT=80", "-e", "AEMM_SERVER_HOSTNAME=0.0.0.0", IMDS)
+    d("run", "--rm", "--cap-add", "NET_ADMIN", "--network", "container:lab-imds", "--entrypoint", "ip", "edutime-devops:cks-node", "addr", "add", f"{META}/32", "dev", "eth0")
+    with open(f"{c}/ca.crt") as f:
+        ca = f.read()
     for h in NODES:
-        shutil.rmtree(f"{DATA}/cks/run/{h}", ignore_errors=True)
-        d("run", "--rm", "--entrypoint", "cp", "-v", f"{DATA}/cks:/c", "edutime-devops:cks-node", "-a", "--reflink=auto", f"/c/golden/{h}", f"/c/run/{h}", t=120) if os.path.isdir(f"{DATA}/cks/run") else None
+        d("exec", "-i", f"lab-{h}", "bash", "-c", f"mkdir -p /etc/containerd/certs.d/{REG}; cat > /etc/containerd/certs.d/{REG}/ca.crt; printf 'server = \"https://{REG}\"\\n[host.\"https://{REG}\"]\\n  ca = \"/etc/containerd/certs.d/{REG}/ca.crt\"\\n' > /etc/containerd/certs.d/{REG}/hosts.toml", inp=ca)
+    return ca
+
+
+def cks(cname, lesson):
+    subprocess.run(["rm", "-rf", f"{DATA}/cks/run"], check=True)
+    subprocess.run(["cp", "-a", "--reflink=auto", f"{DATA}/cks/golden", f"{DATA}/cks/run"], check=True)
     since = int(time.time())
     cks_up()
-    d("run", "-d", "--name", "lab-registry", "--network", "lab", "--ip", "172.30.0.20", "--network-alias", "registry.edutime.local", "-v", "edutime-registry:/var/lib/registry", "registry:3")
+    ca = cks_side()
     term(cname, lesson, "--hostname", "terminal", "--network", "lab", "--ip", "172.30.0.10")
+    d("exec", "-i", cname, "bash", "-c", "cat > /etc/pki/ca-trust/source/anchors/edutime.crt; update-ca-trust", inp=ca)
     x(cname, "ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519")
     key = x(cname, "cat /root/.ssh/id_ed25519.pub").stdout.strip()
     for h in NODES:
@@ -178,10 +196,19 @@ def cks_bake():
     for h in NODES:
         for s in ("kubernetes/manifests", "kubelet", "etcd"):
             os.makedirs(f"{DATA}/cks/run/{h}/{s}")
+    c = f"{DATA}/cks/run/registry"
+    os.makedirs(c)
+    subprocess.run(["bash", "-ec", f"""cd {c}; openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj '/CN=EduTime Registry CA' -keyout ca.key -out ca.crt; openssl req -newkey rsa:2048 -nodes -subj '/CN={REG}' -keyout tls.key -out r
+openssl x509 -req -in r -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 -extfile <(echo 'subjectAltName=DNS:{REG}') -out tls.crt; rm -f r ca.key ca.srl; chmod 644 tls.key"""], check=True, stderr=subprocess.DEVNULL)
+    shutil.copy("registry.htpasswd", f"{c}/htpasswd")
     cks_up()
     for h in NODES:
         with open("cks-images.tar", "rb") as f:
             subprocess.run(["docker", "exec", "-i", f"lab-{h}", "ctr", "-n", "k8s.io", "images", "import", "-"], stdin=f, check=True, stdout=subprocess.DEVNULL)
+    cks_side()
+    time.sleep(3)
+    for src, dst in (("nginx:1.28.0-alpine", "web:1.28.0"), ("nginx:1.29.0-alpine", "web:1.29.0"), ("alpine:3.20.0", "alet:3.20.0"), ("alpine:ALPINE_NEW", "alet:ALPINE_NEW")):
+        nx("cp1", f"ctr -n k8s.io images tag docker.io/library/{src} {REG}/{dst} && ctr -n k8s.io images push --platform linux/$(dpkg --print-architecture) --hosts-dir /etc/containerd/certs.d -u edutime:Reyestr2027 {REG}/{dst} >/dev/null && ctr -n k8s.io images rm {REG}/{dst}", 120, True)
     d("exec", "-i", "lab-cp1", "sh", "-c", "cat > /root/kubeadm.yaml", inp=open("cks-kubeadm.yaml").read())
     print(nx("cp1", "kubeadm init --config /root/kubeadm.yaml --skip-phases=preflight 2>&1 | tail -15; exit ${PIPESTATUS[0]}", 400, True).stdout)
     join = nx("cp1", "kubeadm token create --print-join-command 2>/dev/null", check=True).stdout.strip()
@@ -214,7 +241,7 @@ def ensure(cname, lesson):
             raise LabError(f"{lesson}: belə dərs yoxdur")
         t0 = time.time()
         clear()
-        {"terraform": terraform, "ansible": ansible, "istio": istio, "cks": cks}[lesson.rsplit("-", 1)[0]](cname, lesson)
+        {"terraform": terraform, "ansible": ansible, "istio": istio, "ckslab": cks}[lesson.rsplit("-", 1)[0]](cname, lesson)
         r = x(cname, "cd /root\n" + les["setup"], t=420)
         if r.returncode:
             raise LabError("Dərs hazırlanmadı: " + (r.stderr or r.stdout).strip()[-300:])
@@ -230,6 +257,6 @@ def remove():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["bake"]:
-        cks_bake() if os.environ.get("EDU_TRACK") == "cks" else istio_bake()
+        cks_bake() if os.environ.get("EDU_TRACK") == "ckslab" else istio_bake()
     else:
         ensure("exam-task-student", sys.argv[1])

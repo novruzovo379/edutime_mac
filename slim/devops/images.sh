@@ -12,6 +12,9 @@ esac
 get() { for i in 1 2 3; do docker pull -q $1 && return; sleep 5; done; return 1; }; export -f get
 [ -z "$K$I$P" ] || printf '%s\n' $K $I $P $C | xargs -P4 -I{} bash -c 'get {}'
 [ -z "$K" ] || docker save -o k3s-images.tar $K; [ "$T" != istio ] || docker save -o istio-images.tar $I; [ "$T" != cks ] || docker save -o cks-images.tar $C $I
+BX=/usr/local/lib/docker/cli-plugins/docker-buildx; if ! docker buildx version >/dev/null 2>&1; then
+  A=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/'); V=v0.23.0; U=https://github.com/docker/buildx/releases/download/$V; mkdir -p $(dirname $BX); curl -sfL --retry 4 -o $BX $U/buildx-$V.linux-$A
+  echo "$(curl -sfL --retry 4 $U/checksums.txt | grep "buildx-$V.linux-$A\$" | cut -d' ' -f1)  $BX" | sha256sum -c -; chmod 755 $BX; trap "rm -f $BX" EXIT; fi
 export DOCKER_BUILDKIT=1; b() { docker build -q ${NET:+--network $NET} --target $1 -t $2 .; }
 b term-$T edutime-devops:term
 for x in $N; do case $x in ami) b ami public.ecr.aws/docker/library/ubuntu:24.04;; k3s) b k3s edutime-devops:k3s-1.33;; *) b $x edutime-devops:$x;; esac; done

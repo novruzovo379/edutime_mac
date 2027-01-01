@@ -1,0 +1,69 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 17:05 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:07:22] download disk
+== v2, processor 400%
+  READY FOR THE APP 23s
+  all Pods run 97s
+  starter_files
+  api_up
+  names
+  fresh_networks
+  api_up
+  setups q07 q04 q10 q12 q14 q01
+  node_keys
+  ;;
+>>> reset ended with 0 after 22 s
+>>> every Pod runs 21 s after the reset
+  wrong addresses: 0
+  addresses used twice: 0 
+>>> the page opens after 3 s: 200 1
+>>> questions after the reset: OK 39 BAD 0
+  wrong addresses: 0
+  addresses used twice: 0 
+>>> OK   q01 untouched | FAIL: Kubelet anonymous authentication is still enabled (must be false)
+>>> OK   q02 untouched | FAIL: --anonymous-auth is still true
+>>> OK   q03 untouched | FAIL: image-policy-config.yaml not referenced in admission configuration
+>>> OK   q04 untouched | FAIL: Dockerfile does not specify USER nobody
+>>> OK   q05 untouched | FAIL: the misbehaving Deployment accessing /dev/mem is not scaled to 0 (current: 1)
+>>> OK   q06 untouched | FAIL: runAsUser 20000 not set across containers or pod spec
+>>> OK   q07 untouched | FAIL: --audit-policy-file flag not configured properly in kube-apiserver
+>>> OK   q08 untouched | FAIL: NetworkPolicy deny-policy in namespace prod not found
+>>> OK   q09 untouched | FAIL: Ingress web in namespace prod not found
+>>> OK   q10 untouched | FAIL: stats-monitor-sa must explicitly disable automountServiceAccountToken
+>>> OK   q11 untouched | FAIL: Node compute-0 components have not been upgraded (kubeadm upgrade node not executed)
+>>> OK   q12 untouched | FAIL: SPDX file /home/candidate/alpine.spdx not found on instance-1
+>>> OK   q13 untouched | FAIL: seccompProfile.type must be RuntimeDefault in template.spec.securityContext or container securityContext
+>>> OK   q14 untouched | FAIL: User developer is still a member of the containerd group
+>>> OK   q15 untouched | FAIL: Namespace mtls is not labeled with istio-injection=enabled
+>>> OK   q16 untouched | FAIL: Secret clever-cactus in namespace clever-cactus not found
+>>> OK   web.k8s.local is known on cks-sim-desktop-1 (172.30.0.8)
+>>> OK   web.k8s.local is known on cks-sim-instance-1-1 (172.30.0.8)
+>>> OK   ssh cks000032
+>>> OK   q04 solved | PASS
+>>> OK   q05 solved | PASS
+>>> OK   q09 solved | PASS
+>>> OK   q10 solved | PASS
+>>> OK   q12 solved | PASS
+>>> OK   web.k8s.local opens on cks-sim-desktop-1 with a trusted certificate | 200 https://web.k8s.local/ verify=0
+>>> OK   web.k8s.local opens on cks-sim-instance-1-1 with a trusted certificate | 200 https://web.k8s.local/ verify=0
+>>> OK   q06 solved | PASS
+>>> OK   q08 solved | PASS
+>>> OK   q13 solved | PASS
+>>> OK   q15 solved | PASS
+>>> OK   q16 solved | PASS
+>>> OK   q11 solved | PASS
+>>> OK   q14 solved | PASS
+>>> OK   q01 kubectl answers again after 27 s
+>>> OK   q01 solved | PASS
+>>> OK   q07 solved | PASS
+  path: /etc/kubernetes/bouncer/image-policy-config.yaml
+>>> OK   q03 solved | PASS
+>>> OK   q03 the vulnerable Pod is refused
+>>> OK   q02 solved | PASS
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[17:15:15] done

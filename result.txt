@@ -1,0 +1,21 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 20:37 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[20:40:25] download small disk
+No errors were found on the image.
+== v5-30MB, processor 400%
+  READY FOR THE APP 146s
+  all Pods run 280s
+cat: /work/pid: No such file or directory
+== v5-15MB, processor 400%
+  READY FOR THE APP 287s
+  all Pods run 287s
+cat: /work/pid: No such file or directory
+seconds until the app opens the exam (disk, processor %, seconds):
+v5-30MB 400 146
+v5-15MB 400 287
+ALL TESTS PASSED
+[20:55:20] done

@@ -1,0 +1,26 @@
+name: Open the published Mac demo on a real Mac
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/mactry.run"]
+permissions:
+  contents: write
+jobs:
+  mactry:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          v=$(head -1 slim/mactry.run | cut -d' ' -f1); mkdir t; cd t
+          { sw_vers | tr '\n' ' '; sysctl -n hw.memsize machdep.cpu.brand_string kern.hv_support | tr '\n' ' '; echo
+          curl -sf -o a.dmg "https://cdn.edutime.az/demo/mac/EduTime-$v-mac-arm64.dmg"; m=$(hdiutil attach -nobrowse a.dmg | tail -1 | cut -f3); ls "$m"; cp -R "$m"/*.app /Applications/; hdiutil detach "$m" >/dev/null
+          A=$(ls -d /Applications/EduTime*.app | head -1); codesign -dv "$A" 2>&1 | grep -E "Signature|Identifier" ; xattr -dr com.apple.quarantine "$A"
+          node ../slim/mactry.js "$A/Contents/MacOS/$(ls "$A/Contents/MacOS" | head -1)" "$v"; } > result.txt 2>&1 || true; tail -60 result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp t/result.txt t/*.png $d/ 2>/dev/null; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "mactry ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-mactry

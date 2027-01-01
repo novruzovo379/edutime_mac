@@ -1,0 +1,25 @@
+name: Windows virtualisation probe
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/winprobe.ps1", ".github/workflows/winprobe.yml"]
+permissions:
+  contents: write
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./slim/winprobe.ps1 *>&1 | Tee-Object result.txt
+      - if: always()
+        shell: bash
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "winprobe ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-winprobe-${{ matrix.os }}

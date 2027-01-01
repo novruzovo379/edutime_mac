@@ -40,12 +40,12 @@ jobs:
         run: |
           set -euo pipefail
           sudo cat /work/p/settings | grep -q 'UPLOAD=yes' || { echo "trial run, nothing is uploaded" | tee -a upload.txt; exit 0; }
-          git fetch -q --depth 1 origin x86-slim-disks; if git cat-file -e FETCH_HEAD:slim/no-upload-3 2>/dev/null; then echo "upload is stopped by slim/no-upload-3" | tee -a upload.txt; exit 1; fi
+          git fetch -q --depth 1 origin x86-slim-disks; if git cat-file -e FETCH_HEAD:slim/no-upload-4 2>/dev/null; then echo "upload is stopped by slim/no-upload-4" | tee -a upload.txt; exit 1; fi
           test -f /work/built || { echo "the disk was not built or does not start, nothing is uploaded" | tee -a upload.txt; exit 1; }
           clean() { printf '%s' "$1" | tr -d '[:space:]"'"'"; }
           export AWS_ACCESS_KEY_ID="$(clean "$AWS_ACCESS_KEY_ID")" AWS_SECRET_ACCESS_KEY="$(clean "$AWS_SECRET_ACCESS_KEY")"
           B="$(clean "$R2_BUCKET")"; E="$(clean "$R2_ENDPOINT")"; E="${E%/}"; E="${E%/$B}"; case "$E" in http*) ;; *) E="https://$E";; esac
-          f=cks-exam-slim-v3.qcow2.zst; u=https://cdn.edutime.az/labs/$f
+          f=cks-exam-slim-v4.qcow2.zst; u=https://cdn.edutime.az/labs/$f
           [ "$(curl -s -o /dev/null -w '%{http_code}' -I $u?new=1)" = 404 ] || { echo "$f exists already, not overwritten" | tee -a upload.txt; exit 1; }
           aws s3 cp /work/$f s3://$B/labs/$f --endpoint-url "$E" --content-type application/zstd --only-show-errors
           a=$(sha256sum /work/$f | cut -d' ' -f1); b=$(curl -sf $u | sha256sum | cut -d' ' -f1)

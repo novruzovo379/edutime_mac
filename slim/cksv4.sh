@@ -20,10 +20,10 @@ boot() { # boot <disk> <label> <processor share>: a clean start, the way the app
   Q=$3; echo "== $2, processor $3%"; mk_vm $1; start_vm; if until_ok "READY FOR THE APP" 1500 appready; then echo "$2 $3 $(el)" >> $W/o/times.txt; else bad "$2 not ready"; fi; until_ok "all Pods run" 2000 podsok; profile $2-$3; }
 state() { vm 'cat > /root/state.sh' < $P/state.sh; vm 'bash /root/state.sh 2>&1' > $W/o/state-$1.txt; echo "  state $1: $(wc -l < $W/o/state-$1.txt) lines"; }
 questions() { vm true || { bad "cannot enter the machine: $1"; return; }; vm 'cat > /root/t4.sh' < $P/t4.sh; log "questions: $1 ($2)"; vm "bash /root/t4.sh $2" > $W/o/questions-$1.txt 2>&1 && echo "  $1 passed" || bad "questions $1"; grep -cE '^>>> OK' $W/o/questions-$1.txt | sed 's/^/  as expected: /'; grep -cE '^>>> BAD' $W/o/questions-$1.txt | sed 's/^/  not as expected: /'; }
-reset() { t=$(date +%s); vm "timeout 900 bash /opt/cks-simulator/pristine_reset.sh > /root/reset.log 2>&1; echo reset exit \$?"; echo "  reset took $(( $(date +%s)-t ))s"; T0=$(date +%s.%N); until_ok "nodes after reset" 300 nodes || bad reset; until_ok "all Pods run after reset" 400 podsok || bad "pods after reset"; }
+reset() { t=$(date +%s); vm "timeout 900 bash /opt/cks-simulator/pristine_reset.sh > /root/reset.log 2>&1; echo reset exit \$?"; echo "  reset took $(( $(date +%s)-t ))s"; T0=$(date +%s.%N); until_ok "nodes after reset" 300 nodes || bad reset; until_ok "all Pods run after reset" 400 podsok || { bad "pods after reset"; vm "docker exec cks-sim-k8s-env-1 kubectl --kubeconfig=/shared/kubeconfig get pods -A -o wide" | cut -c1-150; }; }
 round() { # round <disk> <label>: everything a student and the grader do
   boot $1 $2 400; state $2-start; questions $2-first full; reset; state $2-reset; questions $2-after-reset full; stop_vm; }
-D=$W/cks-exam-slim-v3.qcow2; rm -f $W/o/times.txt $W/o/*.txt; touch $W/o/times.txt
+D=$W/cks-exam-slim-v4.qcow2; rm -f $W/o/times.txt $W/o/*.txt; touch $W/o/times.txt
 case $WHAT in
 old) for q in 45 400; do boot $W/cks-tools-v3.qcow2 old $q; stop_vm; done;;   # 45% of one processor: as slow as the laptop of the report
 new) log build; bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || bad build; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200

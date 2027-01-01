@@ -1,0 +1,29 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 16:30 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[16:35:31] download disk
+== v2, processor 400%
+  READY FOR THE APP 34s
+  all Pods run 98s
+  names
+  setups q07 q04 q10 q12 q14 q01
+  node_keys
+  # The cluster went back to an earlier state. These keep watching from the later one and would use the addresses of
+  # Pods that are gone (question 9 answered with an endless redirect), so they start again.
+  api_up
+  docker exec "$ENV_CT" docker exec sim-control-plane sh -c 'for n in kube-controller-manager kube-scheduler; do crictl stop -t 1 $(crictl ps -q --name "^$n\$")
+  kc delete pod -n kube-system -l k8s-app=calico-node --wait=false
+  kc delete pod -n kube-system -l k8s-app=calico-kube-controllers --wait=false
+  kc delete pod -n ingress-nginx --all --wait=false
+  kc delete pod -n kube-system -l k8s-app=kube-dns --wait=false
+  ;;
+>>> reset ended with 0 after 48 s
+>>> every Pod runs 59 s after the reset
+  wrong addresses: 0
+>>> the page opens after 3 s: 200 1
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[16:41:16] done

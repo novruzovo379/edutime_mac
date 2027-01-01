@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo cat /work/p/settings | grep -q 'UPLOAD=yes' || { echo "trial run, nothing is uploaded" | tee -a upload.txt; exit 0; }
-          git fetch -q --depth 1 origin x86-slim-disks; if git cat-file -e FETCH_HEAD:slim/no-upload 2>/dev/null; then echo "upload is stopped by slim/no-upload" | tee -a upload.txt; exit 1; fi
+          git fetch -q --depth 1 origin x86-slim-disks; if git cat-file -e FETCH_HEAD:slim/no-upload-2 2>/dev/null; then echo "upload is stopped by slim/no-upload-2" | tee -a upload.txt; exit 1; fi
           test -f /work/built || { echo "the disk was not built or does not start, nothing is uploaded" | tee -a upload.txt; exit 1; }
           clean() { printf '%s' "$1" | tr -d '[:space:]"'"'"; }
           export AWS_ACCESS_KEY_ID="$(clean "$AWS_ACCESS_KEY_ID")" AWS_SECRET_ACCESS_KEY="$(clean "$AWS_SECRET_ACCESS_KEY")"

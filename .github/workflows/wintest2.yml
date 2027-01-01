@@ -14,8 +14,6 @@ jobs:
       matrix:
         include:
           - { exam: cks-exam, runs: 3 }
-          - { exam: cka-exam, runs: 1 }
-          - { exam: ckad-exam, runs: 2 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

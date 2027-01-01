@@ -154,10 +154,11 @@ def cks_up():
             r = d("logs", "--tail", "12", f"lab-{h}", check=False)
             raise LabError(f"{e}: {(r.stdout + r.stderr)[-900:]}")
         # the network is closed and has no way out, but the node programs expect a default route
-        nx(h, f"ip route show default | grep -q . || ip route add default via {GW}; ip route replace {META} dev eth0")
+        nx(h, f"ip route show default | grep -q . || ip route add default via {GW}")
 
 
 REG = "registry.edutime.local"
+IMDS_IP = "172.30.0.30"
 IMDS = "public.ecr.aws/aws-ec2/amazon-ec2-metadata-mock:v1.13.0"
 
 
@@ -166,8 +167,16 @@ def cks_side():
     c = f"{DATA}/cks/run/registry"
     d("run", "-d", "--name", "lab-registry", "--network", "lab", "--ip", "172.30.0.20", "--network-alias", REG, "-v", f"{c}:/var/lib/registry", "-e", "OTEL_TRACES_EXPORTER=none",
       *sum([["-e", f"REGISTRY_{k}"] for k in ("HTTP_ADDR=:443", "HTTP_TLS_CERTIFICATE=/var/lib/registry/tls.crt", "HTTP_TLS_KEY=/var/lib/registry/tls.key", "AUTH=htpasswd", "AUTH_HTPASSWD_REALM=edutime", "AUTH_HTPASSWD_PATH=/var/lib/registry/htpasswd")], []), "registry:3")
-    d("run", "-d", "--name", "lab-imds", "--network", "lab", "--ip", "172.30.0.30", "--sysctl", "net.ipv4.ip_unprivileged_port_start=0", "-e", "AEMM_SERVER_PORT=80", "-e", "AEMM_SERVER_HOSTNAME=0.0.0.0", IMDS)
-    d("run", "--rm", "--cap-add", "NET_ADMIN", "--network", "container:lab-imds", "--entrypoint", "ip", "edutime-devops:cks-node", "addr", "add", f"{META}/32", "dev", "eth0")
+    d("run", "-d", "--name", "lab-imds", "--network", "lab", "--ip", IMDS_IP, "--sysctl", "net.ipv4.ip_unprivileged_port_start=0", "-e", "AEMM_SERVER_PORT=80", "-e", "AEMM_SERVER_HOSTNAME=0.0.0.0", IMDS)
+    # the network of the lab drops addresses that are not its own, so the nodes send the metadata address to that container.
+    # The network rules of a Pod still see 169.254.169.254: Cilium looks at the packet before the node changes it
+    for h in NODES:
+        nx(h, f"for c in OUTPUT PREROUTING; do iptables -t nat -A $c -d {META}/32 -p tcp --dport 80 -j DNAT --to-destination {IMDS_IP}:80 || exit 1; done", check=True)
+    try:
+        wait(lambda: nx("node1", f"curl -sf -o /dev/null -m 3 http://{META}/latest/meta-data/").returncode == 0, 40, "metadata")
+    except LabError as e:
+        r = d("logs", "--tail", "12", "lab-imds", check=False)
+        raise LabError(f"{e}: {(nx('node1', f'curl -sv -m 3 http://{IMDS_IP}/latest/meta-data/ 2>&1 | tail -6').stdout + r.stdout + r.stderr)[-900:]}")
     with open(f"{c}/ca.crt") as f:
         ca = f.read()
     for h in NODES:

@@ -1,0 +1,30 @@
+cpu: AMD EPYC 7763 64-Core Processor                
+[16:22:12] version 3.3.38
+[16:22:15] OK   runtime 
+[16:24:12] downloaded and unpacked in 117s
+[16:24:12] OK   disk installed ckad-exam.qcow2
+FAILED timeout Runtime.evaluate
+[2027-01-01T16:21:58.044Z] EduTime Demo v3.3.38 [demo] started with argv: ["D:\\t\\app\\EduTimeDemo.exe","--remote-debugging-port=9222","--no-sandbox"]
+[2027-01-01T16:21:58.051Z] gotTheLock result: true
+[2027-01-01T16:21:58.084Z] app.whenReady triggered!
+[2027-01-01T16:21:58.092Z] [Lockdown] Registry hardening removed
+[2027-01-01T16:21:58.100Z] [Lockdown] Task Manager re-enabled in Registry (HKCU + HKLM)
+[2027-01-01T16:21:58.111Z] createWindow: start
+[2027-01-01T16:21:58.115Z] [Lockdown] Registry hardening removed
+[2027-01-01T16:21:58.124Z] [Lockdown] Task Manager re-enabled in Registry (HKCU + HKLM)
+[2027-01-01T16:21:58.148Z] [Lockdown] Low-level keyboard hook spawned, PID: 7808
+[2027-01-01T16:21:58.149Z] createSplashWindow: creating splash...
+[2027-01-01T16:21:58.227Z] createWindow: initialUrl is https://demo.edutime.az
+[2027-01-01T16:21:58.235Z] createWindow: loading target https://demo.edutime.az
+[2027-01-01T16:22:01.158Z] mainWindow: ready-to-show fired
+[2027-01-01T16:22:01.158Z] transitionToMainWindow: switching from splash to main normal window
+[2027-01-01T16:22:01.222Z] transitionToMainWindow: normal desktop window displayed and focused
+[2027-01-01T16:22:01.237Z] mainWindow: dom-ready fired
+[2027-01-01T16:22:01.609Z] mainWindow: did-finish-load fired
+[2027-01-01T16:22:01.742Z] [Updater] Checking: https://cdn.edutime.az/demo
+[2027-01-01T16:22:02.121Z] [Updater] Up to date: 3.3.38
+[2027-01-01T16:22:03.591Z] [Lockdown] Taskbar visibility set to: show
+[2027-01-01T16:22:03.593Z] [Lockdown] Taskbar visibility set to: show
+[2027-01-01T16:22:07.315Z] mainWindow: dom-ready fired
+[2027-01-01T16:22:07.321Z] mainWindow: did-finish-load fired
+

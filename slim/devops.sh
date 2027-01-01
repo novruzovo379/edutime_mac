@@ -29,7 +29,7 @@ up() { local t=$(date +%s); for i in $(seq 150); do curl -s -m 2 http://127.0.0.
 off() { kill $(cat $W/v$1.pid); sleep 2; }
 part() { local n=$1 c=$2; shift 2; run $n $c; up $((5055+n*10)) && DETAIL=$W/detail$n.txt python3 $H/devops/trylab.py $((5055+n*10)) $W/lessons.json "$@" > $W/part$n.txt 2>&1; echo "machine $n exit $?" >> $W/part$n.txt; off $n; }
 log "all lessons, two machines at once"
-case $TR in terraform) A="1 2 3 4 5" B="6 7 8 9";; ansible) A="1 2 3 4" B="5 6 7 8";; istio) A="1 2" B="3 4"; MEM=6144;; cks) A="1 2 3 4 5 6" B="7 8 9 10 11 12"; MEM=6144;; esac
+case $TR in terraform) A="1 2 3 4 5" B="6 7 8 9";; ansible) A="1 2 3 4" B="5 6 7 8";; istio) A="1 2" B="3 4"; MEM=6144;; ckslab) A="1 2 3 4 5 6" B="7 8 9 10 11 12"; MEM=6144;; esac
 part 1 host $(printf "$TR-%s " $A) & P1=$!; part 2 host $(printf "$TR-%s " $B) & wait $P1 $!
 log "older processor"; part 3 Nehalem $TR-1
 for n in 1 2 3; do echo "== machine $n"; cat $W/part$n.txt; tail -1 $W/part$n.txt | grep -q "exit 0" || bad "machine $n"; done

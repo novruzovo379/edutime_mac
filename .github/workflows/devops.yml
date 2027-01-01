@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        track: [terraform, ansible, istio]
+        track: [ckslab]
     steps:
       - uses: actions/checkout@v4
       - name: Build and test

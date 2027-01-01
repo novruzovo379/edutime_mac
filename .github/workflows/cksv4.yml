@@ -1,0 +1,23 @@
+name: Build the CKS disk with everything inside
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/cksv4.sh", "slim/cksv4.enc", ".github/workflows/cksv4.yml"]
+permissions:
+  contents: write
+jobs:
+  cksv4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [old, new]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/cksv4.sh ${{ matrix.what }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "cksv4 ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-cksv4-${{ matrix.what }}

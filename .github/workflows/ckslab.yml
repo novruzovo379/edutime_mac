@@ -1,0 +1,34 @@
+name: Try the CKS lessons
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/ckslab.enc", "slim/ckslab.sh", ".github/workflows/ckslab.yml"]
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.p.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "list=$(cat slim/ckslab.list)" >> $GITHUB_OUTPUT
+  try:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        n: ${{ fromJson(needs.plan.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lessons
+        run: sudo -E bash slim/ckslab.sh ${{ matrix.n }} 2>&1 | tee result.txt
+      - name: Keep the result
+        if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "ckslab ${{ matrix.n }} ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-ckslab-${{ matrix.n }}

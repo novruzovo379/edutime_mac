@@ -1,0 +1,204 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 22:41 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   22G  123G  16% /
+/dev/mapper/cow-root  145G   22G  123G  16% /
+[22:43:30] download
+[22:45:10] build
+[22:45:10] 1. changed files
+[22:45:21] 2. start the machine with the changed files
+[22:45:50] machine started (29 s)
+[22:46:47] all Pods run (57 s)
+[22:46:56] 3. stop the exam page, the next start must look like the first one
+[22:47:57] 4. power off
+[22:48:10] machine is off (12 s)
+[22:48:10] 5. remove temporary files
+[22:48:23] 6. one flat file
+[22:50:49] disk 24325062656 bytes, sha256 a44180611d67b168ff643ed4d3f216aa064648a80ec53c5dd7c276e557fda94d
+[22:53:47] archive 4245757783 bytes, sha256 4dc945d023b2ed6b5bdc40b8c8a7f76b779b8e859b7a8fa8257239cd5fb2c5fb
+  ssh 13s
+  web page 13s
+  boot service done 28s
+OK  desktop fills its place at 1920x1080: empty above 0, below 0, right 0 px; picture 1497x1020
+OK  desktop fills its place at 1366x700: empty above 0, below 0, right 0 px; picture 943x640
+OK  Firefox opened the page after 2s
+OK  desktop fills its place at 1920x1080: empty above 0, below 0, right 0 px; picture 1497x1020
+OK  https://kubernetes.io/docs/home/
+OK  https://helm.sh/docs/
+OK  https://gateway-api.sigs.k8s.io/
+OK  https://github.com
+OK  https://docs.tigera.io/
+OK  https://argoproj.github.io/argo-helm/index.yaml
+OK  https://cert-manager.io/docs/
+OK  https://www.google.com
+[22:55:31] questions
+[fast-boot] Waiting for Kubernetes API server...
+[master1] started without the fault (6s)
+[master1] API server answers (11s)
+[fast-boot] the exam cluster is ready (12s)
+[master1] kubelet is connected (14s)
+[master1] the fault of question 1 is in (15s)
+[master1] the API server fails as it should, try 1 (33s)
+ok   q01 untouched at the first start: FAIL: kube-apiserver still points to an etcd address that does not exist (0s)
+ok   q02 untouched at the first start: FAIL: ssl_protocols does not include TLSv1.2 (0s)
+ok   q03 untouched at the first start: FAIL: Deployment container does not define containerPort 80 (1s)
+ok   q04 untouched at the first start: FAIL: sim-control-plane does not have the taint cka=lab:NoSchedule (0s)
+ok   q05 untouched at the first start: FAIL: the package cri-dockerd is not installed (4s)
+ok   q06 untouched at the first start: FAIL: PVC mariadb not found in namespace mariadb (0s)
+ok   q07 untouched at the first start: FAIL: Deployment tigera-operator not found in namespace tigera-operator (1s)
+ok   q08 untouched at the first start: FAIL: HPA apache-server not found in namespace autoscale (0s)
+ok   q09 untouched at the first start: FAIL: No network policy found in namespace backend (0s)
+ok   q10 untouched at the first start: FAIL: resources.yaml not found (or empty) in the home directory (1s)
+ok   q11 untouched at the first start: FAIL: service 'echo-service' not found in namespace 'echo-sound' (0s)
+ok   q12 untouched at the first start: FAIL: PriorityClass 'high-priority' not found (0s)
+ok   q13 untouched at the first start: FAIL: StorageClass 'local-cka' not found (0s)
+ok   q14 untouched at the first start: FAIL: CPU requests were not adjusted (still 1300m) (1s)
+ok   q15 untouched at the first start: FAIL: Gateway 'web-gateway' not found in namespace gateway (0s)
+ok   q16 untouched at the first start: FAIL: container 'sidecar' not found in deployment 'wordpress' (0s)
+ok   q17 untouched at the first start: FAIL: /home/argo/argo_helm.yaml does not exist or is empty (1s)
+ok   q04 wrong answer q04-pending: FAIL: Pod taint-pod not found in namespace default (1s)
+ok   q04 wrong answer q04-worker: FAIL: Pod taint-pod not found in namespace default (0s)
+ok   q05 wrong answer q05-installed: FAIL: the service cri-docker is not running (4s)
+ok   q05 wrong answer q05-nosysctl: FAIL: net.ipv6.conf.all.forwarding is '0', expected '1' (0s)
+ok   q07 wrong answer q07-flannel: FAIL: Flannel does not enforce NetworkPolicy, use Calico instead (0s)
+ok   q07 wrong answer q07-empty: FAIL: the CRD installations.operator.tigera.io is missing, the manifest was not installed completely (0s)
+ok   q16 wrong answer q16-nolog: FAIL: container 'sidecar' runs '/bin/sh -c sleep 1000', expected: /bin/sh -c "tail -f /var/log/wordpress.log" (1s)
+     solved q01 in 26s
+ok   q01 solved first: PASS (0s)
+     solved q02 in 2s
+ok   q02 solved first: PASS (0s)
+     solved q03 in 3s
+ok   q03 solved first: PASS (1s)
+     solved q04 in 0s
+ok   q04 solved first: PASS (3s)
+     solved q05 in 1s
+ok   q05 solved first: PASS (0s)
+     solved q06 in 2s
+ok   q06 solved first: PASS (0s)
+     solved q07 in 2s
+ok   q07 solved first: PASS (1s)
+     solved q08 in 0s
+ok   q08 solved first: PASS (1s)
+     solved q09 in 0s
+ok   q09 solved first: PASS (1s)
+     solved q10 in 0s
+ok   q10 solved first: PASS (0s)
+     solved q11 in 4s
+ok   q11 solved first: PASS (0s)
+     solved q12 in 2s
+ok   q12 solved first: PASS (1s)
+     solved q13 in 0s
+ok   q13 solved first: PASS (0s)
+     solved q14 in 4s
+ok   q14 solved first: PASS (1s)
+     solved q15 in 0s
+ok   q15 solved first: PASS (1s)
+     solved q16 in 2s
+ok   q16 solved first: PASS (1s)
+     solved q17 in 1s
+ok   q17 solved first: PASS (0s)
+ok   q01 all solved together: PASS (1s)
+ok   q02 all solved together: PASS (0s)
+ok   q03 all solved together: PASS (0s)
+ok   q04 all solved together: PASS (1s)
+ok   q05 all solved together: PASS (0s)
+ok   q06 all solved together: PASS (0s)
+ok   q07 all solved together: PASS (1s)
+ok   q08 all solved together: PASS (0s)
+ok   q09 all solved together: PASS (1s)
+ok   q10 all solved together: PASS (0s)
+ok   q11 all solved together: PASS (0s)
+ok   q12 all solved together: PASS (1s)
+ok   q13 all solved together: PASS (0s)
+ok   q14 all solved together: PASS (0s)
+ok   q15 all solved together: PASS (1s)
+ok   q16 all solved together: PASS (0s)
+ok   q17 all solved together: PASS (0s)
+[22:58:32] second attempt
+cat: /work/pid: No such file or directory
+  ssh 13s
+  web page 13s
+  boot service done 27s
+[fast-boot] Waiting for Kubernetes API server...
+[master1] started without the fault (6s)
+[master1] API server answers (10s)
+[fast-boot] the exam cluster is ready (12s)
+[master1] kubelet is connected (13s)
+[master1] the fault of question 1 is in (14s)
+[master1] the API server fails as it should, try 1 (29s)
+ok   q01 untouched after the second start: FAIL: kube-apiserver still points to an etcd address that does not exist (1s)
+ok   q02 untouched after the second start: FAIL: ssl_protocols does not include TLSv1.2 (1s)
+ok   q03 untouched after the second start: FAIL: Deployment container does not define containerPort 80 (0s)
+ok   q04 untouched after the second start: FAIL: sim-control-plane does not have the taint cka=lab:NoSchedule (0s)
+ok   q05 untouched after the second start: FAIL: the package cri-dockerd is not installed (0s)
+ok   q06 untouched after the second start: FAIL: PVC mariadb not found in namespace mariadb (1s)
+ok   q07 untouched after the second start: FAIL: Deployment tigera-operator not found in namespace tigera-operator (0s)
+ok   q08 untouched after the second start: FAIL: HPA apache-server not found in namespace autoscale (0s)
+ok   q09 untouched after the second start: FAIL: No network policy found in namespace backend (1s)
+ok   q10 untouched after the second start: FAIL: resources.yaml not found (or empty) in the home directory (0s)
+ok   q11 untouched after the second start: FAIL: service 'echo-service' not found in namespace 'echo-sound' (0s)
+ok   q12 untouched after the second start: FAIL: PriorityClass 'high-priority' not found (1s)
+ok   q13 untouched after the second start: FAIL: StorageClass 'local-cka' not found (0s)
+ok   q14 untouched after the second start: FAIL: CPU requests were not adjusted (still 1300m) (1s)
+ok   q15 untouched after the second start: FAIL: Gateway 'web-gateway' not found in namespace gateway (1s)
+ok   q16 untouched after the second start: FAIL: container 'sidecar' not found in deployment 'wordpress' (0s)
+ok   q17 untouched after the second start: FAIL: /home/argo/argo_helm.yaml does not exist or is empty (0s)
+     solved q17 in 3s
+ok   q17 solved second: PASS (0s)
+     solved q16 in 3s
+ok   q16 solved second: PASS (1s)
+     solved q15 in 0s
+ok   q15 solved second: PASS (1s)
+     solved q14 in 3s
+ok   q14 solved second: PASS (1s)
+     solved q13 in 0s
+ok   q13 solved second: PASS (1s)
+     solved q12 in 1s
+ok   q12 solved second: PASS (1s)
+     solved q11 in 3s
+ok   q11 solved second: PASS (1s)
+     solved q10 in 0s
+ok   q10 solved second: PASS (0s)
+     solved q09 in 1s
+ok   q09 solved second: PASS (0s)
+     solved q08 in 1s
+ok   q08 solved second: PASS (0s)
+     solved q07 in 2s
+ok   q07 solved second: PASS (0s)
+     solved q06 in 2s
+ok   q06 solved second: PASS (1s)
+     solved q05 in 1s
+ok   q05 solved second: PASS (0s)
+     solved q04 in 0s
+ok   q04 solved second: PASS (3s)
+     solved q03 in 2s
+ok   q03 solved second: PASS (1s)
+     solved q02 in 1s
+ok   q02 solved second: PASS (1s)
+     solved q01 in 13s
+ok   q01 solved second: PASS (0s)
+ok   q01 all solved again: PASS (1s)
+ok   q02 all solved again: PASS (0s)
+ok   q03 all solved again: PASS (0s)
+ok   q04 all solved again: PASS (1s)
+ok   q05 all solved again: PASS (0s)
+ok   q06 all solved again: PASS (0s)
+ok   q07 all solved again: PASS (1s)
+ok   q08 all solved again: PASS (0s)
+ok   q09 all solved again: PASS (0s)
+ok   q10 all solved again: PASS (1s)
+ok   q11 all solved again: PASS (0s)
+ok   q12 all solved again: PASS (1s)
+ok   q13 all solved again: PASS (0s)
+ok   q14 all solved again: PASS (0s)
+ok   q15 all solved again: PASS (1s)
+ok   q16 all solved again: PASS (0s)
+ok   q17 all solved again: PASS (1s)
+cat: /work/pid: No such file or directory
+24325062656 /work/cka-exam-slim-v3.qcow2
+4245757783 /work/cka-exam-slim-v3.qcow2.zst
+archive unpacks to the same disk
+ALL TESTS PASSED
+[23:01:42] done
+UPLOADED labs/cka-exam-slim-v3.qcow2.zst, the CDN copy matches

@@ -11,8 +11,9 @@ if [ $FAIL = 0 ]; then
   mkdir -p $W/pp; cd $W/pp; npm init -y >/dev/null; PUPPETEER_SKIP_DOWNLOAD=1 npm i puppeteer-core@23 >/dev/null 2>&1; cp $H/ckaview.js .
   node ckaview.js $O 1920 1080 full || bad view; node ckaview.js $O 1366 700 small || bad view
   # Firefox by the command of its icon, then the title of its window
+  vm "docker exec $C touch /tmp/mark"
   vm "docker exec -d -u candidate -e DISPLAY=:1 -e HOME=/home/candidate $C bash -c 'cd; f=\$(ls ~/Desktop/*irefox*.desktop | head -1); \$(sed -n \"s/^Exec=//p\" \$f | sed \"s/ %[uU]//\") > /tmp/ff.log 2>&1'"
-  t=$(date +%s); while :; do n=$(vm "docker exec -e DISPLAY=:1 $C xwininfo -root -tree" | grep -i "Mozilla Firefox" | head -1 | cut -c1-120); echo "$n" | grep -q "Kubernetes" && { echo "OK  Firefox shows the page after $(( $(date +%s)-t ))s: $n"; break; }; [ $(( $(date +%s)-t )) -gt 90 ] && { bad "Firefox: $n"; break; }; sleep 2; done
+  t=$(date +%s); while :; do vm "docker exec $C bash -c 'find /home/candidate -name places.sqlite-wal -newer /tmp/mark -print0 | xargs -0 -r grep -lai \"kubernetes.io/docs\" | grep -q .'" && { echo "OK  Firefox opened the page after $(( $(date +%s)-t ))s"; break; }; [ $(( $(date +%s)-t )) -gt 90 ] && { bad "Firefox opened no page"; break; }; sleep 2; done; sleep 5
   node ckaview.js $O 1920 1080 firefox || bad view
   for u in https://kubernetes.io/docs/home/ https://helm.sh/docs/ https://gateway-api.sigs.k8s.io/ https://github.com https://docs.tigera.io/ https://argoproj.github.io/argo-helm/index.yaml https://cert-manager.io/docs/ https://www.google.com; do r=$(vm "docker exec $C curl -s -L -o /dev/null -m 15 -x http://docs-proxy:3128 -w '%{http_code}' $u"); [ "$r" = 200 ] && echo "OK  $u" || bad "$u $r"; done
   vm "docker exec $C cat /tmp/ff.log | tail -30" > $O/ff.txt 2>&1

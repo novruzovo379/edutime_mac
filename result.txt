@@ -1,0 +1,22 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 15:20 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   22G  123G  16% /
+/dev/mapper/cow-root  145G   22G  123G  16% /
+[15:21:38] download disk
+== v2, processor 120%
+  READY FOR THE APP 36s
+  all Pods run 119s
+start: kubectl answers
+  question 1 +0s SILENT
+  question 1 +177s answers
+>>> question 1: silent for 177 of 200 s
+check q01: PASS
+  question 2 +0s SILENT
+  question 2 +45s answers
+>>> question 2: silent for 45 of 620 s
+check q02: PASS
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[15:39:19] done

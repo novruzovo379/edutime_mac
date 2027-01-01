@@ -1,0 +1,22 @@
+name: Look at the published exam screens
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/ckalook.sh", "slim/ckalook.js", ".github/workflows/ckalook.yml"]
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [cka, cks]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/ckalook.sh ${{ matrix.what }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "ckalook ${GITHUB_SHA::7}"; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/x86-slim-look-${{ matrix.what }}

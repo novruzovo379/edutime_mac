@@ -20,4 +20,5 @@ if [ $FAIL = 0 ]; then
   [ ! -f $P/tests/run.sh ] || { . $P/tests/run.sh; questions; }; stop_vm
 fi
 ls -l $D $D.zst 2>/dev/null | awk '{print $5,$9}'; openssl rand -hex 32 > $W/k; tar -C $O -cz . | openssl enc -aes-256-cbc -pbkdf2 -pass file:$W/k -out $W/out.enc; openssl pkeyutl -encrypt -pubin -inkey $H/result-key.pub -in $W/k -out $W/key.enc; rm $W/k; chmod a+r $W/*.enc
-[ $FAIL = 0 ] && echo "ALL TESTS PASSED"; log done
+[ "$UPLOAD" != yes ] || { zstd -dcq --long=31 $D.zst | cmp - $D && echo "archive unpacks to the same disk" || bad "archive"; }
+[ $FAIL = 0 ] && { echo "ALL TESTS PASSED"; touch $W/passed; }; log done

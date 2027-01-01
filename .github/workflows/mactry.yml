@@ -21,6 +21,6 @@ jobs:
           node ../slim/mactry.js "$A/Contents/MacOS/$(ls "$A/Contents/MacOS" | head -1)" "$v"; } > result.txt 2>&1 || true; tail -60 result.txt
       - if: always()
         run: |
-          d=$(mktemp -d); cp t/result.txt t/*.png $d/ 2>/dev/null; cd $d; git init -q; git add .
+          d=$(mktemp -d); cp t/result.txt $d/; find t -name '*.png' -size +0 -exec cp {} $d/ \; ; cd $d; git init -q; git add .
           git -c user.name=ci -c user.email=ci@localhost commit -qm "mactry ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-mactry

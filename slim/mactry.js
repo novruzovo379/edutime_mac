@@ -1,17 +1,21 @@
 // The published demo app on a real Mac: starts, shows its page and launcher, downloads one practice machine and opens it.
-const { spawn } = require('child_process'); const fs = require('fs'); const path = require('path'); const os = require('os');
+const { spawn, execFileSync } = require('child_process'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const { Page, sleep, log } = require('./wintest.js');
 const [exe, want] = [process.argv[2], process.argv[3]]; let bad = 0; const LIMIT = 1200;
 const check = (name, ok, more = '') => { if (!ok) bad++; log(ok ? 'OK  ' : 'BAD ', name, more); };
 const shot = async (page, name) => { try { const r = await page.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(name, Buffer.from((r.result || r).data, 'base64')); } catch (e) { log('no picture', name, e.message); } };
+let n = 0; const screen = (name) => { try { execFileSync('/usr/sbin/screencapture', ['-x', `screen-${++n}-${name}.png`], { timeout: 20000 }); } catch (e) { log('no screen picture', e.message.slice(0, 120)); } };
+const soon = (p, what, ms = 60000) => Promise.race([p, sleep(ms).then(() => { screen('stuck'); throw new Error(`${what}: no answer in ${ms / 1000}s`); })]);
+const look = (what, c, a) => { try { log(what, execFileSync(c, a, { encoding: 'utf8', timeout: 20000 }).trim().split('\n').slice(-12).map((l) => l.slice(0, 200)).join(' | ')); } catch (e) { log(what, e.message.slice(0, 200)); } };
 const find = () => [os.tmpdir(), '/tmp', path.join(os.homedir(), 'Library/Logs')].flatMap((d) => { try { return fs.readdirSync(d).filter((n) => /edutime.*\.log$/i.test(n)).map((n) => path.join(d, n)); } catch (_) { return []; } });
 const journal = () => [...new Set(find())].map((f) => `== ${path.basename(f)}\n` + fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/token|cookie/i.test(l)).slice(-40).map((l) => l.slice(0, 260)).join('\n')).join('\n');
 async function main() {
-  const child = spawn(exe, ['--remote-debugging-port=9222'], { stdio: 'ignore' }); let gone = null; child.on('exit', (c, s) => { gone = `${c}/${s}`; });
-  let page = await Page.open(9222); await sleep(12000); check('the app stays open', gone === null, String(gone));
-  log('site page:', await page.js('location.href + " | " + document.title')); await shot(page, 'site.png');
-  await page.js("window.eduTimeAPI.openLauncher({directLauncher:true,mode:'manager'})").catch((e) => log(e.message)); await sleep(6000); page = await Page.open(9222);
-  const cfg = await page.js('window.eduTimeAPI.getDesktopConfig()'); check('version', cfg.version === want, `${cfg.version} ${cfg.channel || ''}`); await shot(page, 'launcher.png');
+  const child = spawn(exe, ['--remote-debugging-port=9222'], { stdio: ['ignore', fs.openSync('app.txt', 'w'), fs.openSync('app.txt', 'a')] }); let gone = null; child.on('exit', (c, s) => { gone = `${c}/${s}`; });
+  let page = await Page.open(9222); await sleep(12000); check('the app stays open', gone === null, String(gone)); screen('start'); look('processes', '/bin/sh', ['-c', 'ps -axo pid,stat,pcpu,args | grep -i edutime | grep -v grep | cut -c1-150']);
+  look('pages', '/usr/bin/curl', ['-s', '-m', '10', 'http://127.0.0.1:9222/json']);
+  log('site page:', await soon(page.js('location.href + " | " + document.title'), 'site page')); await soon(shot(page, 'site.png'), 'site picture').catch((e) => log(e.message));
+  await soon(page.js("window.eduTimeAPI.openLauncher({directLauncher:true,mode:'manager'}).then(()=>1)"), 'open the launcher', 30000).catch((e) => log(e.message)); await sleep(6000); page = await Page.open(9222);
+  const cfg = await soon(page.js('window.eduTimeAPI.getDesktopConfig()'), 'version'); check('version', cfg.version === want, `${cfg.version} ${cfg.channel || ''}`); await soon(shot(page, 'launcher.png'), 'launcher picture').catch((e) => log(e.message)); screen('launcher');
   const l = await page.js('window.eduTimeAPI.listExamPacks()'); const packs = Array.isArray(l) ? l : l.packs || []; check('exam list', packs.length > 5, packs.map((p) => p.id).join(' '));
   check('waiting code is there', await page.js('typeof bootRunId === "number" && typeof closeLauncherDialog === "function"'));
   const t0 = Date.now(); const rt = await page.js('window.eduTimeAPI.ensureRuntime()'); check('runtime', rt.ready, `${Math.round((Date.now() - t0) / 1000)}s ${rt.error || ''}`);
@@ -27,4 +31,4 @@ async function main() {
   await page.js('window.eduTimeAPI.stopLocalLabExam({wipeFiles:true})').catch(() => {}); await sleep(4000); check('the app is still open after the lab', gone === null, String(gone));
   console.log(journal()); console.log(bad ? `PROBLEMS ${bad}` : 'ALL OK'); child.kill(); process.exit(bad ? 1 : 0);
 }
-main().catch((e) => { console.log('FAILED', e.message); console.log(journal().slice(-5000)); process.exit(1); });
+main().catch((e) => { console.log('FAILED', e.message); screen('failed'); try { console.log(fs.readFileSync('app.txt', 'utf8').split('\n').slice(-25).map((l) => l.slice(0, 220)).join('\n')); } catch (_) {} console.log(journal().slice(-5000)); process.exit(1); });

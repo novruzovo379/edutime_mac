@@ -2,12 +2,14 @@
 # cksv4.sh <old|new> : old = the published CKS disk as it is; new = build the disk again with everything inside and test it.
 # The files and the tests are locked with a file of the disk itself; the output leaves encrypted.
 WHAT=$1; T=cks; H=$(dirname $(readlink -f $0)); . $H/lib.sh; FAIL=0; bad() { echo "FAIL: $*"; FAIL=1; }; P=$W/p; mkdir -p $P $W/o
-S=$W/cks-exam.qcow2; prepare_host; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq zerofree >/dev/null 2>&1
+S=$W/cks-exam.qcow2; [ $WHAT = questions ] || { prepare_host; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq zerofree >/dev/null 2>&1; }
+if [ $WHAT != questions ]; then
 log "download small disk"; curl -sf --retry 3 https://cdn.edutime.az/labs/cks-exam-slim-v1.qcow2.zst | zstd -dcq --long=31 > $S; [ $(stat -c %s $S) = 19322109952 ] || { echo "wrong disk size"; exit 1; }
 qemu-nbd -r -c /dev/nbd0 $S; for i in $(seq 40); do [ -b /dev/nbd0p1 ] && break; partprobe /dev/nbd0 2>/dev/null; sleep .5; done; mkdir -p $W/m; mount -o ro,noload /dev/nbd0p1 $W/m
 K=$(sha256sum < $W/m/opt/cks-simulator/banks/cks-mock-01/q11/solution.md | cut -d' ' -f1); umount $W/m; qemu-nbd -d /dev/nbd0 >/dev/null; sleep 1
 openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:$K -in $H/cksv4.enc | tar -xz -C $P || { echo "cannot open the payload"; exit 1; }
 mv $P/cks-tools-v3.qcow2 $W/; . $P/settings; cd $W; qemu-img check $W/cks-tools-v3.qcow2 | head -1
+else . $P/settings; cd $W; fi
 start_vm() { # same devices as the Windows app; Q = share of the processor in percent (400 = all four)
   sync; echo 3 > /proc/sys/vm/drop_caches; T0=$(date +%s.%N); systemctl reset-failed 2>/dev/null
   systemd-run -q --scope -p CPUQuota=${Q:-400}% qemu-system-x86_64 -machine pc -m 6144 -smp 4 -accel kvm -cpu host -drive file=$W/vm.qcow2,format=qcow2,if=virtio -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8088-:80,hostfwd=tcp:127.0.0.1:5055-:5055 -device virtio-net-pci,netdev=n0,mac=52:54:00:12:34:56 -display none -serial file:$W/serial.log -daemonize -pidfile $W/pid; }
@@ -21,10 +23,13 @@ questions() { vm 'cat > /root/t4.sh' < $P/t4.sh; log "questions: $1 ($2)"; vm "b
 reset() { t=$(date +%s); vm "timeout 900 bash /opt/cks-simulator/pristine_reset.sh > /root/reset.log 2>&1; echo reset exit \$?"; echo "  reset took $(( $(date +%s)-t ))s"; T0=$(date +%s.%N); until_ok "nodes after reset" 300 nodes || bad reset; until_ok "all Pods run after reset" 400 podsok || bad "pods after reset"; }
 round() { # round <disk> <label>: everything a student and the grader do
   boot $1 $2 400; state $2-start; questions $2-first full; reset; state $2-reset; questions $2-after-reset full; stop_vm; }
-if [ $WHAT = old ]; then D=$W/cks-tools-v3.qcow2; round $D old; boot $D old 200; stop_vm; boot $D old 120; stop_vm
-else D=$W/cks-exam-slim-v2.qcow2; log "build"; bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D > $W/o/build.txt 2>&1 || bad build; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
-  if [ $FAIL = 0 ]; then round $D new; for q in 400 200 120; do boot $D new $q; stop_vm; done
-    ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && [ "$UPLOAD" = yes ] && touch $W/passed; fi; fi
+D=$W/cks-exam-slim-v2.qcow2; rm -f $W/o/times.txt $W/o/*.txt; touch $W/o/times.txt
+case $WHAT in
+old) for q in 45 400; do boot $W/cks-tools-v3.qcow2 old $q; stop_vm; done;;   # 45% of one processor: as slow as the laptop of the report
+new) log build; bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D > $W/o/build.txt 2>&1 || bad build; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
+  [ $FAIL = 0 ] && for q in 400 400 400 120 45; do boot $D new $q; stop_vm; done; ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && touch $W/built;;
+questions) [ -f $W/built ] || { echo "no disk"; exit 1; }; round $D new; [ $FAIL = 0 ] && touch $W/passed;;
+esac
 echo "seconds until the app opens the exam (disk, processor %, seconds):"; cat $W/o/times.txt
 openssl rand -hex 32 > $W/k; tar -C $W/o -cz . | openssl enc -aes-256-cbc -pbkdf2 -pass file:$W/k -out $W/out.enc; openssl pkeyutl -encrypt -pubin -inkey $H/result-key.pub -in $W/k -out $W/key.enc; chmod -R a+rX $W
 [ $FAIL = 0 ] && echo "ALL TESTS PASSED"; log done

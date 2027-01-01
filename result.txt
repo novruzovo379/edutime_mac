@@ -1,0 +1,53 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 19:22 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[19:24:29] download small disk
+No errors were found on the image.
+[19:25:18] build
+[19:25:18] 1. changed files
+[19:25:26] 2. start the machine and make the starting state
+[19:27:01] machine started (94 s)
+[19:27:01] the Kubernetes files are here
+[19:34:23] the cluster has its version
+[19:36:58] all Pods run, the old ones are gone (47 s)
+[19:36:59] 3. stop the cluster cleanly and keep its etcd as the golden copy
+[19:37:14] 4. power off
+[19:37:29] machine is off (15 s)
+[19:37:29] 5. remove temporary files
+[19:37:48] trial: the disk stays an overlay
+== run1, processor 400%
+  READY FOR THE APP 26s
+  all Pods run 100s
+cat: /work/pid: No such file or directory
+== run2, processor 400%
+  READY FOR THE APP 27s
+  all Pods run 101s
+cat: /work/pid: No such file or directory
+== run3, processor 400%
+  READY FOR THE APP 27s
+  all Pods run 102s
+cat: /work/pid: No such file or directory
+== run4, processor 130%
+  READY FOR THE APP 51s
+  all Pods run 140s
+cat: /work/pid: No such file or directory
+== run5, processor 400%
+  READY FOR THE APP 27s
+  all Pods run 103s
+cat: /work/pid: No such file or directory
+== run6, processor 400%
+  READY FOR THE APP 26s
+  all Pods run 99s
+cat: /work/pid: No such file or directory
+seconds until the app opens the exam (disk, processor %, seconds):
+run1 400 26
+run2 400 27
+run3 400 27
+run4 130 51
+run5 400 27
+run6 400 26
+ALL TESTS PASSED
+[19:50:16] done

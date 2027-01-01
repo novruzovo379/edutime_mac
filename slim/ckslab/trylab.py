@@ -5,7 +5,7 @@ import json,os,sys,time,urllib.request as u
 def more(k,i,t):
     if os.environ.get('DETAIL'): open(os.environ['DETAIL'],'a').write(f'== {k} {i}\n{t}\n'); return ''
     return '\n  '+t
-L=json.load(open(sys.argv[3] if len(sys.argv)>3 and sys.argv[3].endswith('.json') else 'lessons.json')); P=sys.argv[1]; bad=0
+L=json.load(open(next((a for a in sys.argv[2:] if a.endswith('.json')),'lessons.json'))); P=sys.argv[1]; bad=0
 def post(p,t,**b):
     t0=time.time()
     try: r=json.loads(u.urlopen(u.Request(f'http://127.0.0.1:{P}/tasks/{p}',json.dumps(dict(b,token='student')).encode()),timeout=t).read())

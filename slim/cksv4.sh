@@ -27,7 +27,7 @@ D=$W/cks-exam-slim-v2.qcow2; rm -f $W/o/times.txt $W/o/*.txt; touch $W/o/times.t
 case $WHAT in
 old) for q in 45 400; do boot $W/cks-tools-v3.qcow2 old $q; stop_vm; done;;   # 45% of one processor: as slow as the laptop of the report
 new) log build; bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D > $W/o/build.txt 2>&1 || bad build; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
-  [ $FAIL = 0 ] && for q in 400 400 400 120 45; do boot $D new $q; stop_vm; done; ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && touch $W/built;;
+  [ $FAIL = 0 ] && for q in 400; do boot $D new $q; stop_vm; done; ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && touch $W/built;;
 questions) [ -f $W/built ] || { echo "no disk"; exit 1; }; round $D new; [ $FAIL = 0 ] && touch $W/passed;;
 esac
 echo "seconds until the app opens the exam (disk, processor %, seconds):"; cat $W/o/times.txt

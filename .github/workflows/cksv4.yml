@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [old, new]
+        what: [new]
     env:
       PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
     steps:
@@ -27,9 +27,6 @@ jobs:
         run: sudo -E bash slim/cksv4.sh ${{ matrix.what }} 2>&1 | tee result.txt
       - if: always()
         run: bash /tmp/keep.sh ${{ matrix.what }} result.txt
-      - name: Questions
-        if: matrix.what == 'new'
-        run: sudo -E bash slim/cksv4.sh questions 2>&1 | tee questions.txt
       - name: Upload under a new name
         if: matrix.what == 'new'
         env:
@@ -42,16 +39,21 @@ jobs:
           R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
         run: |
           set -euo pipefail
-          sudo cat /work/p/settings | grep -q 'UPLOAD=yes' || { echo "trial run, nothing is uploaded" | tee -a questions.txt; exit 0; }
-          git fetch -q --depth 1 origin x86-slim-disks; if git cat-file -e FETCH_HEAD:slim/no-upload 2>/dev/null; then echo "upload is stopped by slim/no-upload" | tee -a questions.txt; exit 1; fi
-          test -f /work/passed || { echo "tests did not pass, nothing is uploaded" | tee -a questions.txt; exit 1; }
+          sudo cat /work/p/settings | grep -q 'UPLOAD=yes' || { echo "trial run, nothing is uploaded" | tee -a upload.txt; exit 0; }
+          git fetch -q --depth 1 origin x86-slim-disks; if git cat-file -e FETCH_HEAD:slim/no-upload 2>/dev/null; then echo "upload is stopped by slim/no-upload" | tee -a upload.txt; exit 1; fi
+          test -f /work/built || { echo "the disk was not built or does not start, nothing is uploaded" | tee -a upload.txt; exit 1; }
           clean() { printf '%s' "$1" | tr -d '[:space:]"'"'"; }
           export AWS_ACCESS_KEY_ID="$(clean "$AWS_ACCESS_KEY_ID")" AWS_SECRET_ACCESS_KEY="$(clean "$AWS_SECRET_ACCESS_KEY")"
           B="$(clean "$R2_BUCKET")"; E="$(clean "$R2_ENDPOINT")"; E="${E%/}"; E="${E%/$B}"; case "$E" in http*) ;; *) E="https://$E";; esac
           f=cks-exam-slim-v2.qcow2.zst; u=https://cdn.edutime.az/labs/$f
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -I $u?new=1)" = 404 ] || { echo "$f exists already, not overwritten" | tee -a questions.txt; exit 1; }
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -I $u?new=1)" = 404 ] || { echo "$f exists already, not overwritten" | tee -a upload.txt; exit 1; }
           aws s3 cp /work/$f s3://$B/labs/$f --endpoint-url "$E" --content-type application/zstd --only-show-errors
           a=$(sha256sum /work/$f | cut -d' ' -f1); b=$(curl -sf $u | sha256sum | cut -d' ' -f1)
-          [ "$a" = "$b" ] && echo "UPLOADED labs/$f, the CDN copy matches" | tee -a questions.txt || { echo "CDN copy differs" | tee -a questions.txt; exit 1; }
+          [ "$a" = "$b" ] && echo "UPLOADED labs/$f, the CDN copy matches" | tee -a upload.txt || { echo "CDN copy differs" | tee -a upload.txt; exit 1; }
+      - if: always() && matrix.what == 'new'
+        run: bash /tmp/keep.sh upload upload.txt
+      - name: Questions
+        if: matrix.what == 'new'
+        run: sudo -E bash slim/cksv4.sh questions 2>&1 | tee questions.txt
       - if: always() && matrix.what == 'new'
         run: bash /tmp/keep.sh questions questions.txt

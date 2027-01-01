@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fix: ["no", "yes"]
-        cpu: [400, 120]
+        fix: ["q1", "q1fix"]
+        cpu: [120, 45]
     steps:
       - uses: actions/checkout@v4
       - run: sudo -E bash slim/cksq.sh ${{ matrix.fix }} ${{ matrix.cpu }} 2>&1 | tee result.txt

@@ -1,0 +1,38 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 20:18 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[20:21:12] download
+  ssh 14s
+  web page 14s
+  boot service done NOT within 900s
+containers start with cks-sim-
+a url http://127.0.0.1:8088/ buttons [
+  '🏁Finish Exam',
+  '◀',
+  '▶',
+  'Copy',
+  'kube-bench',
+  '/var/lib/kubelet/config.yaml',
+  'authentication.anonymous.enabled',
+  'false',
+  'authentication.webhook.enabled',
+  'true',
+  'authorization.mode',
+  'Webhook',
+  '/etc/kubernetes/manifests/etcd.yaml',
+  '--client-cert-auth=true',
+  'systemctl daemon-reload',
+  'systemctl restart kubelet',
+  'Ready',
+  'Got it'
+]
+a after http://127.0.0.1:8088/ {"frames":[],"boxes":[["DIV","",0,0,1920,1080,"rgba(0, 0, 0, 0)"],["MAIN","",0,0,1920,1080,"rgba(0, 0, 0, 0)"],["DIV","screen",0,0,1920,1080,"rgba(0, 0, 0, 0)"],["DIV","exam-layout",0,0,1920,1080,"rgba(0, 0, 0, 0)"],["HEADER","navbar-k8s-custom",0,0,1920,60,"rgb(24, 75, 150)"],["DIV","navbar-k8s-left",24,9,176,40,"rgba(0, 0, 0, 0)"],["DIV","k8s-exam-badge",24,9,176,40,"rgba(0, 0, 0, 0)"],["DIV","navbar-k8s-right",1614,8,282,43,"rgba(0, 0, 0, 0)"],["DIV","timer-box-k8s",1614,8,108,43,"rgba(15, 43, 92, 0.85)"],["DIV","exam-body",0,60,1920,1020,"rgba(0, 0, 0, 0)"],["ASIDE","question-panel",0,60,420,1020,"rgb(255, 255, 255)"],["DIV","k8s-question-top-bar",0,60,419,66,"rgb(255, 255, 255)"],["DIV","k8s-nav-indicator",186,79,48,26,"rgba(0, 0, 0, 0)"],["DIV","question-panel-body",0,126,419,954,"rgb(255, 255, 255)"],["DIV","question-header",28,150,363,29,"rgba(0, 0, 0, 0)"],["DIV","work-from",28,195,363,93,"rgb(255, 255, 255)"],["DIV","work-from-head",47,210,325,24,"rgba(0, 0, 0, 0)"],["DIV","question-body",28,308,363,844,"rgba(0, 0, 0, 0)"],["DIV","md",28,308,363,844,"rgba(0, 0, 0, 0)"],["DIV","panel-resizer",419,60,5,1020,"rgb(215, 221, 232)"],["SECTION","desktop-pane",423,60,1497,1020,"rgb(246, 248, 252)"],["DIV","desktop-viewport",423,60,1497,1020,"rgba(0, 0, 0, 0)"],["DIV","desktop-canvas",423,60,1497,1020,"rgba(0, 0, 0, 0)"],["DIV","",423,60,1497,1020,"rgba(0, 0, 0, 0)"],["DIV","confirm-overlay",0,0,1920,1080,"rgba(16, 23, 40, 0.55)"],["DIV","confirm-dialog confirm-dialog-wide",680,220,560,640,"rgb(255, 255, 255)"],["DIV","intro-schematic",705,287,510,161,"rgb(246, 248, 252)"],["DIV","intro-topbar",706,288,508,39,"rgb(255, 255, 255)"],["DIV","intro-body",706,328,508,120,"rgba(0, 0, 0, 0)"],["DIV","intro-panel",706,328,152,120,"rgb(255, 255, 255)"],["DIV","intro-desktop",858,328,356,120,"rgba(0, 0, 0, 0)"],["DIV","",739,465,476,84,"rgba(0, 0, 0, 0)"],["DIV","",739,560,476,84,"rgba(0, 0, 0, 0)"],["DIV","",739,656,476,42,"rgba(0, 0, 0, 0)"],["DIV","",739,710,476,42,"rgba(0, 0, 0, 0)"],["SECTION","intro-note",705,768,510,121,"rgba(0, 0, 0, 0)"],["DIV","confirm-actions",705,905,510,34,"rgba(0, 0, 0, 0)"],["DIV","toast-layer",1904,1056,0,8,"rgba(0, 0, 0, 0)"],["DIV","toast-region",1904,1056,0,0,"rgba(0, 0, 0, 0)"],["DIV","toast-region",1904,1064,0,0,"rgba(0, 0, 0, 0)"]]}
+== firefox by its icon command
+== files
+-rw-r--r-- 1 root root 2416675 Jan  1 20:40 /work/o/sim.tgz
+cat: /work/pid: No such file or directory
+-rw-r--r-- 1 root root 3915648 Jan  1 20:40 out.enc
+[20:40:22] done

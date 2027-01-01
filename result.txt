@@ -1,0 +1,27 @@
+W: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  429  Too Many Requests [IP: 13.107.246.41 443]
+W: Some index files failed to download. They have been ignored, or old ones used instead.
+crw-rw---- 1 root kvm 10, 232 Jan  1 15:25 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  119G  18% /
+/dev/root       145G   26G  119G  18% /
+[15:28:04] download disk
+== v2, processor 45%
+  READY FOR THE APP 135s
+  all Pods run 425s
+start: kubectl answers
+kubelet with the short pause: active
+fix is in, kubectl answers
+    - --client-cert-auth=true
+    - --peer-client-cert-auth=true
+  +13s SILENT | apiserver#0:EXITED etcd#1:EXITED apiserver#1:RUNNING
+      as root on the node: kubectl controls the Kubernetes cluster manager.||
+  +136s SILENT | apiserver#0:EXITED etcd#1:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+      as root on the node: kubectl controls the Kubernetes cluster manager.||
+  +185s answers | apiserver#0:EXITED etcd#1:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+  +193s answers | apiserver#0:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+check q01: PASS
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[15:45:24] done

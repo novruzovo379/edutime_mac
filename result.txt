@@ -1,0 +1,27 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 15:25 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   22G  123G  16% /
+/dev/mapper/cow-root  145G   22G  123G  16% /
+[15:26:56] download disk
+== v2, processor 120%
+  READY FOR THE APP 37s
+  all Pods run 121s
+start: kubectl answers
+kubelet with the short pause: active
+fix is in, kubectl answers
+    - --client-cert-auth=true
+    - --peer-client-cert-auth=true
+  +7s SILENT | apiserver#0:EXITED apiserver#1:RUNNING etcd#1:EXITED
+      as root on the node: kubectl controls the Kubernetes cluster manager.||
+      as root on the node: kubectl controls the Kubernetes cluster manager.||
+  +127s SILENT | apiserver#0:EXITED apiserver#1:RUNNING etcd#1:EXITED etcd#0:RUNNING
+      as root on the node: kubectl controls the Kubernetes cluster manager.||
+  +172s 2 of 3 Ready | apiserver#0:EXITED apiserver#1:RUNNING etcd#1:EXITED etcd#0:RUNNING
+  +204s 2 of 3 Ready | apiserver#0:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+  +213s answers | apiserver#0:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+check q01: PASS
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[15:38:22] done

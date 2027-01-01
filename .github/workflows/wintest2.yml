@@ -1,0 +1,30 @@
+name: Open the exams with the published Windows demo
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/wintest2.ps1", "slim/wintest2.js", ".github/workflows/wintest2.yml", "slim/wintest2.run"]
+permissions:
+  contents: write
+jobs:
+  wintest2:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { exam: cks-exam, runs: 3 }
+          - { exam: cka-exam, runs: 1 }
+          - { exam: ckad-exam, runs: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: pwsh
+        run: ./slim/wintest2.ps1 -Exam ${{ matrix.exam }} -Runs ${{ matrix.runs }} *>&1 | Tee-Object result.txt
+      - if: always()
+        shell: bash
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "wintest2 ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-win-${{ matrix.exam }}

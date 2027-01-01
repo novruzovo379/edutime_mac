@@ -1,0 +1,43 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 15:36 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[15:38:04] download disk
+== v2, processor 400%
+  READY FOR THE APP 23s
+  all Pods run 94s
+start: kubectl answers
+  without login: livez 401 readyz 401; kubelet healthz ok, kubelet port without login 200
+  /root/.kube/config logs in as subject=O=kubeadm:cluster-admins, CN=kubernetes-admin notAfter=Dec 18 21:53:28 2027 GMT 
+  /home/candidate/.kube/config logs in as subject=O=kubeadm:cluster-admins, CN=kubernetes-admin notAfter=Dec 18 21:53:28 2027 GMT 
+  /etc/kubernetes/admin.conf logs in as subject=O=kubeadm:cluster-admins, CN=kubernetes-admin notAfter=Dec 18 21:53:28 2027 GMT 
+  anonymous:
+    enabled: true
+  webhook:
+    cacheTTL: 0s
+    enabled: false
+  x509:
+    clientCAFile: /etc/kubernetes/pki/ca.crt
+  mode: AlwaysAllow
+  webhook:
+    cacheAuthorizedTTL: 0s
+    cacheUnauthorizedTTL: 0s
+    - --client-cert-auth=true
+    - --peer-client-cert-auth=true
+  +1s SILENT | etcd#0:EXITED apiserver#0:EXITED etcd#1:RUNNING apiserver#1:RUNNING
+      Unable to connect to the server: net/http: request canceled (Client.Timeout exceeded while awaiting headers)
+  +11s SILENT | apiserver#0:EXITED etcd#1:EXITED apiserver#1:RUNNING
+      Unable to connect to the server: net/http: request canceled (Client.Timeout exceeded while awaiting headers)
+  +120s SILENT | apiserver#0:EXITED etcd#1:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+      Unable to connect to the server: context deadline exceeded
+  +168s answers | apiserver#0:EXITED etcd#1:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+  +189s answers | apiserver#0:EXITED apiserver#1:RUNNING etcd#0:RUNNING
+  without login: livez 401 readyz 401; kubelet healthz ok, kubelet port without login 200
+  /root/.kube/config logs in as subject=O=kubeadm:cluster-admins, CN=kubernetes-admin notAfter=Dec 18 21:53:28 2027 GMT 
+  /home/candidate/.kube/config logs in as subject=O=kubeadm:cluster-admins, CN=kubernetes-admin notAfter=Dec 18 21:53:28 2027 GMT 
+  /etc/kubernetes/admin.conf logs in as subject=O=kubeadm:cluster-admins, CN=kubernetes-admin notAfter=Dec 18 21:53:28 2027 GMT 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[15:47:36] done

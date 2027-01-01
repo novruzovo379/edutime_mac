@@ -2,7 +2,7 @@
 """devops_lab.py : opens the lesson labs of the DevOps practice machine.
 terraform-N = AWS emulator (floci) + terminal, ansible-N = terminal + 3 servers, istio-N = k3s with Istio + terminal.
 One lesson is open at a time. The student's terminal container has the name that the practice service gives."""
-import json, os, re, shutil, subprocess, sys, threading, time
+import glob, json, os, re, shutil, subprocess, sys, threading, time
 
 TRACKS = ("terraform", "ansible", "istio", "ckslab")
 # one machine per course; "devops" = all of them together (only for tests)
@@ -203,11 +203,12 @@ openssl x509 -req -in r -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 -ext
     shutil.copy("registry.htpasswd", f"{c}/htpasswd")
     cks_up()
     for h in NODES:
-        with open("cks-images.tar", "rb") as f:
-            subprocess.run(["docker", "exec", "-i", f"lab-{h}", "ctr", "-n", "k8s.io", "images", "import", "-"], stdin=f, check=True, stdout=subprocess.DEVNULL)
+        for tar in sorted(glob.glob("cks-images*.tar")):
+            with open(tar, "rb") as f:
+                subprocess.run(["docker", "exec", "-i", f"lab-{h}", "ctr", "-n", "k8s.io", "images", "import", "-"], stdin=f, check=True, stdout=subprocess.DEVNULL)
     cks_side()
     time.sleep(3)
-    for src, dst in (("nginx:1.28.0-alpine", "web:1.28.0"), ("nginx:1.29.0-alpine", "web:1.29.0"), ("alpine:3.20.0", "alet:3.20.0"), ("alpine:ALPINE_NEW", "alet:ALPINE_NEW")):
+    for src, dst in (("nginx:1.28.0-alpine", "web:1.28.0"), ("nginx:1.29.0-alpine", "web:1.29.0"), ("alpine:3.20.0", "alet:3.20.0"), ("alpine:3.25.1", "alet:3.25.1")):
         nx("cp1", f"ctr -n k8s.io images tag docker.io/library/{src} {REG}/{dst} && ctr -n k8s.io images push --platform linux/$(dpkg --print-architecture) --hosts-dir /etc/containerd/certs.d -u edutime:Reyestr2027 {REG}/{dst} >/dev/null && ctr -n k8s.io images rm {REG}/{dst}", 120, True)
     d("exec", "-i", "lab-cp1", "sh", "-c", "cat > /root/kubeadm.yaml", inp=open("cks-kubeadm.yaml").read())
     print(nx("cp1", "kubeadm init --config /root/kubeadm.yaml --skip-phases=preflight 2>&1 | tail -15; exit ${PIPESTATUS[0]}", 400, True).stdout)

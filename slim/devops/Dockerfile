@@ -68,7 +68,7 @@ COPY k3s-images.tar /var/lib/rancher/k3s/agent/images/lab.tar
 COPY k3s.yaml /etc/rancher/k3s/config.yaml
 
 # CKS: the terminal with the tools of the exam
-FROM base AS term-cks
+FROM base AS term-ckslab
 ARG K8S=1.37.0 CILIUM=0.20.3 ISTIO=1.32.2 TRIVY=0.77.0 KUBESEC=2.15.0 LINTER=0.8.3 HADOLINT=2.20.0 COSIGN=3.1.7 GITLEAKS=8.30.1
 COPY n-cks /usr/local/bin/n
 RUN dnf -y -q install --setopt=install_weak_deps=False nmap nmap-ncat bind-utils tcpdump && dnf clean all && rm -rf /var/cache/dnf
@@ -86,12 +86,18 @@ RUN set -e; A=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/'); cd /tmp; G=h
 RUN for i in 1 2 3; do trivy image --quiet --download-db-only --db-repository mirror.gcr.io/aquasec/trivy-db:2 && break; sleep 5; done; ls -la /root/.cache/trivy/db && printf 'db:\n  skip-update: true\n  java-skip-update: true\nmisconfiguration:\n  checks-bundle-repository: ""\n' > /root/trivy.yaml && printf 'export TRIVY_SKIP_DB_UPDATE=true TRIVY_SKIP_JAVA_DB_UPDATE=true TRIVY_SKIP_CHECK_UPDATE=true TRIVY_OFFLINE_SCAN=true TRIVY_SKIP_VERSION_CHECK=true\n' >> /etc/lab-env && echo 'source /etc/lab-env' >> /root/.bashrc && rm /root/trivy.yaml
 RUN mkdir -p /root/.ssh && chmod 700 /root/.ssh && printf 'Host cp1 node1\n  User root\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n' > /root/.ssh/config && chmod 600 /root/.ssh/config
 
+# CKS: the image policy server of the lessons (github.com/flavio/kube-image-bouncer, built from its source)
+FROM golang:1.25-alpine AS bouncer
+ENV GO111MODULE=off CGO_ENABLED=0
+RUN wget -qO- https://github.com/flavio/kube-image-bouncer/archive/refs/heads/master.tar.gz | tar xz && mkdir -p /go/src/github.com/flavio && mv kube-image-bouncer-master /go/src/github.com/flavio/kube-image-bouncer && cd /go/src/github.com/flavio/kube-image-bouncer && go build -ldflags='-s -w' -o /kube-image-bouncer
+
 # CKS: a node of a real kubeadm cluster (official image of the kind project: systemd, containerd, kubelet, kubeadm) with the programs of the lessons
 FROM kindest/node:v1.37.0 AS cks-node
 ARG ETCD=3.7.5 FALCO=0.45.2 BENCH=0.17.0
 RUN set -e; printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::=--force-confold install -y -qq --no-install-recommends openssh-server sudo vim-tiny nano less jq openssl ufw docker.io vsftpd avahi-daemon cups rpcbind unattended-upgrades tcpdump python3 kmod iproute2 iptables procps lsof psmisc curl zstd >/dev/null; \
   systemctl disable vsftpd avahi-daemon avahi-daemon.socket cups cups.socket cups.path rpcbind rpcbind.socket docker docker.socket ufw 2>/dev/null || true; systemctl disable containerd-shim 2>/dev/null || true; rm -f /usr/sbin/policy-rc.d; rm -rf /var/lib/apt/lists/* /var/cache/apt; \
   systemctl enable ssh; mkdir -p /etc/systemd/system/ssh.service.d /run/sshd; printf '[Service]\nExecStartPre=\nExecStartPre=/usr/bin/ssh-keygen -A\nRestart=on-failure\nRestartSec=1\n' > /etc/systemd/system/ssh.service.d/keys.conf; rm -f /etc/ssh/ssh_host_*; printf 'PermitRootLogin prohibit-password\nPasswordAuthentication no\nPerSourcePenalties no\n' > /etc/ssh/sshd_config.d/10-lab.conf; echo "alias k=kubectl" >> /root/.bashrc; printf 'runtime-endpoint: unix:///run/containerd/containerd.sock\n' > /etc/crictl.yaml
+COPY --from=bouncer /kube-image-bouncer /usr/local/bin/kube-image-bouncer
 RUN set -e; A=$(dpkg --print-architecture); M=$(uname -m); cd /tmp; c() { curl -sfL --retry 4 -o "$1" "$2"; }; \
   c e.tgz https://github.com/etcd-io/etcd/releases/download/v$ETCD/etcd-v$ETCD-linux-$A.tar.gz; echo "$(curl -sfL https://github.com/etcd-io/etcd/releases/download/v$ETCD/SHA256SUMS | grep "linux-$A.tar.gz" | cut -d' ' -f1)  e.tgz" | sha256sum -c -; tar -xzf e.tgz --strip-components=1 -C /usr/local/bin etcd-v$ETCD-linux-$A/etcdctl; \
   c k.tgz https://github.com/aquasecurity/kube-bench/releases/download/v$BENCH/kube-bench_${BENCH}_linux_$A.tar.gz; mkdir -p /etc/kube-bench; tar -xzf k.tgz -C /etc/kube-bench; mv /etc/kube-bench/kube-bench /usr/local/bin/; \

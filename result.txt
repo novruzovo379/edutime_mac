@@ -1,0 +1,88 @@
+AlmaLinux-9-GenericCloud-ext4-latest.x86_64.qcow2: OK
+[19:14:04] downloads
+4 lessons
+/dev/vda4        39G  777M   36G   3% /
+[19:14:25] machine up
+[19:15:59] PROVISIONED
+[19:17:29] DEVOPS-READY
+/dev/vda4        39G  4.4G   33G  12% /
+edutime-devops:k3s-1.33 439MB
+edutime-devops:term 484MB
+devops_lab.py
+devops_lessons.json
+rhcsa-nm-service.sh
+rhcsa-zshrc
+task-term
+task_docker_service.py
+task_setup_scripts.py
+tasks_questions.json
+ui
+vendor-pty-v15
+cat: /work/b.pid: No such file or directory
+No errors were found on the image.
+disk bytes 4679139328 sha256 df284a7bf961724f5805f1766ab3cbac01cb8e961ee12f19ad22737b88f4896c
+archive bytes 1325085382 sha256 49929976a013dae42d5359a6388e3d4af532020b788528963c4deef7a931acc7
+[19:21:23] packed
+[19:21:23] all lessons, two machines at once
+[W][00601.410014] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[W][00601.410016] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00601.410106] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[E][00601.410108] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+service of 5075 ready after 27s
+service of 5065 ready after 28s
+[19:28:33] older processor
+[W][01031.505396] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01031.505471] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+service of 5085 ready after 24s
+== machine 1
+istio-1 lab open 0 41s 
+istio-1  1 OK  before=1 wrong=1 solution=0 (10s) after=0 (1.2s)
+istio-1  2 OK  before=1 wrong=1 solution=0 (2s) after=0 (5.8s)
+istio-1  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (3.6s)
+istio-1  4 OK  before=1 wrong=1 solution=0 (0s) after=0 (2.6s)
+istio-1  5 OK  before=1 wrong=1 solution=0 (8s) after=0 (3.2s)
+istio-1 slowest check 5.8s
+istio-2 lab open 0 36s 
+istio-2  1 OK  before=1 wrong=1 solution=0 (2s) after=0 (3.5s)
+istio-2  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (5.0s)
+istio-2  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (9.2s)
+istio-2  4 OK  before=1 wrong=1 solution=0 (1s) after=0 (17.9s)
+istio-2  5 OK  before=1 wrong=1 solution=0 (0s) after=0 (4.5s)
+istio-2  6 OK  before=1 wrong=1 solution=0 (0s) after=0 (7.2s)
+istio-2  7 OK  before=1 wrong=1 solution=0 (0s) after=0 (6.4s)
+istio-2 slowest check 17.9s
+END bad 0
+machine 1 exit 0
+== machine 2
+istio-3 lab open 0 44s 
+istio-3  1 OK  before=1 wrong=1 solution=0 (2s) after=0 (3.9s)
+istio-3  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (20.3s)
+istio-3  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (6.4s)
+istio-3  4 OK  before=1 wrong=1 solution=0 (1s) after=0 (5.1s)
+istio-3  5 OK  before=1 wrong=1 solution=0 (1s) after=0 (4.0s)
+istio-3 slowest check 20.3s
+istio-4 lab open 0 39s 
+istio-4  1 OK  before=1 wrong=1 solution=0 (3s) after=0 (3.4s)
+istio-4  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (3.5s)
+istio-4  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (4.3s)
+istio-4  4 OK  before=1 wrong=1 solution=0 (1s) after=0 (2.7s)
+istio-4  5 OK  before=1 wrong=1 solution=0 (1s) after=0 (3.5s)
+istio-4  6 OK  before=1 wrong=1 solution=0 (4s) after=0 (5.2s)
+istio-4  7 OK  before=1 wrong=1 solution=0 (1s) after=0 (13.3s)
+istio-4 slowest check 13.3s
+END bad 0
+machine 2 exit 0
+== machine 3
+istio-1 lab open 0 28s 
+istio-1  1 OK  before=1 wrong=1 solution=0 (8s) after=0 (0.8s)
+istio-1  2 OK  before=1 wrong=1 solution=0 (2s) after=0 (3.3s)
+istio-1  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (2.9s)
+istio-1  4 OK  before=1 wrong=1 solution=0 (0s) after=0 (2.4s)
+istio-1  5 OK  before=1 wrong=1 solution=0 (5s) after=0 (2.4s)
+istio-1 slowest check 3.3s
+END bad 0
+machine 3 exit 0
+archive unpacks to the same disk
+ALL TESTS PASSED
+[19:31:32] done
+UPLOADED labs/exam-tasks-istio-v1.qcow2.zst, the CDN copy matches

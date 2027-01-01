@@ -126,6 +126,7 @@ def istio_bake():
 
 NODES = {"cp1": "172.30.0.11", "node1": "172.30.0.12"}
 META = "169.254.169.254"
+GW = "172.30.0.1"
 
 
 def cks_node(h, ip):
@@ -133,7 +134,7 @@ def cks_node(h, ip):
     run = f"{DATA}/cks/run/{h}"
     v = ["-v", f"{run}/kubernetes:/etc/kubernetes", "-v", f"{run}/kubelet:/var/lib/kubelet"] + (["-v", f"{run}/etcd:/var/lib/etcd"] if h == "cp1" else [])
     d("volume", "create", "--label", "edutime.keep=1", f"cks-{h}")
-    d("run", "-d", "--name", f"lab-{h}", "--hostname", h, "--network", "lab", "--ip", ip, "--network-alias", h, "--privileged", "--cgroupns", "private", "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined",
+    d("run", "-d", "--name", f"lab-{h}", "--hostname", h, "--network", "lab", "--ip", ip, "--network-alias", h, "--add-host", f"host.docker.internal:{GW}", "--privileged", "--cgroupns", "private", "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined",
       "--tmpfs", "/run", "--tmpfs", "/tmp", "-v", "/lib/modules:/lib/modules:ro", "-v", f"cks-{h}:/var/lib/containerd", *v, "edutime-devops:cks-node")
 
 
@@ -147,8 +148,13 @@ def cks_up():
     for h, ip in NODES.items():
         cks_node(h, ip)
     for h in NODES:
-        wait(lambda: nx(h, "systemctl is-active containerd ssh").returncode == 0, 90, h)
-        nx(h, f"ip route replace {META} dev eth0")
+        try:
+            wait(lambda: nx(h, "systemctl is-active containerd ssh").returncode == 0, 90, h)
+        except LabError as e:
+            r = d("logs", "--tail", "12", f"lab-{h}", check=False)
+            raise LabError(f"{e}: {(r.stdout + r.stderr)[-900:]}")
+        # the network is closed and has no way out, but the node programs expect a default route
+        nx(h, f"ip route show default | grep -q . || ip route add default via {GW}; ip route replace {META} dev eth0")
 
 
 REG = "registry.edutime.local"

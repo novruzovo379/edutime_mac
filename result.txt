@@ -1,0 +1,27 @@
+cpu: AMD EPYC 7763 64-Core Processor                
+[21:48:24] version 3.3.40
+[21:48:27] OK   runtime 
+[21:49:46] downloaded and unpacked in 79s
+[21:49:46] OK   disk installed exam-tasks-ckslab-v1.qcow2
+[21:50:09] OK   the icon is pressed again: the page stays as it is second program ended: true
+[21:50:28] OK   open 1 42s accel=whpx
+[21:52:00] OK   lesson 1 opens and its programs answer 92s NAME    STATUS   ROLES           AGE   VERSION
+cp1     Ready    control-plane   58m   v1.37.0
+node1   Ready    worker          58m   v1.37.0
+[21:52:00] OK   a task that is not done is refused 
+[21:52:00]    5055/health 200
+[21:52:29] OK   the icon is pressed again: the page stays as it is second program ended: true
+[21:52:45] OK   open 2 38s accel=whpx
+[21:54:20] OK   lesson 1 opens and its programs answer 95s NAME    STATUS   ROLES           AGE   VERSION
+cp1     Ready    control-plane   60m   v1.37.0
+node1   Ready    worker          60m   v1.37.0
+[21:54:20] OK   a task that is not done is refused 
+[21:54:20]    5055/health 200
+[21:54:26] exam-tasks-ckslab SECONDS 42 38
+[2027-01-01T21:49:49.918Z] [Lab] QEMU started with accel=whpx (pid=6760)
+[2027-01-01T21:50:04.032Z] second-instance: the lab machine is starting or running, the page stays as it is
+[2027-01-01T21:50:28.165Z] [Lab] Lab web+env ready on port 5055 -> http://127.0.0.1:63965 (elapsed=41s, accel=whpx)
+[2027-01-01T21:52:10.053Z] [Lab] QEMU started with accel=whpx (pid=8272)
+[2027-01-01T21:52:23.901Z] second-instance: the lab machine is starting or running, the page stays as it is
+[2027-01-01T21:52:45.249Z] [Lab] Lab web+env ready on port 5055 -> http://127.0.0.1:64045 (elapsed=38s, accel=whpx)
+ALL OK

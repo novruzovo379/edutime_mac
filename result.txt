@@ -1,0 +1,55 @@
+cpu: AMD EPYC 9V74 80-Core Processor                
+disk: 19322109952
+program: 2.7.2.0
+== as published
+[16:32:31] window: https://demo.edutime.az/
+[16:32:36] window: launcher.html?mode=manager
+[16:32:36] version {"version":"3.3.38","channel":"demo","appName":"EduTime Demo","defaultSiteUrl":"https://demo.edutime.az","feedUrl":"https://cdn.edutime.az/demo","protocols":["edutime-demo","edutime-lab"]}
+[16:32:39] runtime {"ok":true,"ready":true,"source":"downloaded","version":"1.0.0","runtimeDir":"C:\\Users\\runneradmin\\AppData\\Local\\EduTime\\runtime","qemuPath":"C:\\Users\\runneradmin\\AppData\\Local\\EduTime\\run
+[16:32:39] pack {"id":"cks-exam","slug":"cks-exam-bundled-v5","overlayVersion":"slim-v3","group":"k8s-mocks","category":"mocks","title":"CKS Real Sınaq İmtahanı","desc":"Real CKS hands-on (3-node Kind klasteri · 2 Saat)","sizeLabel":"3.23 GB","url":"https://cdn.edutime.az/labs/cks-exam-slim-v3.qcow2.zst","imageFile":"cks-exam.qcow2","ramMb":6144,"cpus":4,"archiveSizeBytes":3466514689,"unpackedSizeBytes":19424739328,"practiceMode":false,"installed":true,"updateAvailable":true,"diskPath":"C:\\Users\\runneradmin\\
+[16:32:42] run 1: {"success":true,"lab":{"started":true,"engine":"qemu-whpx","accel":"whpx","sshPort":2222,"webPort":8088,"webUrl":"http://127.0.0.1:8088/","fallbackWebUrl":"http://127.0.0.1:8088/","diskPath":"C:\\Users\\runneradmin\\AppData\\Local\\EduTime\\sessions\\sess_myd7o9mx.qcow2"}}
+[16:32:44]   5s whpx CKS 3-node Kind klasteri açılır...
+[16:34:40]   122s whpx 
+[16:34:40] run 1: ready=true after 122s accel=whpx 
+[16:34:40]    8088/ 200
+[16:34:40]    5055/status?examId=cks 200
+[16:34:50] run 2: {"success":true,"lab":{"started":true,"engine":"qemu-whpx","accel":"whpx","sshPort":2222,"webPort":8088,"webUrl":"http://127.0.0.1:8088/","fallbackWebUrl":"http://127.0.0.1:8088/","diskPath":"C:\\Users\\runneradmin\\AppData\\Local\\EduTime\\sessions\\sess_myd7r08p.qcow2"}}
+[16:34:52]   5s whpx CKS 3-node Kind klasteri açılır...
+[16:36:40]   114s whpx 
+[16:36:40] run 2: ready=true after 114s accel=whpx 
+[16:36:40]    8088/ 200
+[16:36:40]    5055/status?examId=cks 200
+[16:36:47] SECONDS 122 114
+[2027-01-01T16:32:39.487Z] [Lab] Launching QEMU: examId=cks-exam slug=cks-exam-bundled-v5 ram=6144MB cpus=4 sandbox=false extraDisks=0 disk=C:\Users\runneradmin\AppData\Local\EduTime\sessions\sess_myd7o9mx.qcow2
+[2027-01-01T16:32:39.488Z] [Lab] AMD WHPX native CPU profile on Windows build 26100 (Zen 4 or newer, topoext)
+[2027-01-01T16:32:42.386Z] [Lab] QEMU started with accel=whpx (pid=668)
+[2027-01-01T16:34:40.707Z] [Lab] CKS exam ready on http://127.0.0.1:53969/ -> http://127.0.0.1:8088/ (elapsed=121s, accel=whpx)
+[2027-01-01T16:34:41.302Z] [Lab] QEMU exited: code=null signal=SIGKILL stderr=C:\Users\runneradmin\AppData\Local\EduTime\runtime\qemu-system-x86_64.exe: failed to get xsave state: No error
+[2027-01-01T16:34:47.194Z] [Lab] Launching QEMU: examId=cks-exam slug=cks-exam-bundled-v5 ram=6144MB cpus=4 sandbox=false extraDisks=0 disk=C:\Users\runneradmin\AppData\Local\EduTime\sessions\sess_myd7r08p.qcow2
+[2027-01-01T16:34:47.194Z] [Lab] AMD WHPX native CPU profile on Windows build 26100 (Zen 4 or newer, topoext)
+[2027-01-01T16:34:50.009Z] [Lab] QEMU started with accel=whpx (pid=8460)
+[2027-01-01T16:36:40.859Z] [Lab] CKS exam ready on http://127.0.0.1:54176/ -> http://127.0.0.1:8088/ (elapsed=113s, accel=whpx)
+[2027-01-01T16:36:41.351Z] [Lab] QEMU exited: code=null signal=SIGKILL stderr=C:\Users\runneradmin\AppData\Local\EduTime\runtime\qemu-system-x86_64.exe: failed to get xsave state: No error
+== writes of the session disk do not wait for the computer
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+C:\npm\cache\_npx\9749a8e2c447f557\node_modules\@electron\asar\lib\filesystem.js:187
+            throw new Error(`"${p}" was not found in this archive`);
+            ^
+
+Error: "node_modules/js-yaml/bin/js-yaml.js" was not found in this archive
+    at Filesystem.getFile (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\@electron\asar\lib\filesystem.js:187:19)
+    at Filesystem.getFile (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\@electron\asar\lib\filesystem.js:191:25)
+    at Object.extractAll (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\@electron\asar\lib\asar.js:274:33)
+    at Command.<anonymous> (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\@electron\asar\bin\asar.js:70:10)
+    at Command.listener [as _actionHandler] (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\commander\index.js:413:31)
+    at Command._parseCommand (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\commander\index.js:914:14)
+    at Command._dispatchSubcommand (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\commander\index.js:865:18)
+    at Command._parseCommand (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\commander\index.js:882:12)
+    at Command.parse (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\commander\index.js:717:10)
+    at Object.<anonymous> (C:\npm\cache\_npx\9749a8e2c447f557\node_modules\@electron\asar\bin\asar.js:78:9)
+
+Node.js v22.24.0
+changed places: 1
+[16:37:02] program ended 1
+FAILED no window

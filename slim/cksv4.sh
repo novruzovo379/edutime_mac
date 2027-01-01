@@ -17,7 +17,23 @@ appready() { curl -s -m 2 "http://127.0.0.1:5055/status?examId=cks" | python3 -c
 podsok() { vm 'docker exec cks-sim-k8s-env-1 kubectl --kubeconfig=/shared/kubeconfig get pods -A --no-headers' | awk '$1!="clever-cactus"{split($3,a,"/"); if (a[1]!=a[2] && $4!="Completed") b=1; n++} END{exit b||n<10}'; }
 profile() { vm 'systemd-analyze; systemd-analyze blame --no-pager | head -14; journalctl -b -u cks-sim-boot.service -o short-monotonic --no-pager | tail -12 | cut -c1-160; docker logs -t cks-sim-k8s-env-1 2>&1 | grep -v "level=" | tail -14 | cut -c1-170; cat /proc/uptime; docker exec cks-sim-k8s-env-1 kubectl --kubeconfig=/shared/kubeconfig get pods -A -o jsonpath="{range .items[*]}{.status.conditions[?(@.type==\"Ready\")].lastTransitionTime} {.status.containerStatuses[0].state.running.startedAt} {.metadata.name}{\"\\n\"}{end}" | sort' > $W/o/profile-$1.txt 2>&1; }
 boot() { # boot <disk> <label> <processor share>: a clean start, the way the app does it
-  Q=$3; echo "== $2, processor $3%"; mk_vm $1; start_vm; if until_ok "READY FOR THE APP" 1500 appready; then echo "$2 $3 $(el)" >> $W/o/times.txt; else bad "$2 not ready"; fi; until_ok "all Pods run" 2000 podsok; profile $2-$3; }
+  Q=$3; echo "== $2, processor $3%"; mk_vm $1; start_vm; if until_ok "READY FOR THE APP" ${RL:-300} appready; then echo "$2 $3 $(el)" >> $W/o/times.txt; else bad "$2 not ready"; diag > $W/o/diag-$2.txt 2>&1; fi; until_ok "all Pods run" 300 podsok || { bad "pods $2"; diag >> $W/o/diag-$2.txt 2>&1; }; profile $2-$3; }
+diag() { # what the machine is doing, for a step that takes too long
+  local k=$W/key p=2222; [ -n "$(ls $W/build-cks.*/pid 2>/dev/null)" ] && { k=$(ls $W/build-cks.*/key); p=2299; }
+  timeout 50 ssh -i $k -p $p -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 root@127.0.0.1 'bash -s' <<'IN'
+uptime; df -m / | tail -1; free -m | sed -n 2p; ps -eo etimes,args --sort=-etimes | grep -E 'docker exec|apt-get|dpkg|kubectl|crictl|ctr |setup.sh|fixups|cks-k8s' | grep -v grep | tail -15 | cut -c1-260
+systemctl show -p SubState cks-sim-boot.service; journalctl -b -u cks-sim-boot.service --no-pager | tail -12 | cut -c1-260
+E=cks-sim-k8s-env-1; docker ps -a --format '{{.Names}} {{.Status}}'; docker logs --tail 25 $E 2>&1 | cut -c1-260; docker exec $E docker ps -a --format '{{.Names}} {{.Status}}'
+K="timeout 15 docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=10s"; $K get nodes -o wide; $K get pods -A -o wide | grep -vE ' (Running|Completed) ' | cut -c1-200; $K get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -12 | cut -c1-300
+for n in sim-control-plane compute-0; do echo "-- kubelet $n"; docker exec $E docker exec $n journalctl -u kubelet -n 8 --no-pager | cut -c1-320; done
+docker exec $E docker exec sim-control-plane crictl ps -a | head -14 | cut -c1-200
+IN
+}
+live() { # every minute the locked output goes to its own branch, so a slow step is seen while it runs
+  local d=$W/live k=$W/lk; rm -rf $d; mkdir -p $d; cd $d; git init -q
+  while sleep 60; do mkdir -p $W/lo; cp $W/o/*.txt $W/lo/ 2>/dev/null; diag > $W/lo/diag-now.txt 2>&1; openssl rand -hex 32 > $k
+    tar -C $W/lo -cz . | openssl enc -aes-256-cbc -pbkdf2 -pass file:$k -out $d/out.enc; openssl pkeyutl -encrypt -pubin -inkey $H/result-key.pub -in $k -out $d/key.enc; date -u +%T > $d/result.txt; rm -f $k
+    git add .; git -c user.name=ci -c user.email=ci@localhost commit -qm "live ${GITHUB_SHA::7} $(date -u +%T)"; timeout 50 git push -qf "$PUSH_URL" HEAD:refs/heads/x86-slim-cksv4-live; done; }
 state() { vm 'cat > /root/state.sh' < $P/state.sh; vm 'bash /root/state.sh 2>&1' > $W/o/state-$1.txt; echo "  state $1: $(wc -l < $W/o/state-$1.txt) lines"; }
 questions() { vm true || { bad "cannot enter the machine: $1"; return; }; vm 'cat > /root/t4.sh' < $P/t4.sh; log "questions: $1 ($2)"; vm "bash /root/t4.sh $2" > $W/o/questions-$1.txt 2>&1 && echo "  $1 passed" || bad "questions $1"; grep -cE '^>>> OK' $W/o/questions-$1.txt | sed 's/^/  as expected: /'; grep -cE '^>>> BAD' $W/o/questions-$1.txt | sed 's/^/  not as expected: /'; }
 reset() { t=$(date +%s); vm "timeout 900 bash /opt/cks-simulator/pristine_reset.sh > /root/reset.log 2>&1; echo reset exit \$?"; echo "  reset took $(( $(date +%s)-t ))s"; T0=$(date +%s.%N); until_ok "nodes after reset" 300 nodes || bad reset; until_ok "all Pods run after reset" 400 podsok || { bad "pods after reset"; vm "docker exec cks-sim-k8s-env-1 kubectl --kubeconfig=/shared/kubeconfig get pods -A -o wide" | cut -c1-150; }; }
@@ -26,8 +42,8 @@ round() { # round <disk> <label>: everything a student and the grader do
 D=$W/cks-exam-slim-v5.qcow2; rm -f $W/o/times.txt $W/o/*.txt; touch $W/o/times.txt
 case $WHAT in
 old) for q in 45 400; do boot $W/cks-tools-v3.qcow2 old $q; stop_vm; done;;   # 45% of one processor: as slow as the laptop of the report
-new) log build; bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || bad build; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
-  [ $FAIL = 0 ] && for q in 400; do boot $D new $q; stop_vm; done; ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && touch $W/built;;
+new) log build; (live) >/dev/null 2>&1 & LIVE=$!; timeout -k 30 1500 bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || { bad build; diag > $W/o/diag-build.txt 2>&1; }; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
+  [ $FAIL = 0 ] && for q in 400; do boot $D new $q; stop_vm; done; ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && touch $W/built; kill $LIVE 2>/dev/null;;
 questions) [ -f $W/built ] || { echo "no disk"; exit 1; }; round $D new; [ $FAIL = 0 ] && touch $W/passed;;
 esac
 echo "seconds until the app opens the exam (disk, processor %, seconds):"; cat $W/o/times.txt

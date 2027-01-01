@@ -1,0 +1,18 @@
+name: Build the CKA disk with the corrected files
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/ckav2.sh", "slim/ckav2.enc", "slim/ckaview.js", ".github/workflows/ckav2.yml"]
+permissions:
+  contents: write
+jobs:
+  ckav2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/ckav2.sh 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "ckav2 ${GITHUB_SHA::7}"; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/x86-slim-ckav2

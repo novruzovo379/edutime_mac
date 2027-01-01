@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fix: ["plain-none", "full-none", "plain-A", "full-A", "plain-B", "full-B"]
+        fix: ["plain-C", "full-C"]
         cpu: [400]
     steps:
       - uses: actions/checkout@v4

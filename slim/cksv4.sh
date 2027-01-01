@@ -27,6 +27,7 @@ E=cks-sim-k8s-env-1; docker ps -a --format '{{.Names}} {{.Status}}'; docker logs
 K="timeout 15 docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=10s"; $K get nodes -o wide; $K get pods -A -o wide | grep -vE ' (Running|Completed) ' | cut -c1-200; $K get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -12 | cut -c1-300
 for n in sim-control-plane compute-0; do echo "-- kubelet $n"; docker exec $E docker exec $n journalctl -u kubelet -n 8 --no-pager | cut -c1-320; done
 docker exec $E docker exec sim-control-plane crictl ps -a | head -14 | cut -c1-200
+for c in kube-apiserver etcd kube-controller-manager; do for i in $(docker exec $E docker exec sim-control-plane crictl ps -a -q --name "^$c\$" | head -2); do echo "-- $c $i"; docker exec $E docker exec sim-control-plane crictl logs --tail 14 $i 2>&1 | cut -c1-330; done; done
 IN
 }
 live() { # every minute the locked output goes to its own branch, so a slow step is seen while it runs
@@ -42,7 +43,7 @@ round() { # round <disk> <label>: everything a student and the grader do
 D=$W/cks-exam-slim-v5.qcow2; rm -f $W/o/times.txt $W/o/*.txt; touch $W/o/times.txt
 case $WHAT in
 old) for q in 45 400; do boot $W/cks-tools-v3.qcow2 old $q; stop_vm; done;;   # 45% of one processor: as slow as the laptop of the report
-new) log build; (live) >/dev/null 2>&1 & LIVE=$!; timeout -k 30 1500 bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || { bad build; diag > $W/o/diag-build.txt 2>&1; }; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
+new) [ "$UPLOAD" = yes ] || export QUICK=1; log build; (live) >/dev/null 2>&1 & LIVE=$!; timeout -k 30 1500 bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || { bad build; diag > $W/o/diag-build.txt 2>&1; }; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
   [ $FAIL = 0 ] && for q in 400; do boot $D new $q; stop_vm; done; ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && touch $W/built; kill $LIVE 2>/dev/null;;
 questions) [ -f $W/built ] || { echo "no disk"; exit 1; }; round $D new; [ $FAIL = 0 ] && touch $W/passed;;
 esac

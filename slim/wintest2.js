@@ -15,7 +15,7 @@ async function main() {
   const packs = async () => { const l = await page.js('window.eduTimeAPI.listExamPacks()'); return (Array.isArray(l) ? l : l.packs || []).find((p) => p.id === exam); };
   if (exam === 'cks-exam') { // a computer with the previous disk and its add-on
     const f = path.join(images, 'cks-exam.qcow2'); fs.closeSync(fs.openSync(f, 'w')); fs.truncateSync(f, 19322109952); fs.writeFileSync(path.join(images, 'cks-exam-bundled-tools3.qcow2'), 'old');
-    check('the previous disk is recognised as old', (await packs()).updateAvailable === true);
+    for (const size of [19322109952, 19500171264]) { fs.truncateSync(f, size); const o = await packs(); check(`the earlier disk of ${size} bytes is recognised as old and stays usable`, o.updateAvailable === true && o.installed === true); }
   }
   const url = await page.js(`PACKS.find(p=>p.id==='${exam}').url`); const t = Date.now();
   await page.js(`window.__p=[];window.eduTimeAPI.onDownloadProgress(s=>window.__p.push(s));window.eduTimeAPI.startLabDownload({examId:'${exam}',url:'${url}',threads:12})`);

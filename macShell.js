@@ -9,8 +9,8 @@ const os = require('os');
 const path = require('path');
 
 const isMac = process.platform === 'darwin';
-const MIN_W = 960;
-const MIN_H = 640;
+const MIN_W = 500; // ekranın yarısına yerləşə bilsin
+const MIN_H = 400;
 const INSET = 84;               // üç düymənin tutduğu en (px)
 
 let deps = null;                // main.js-dən: isLocked, isChromeHidden, logDebug, labLauncher, ...

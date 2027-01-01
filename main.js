@@ -83,6 +83,7 @@ let isLockdownActive = false;
 let isExamChromeHidden = false;
 let isLabExamMode = false;
 let pendingLabLockdownConfig = null;
+let isLabStarting = false; // disk hazırlanır, maşının prosesi hələ yoxdur
 let isPresenting = false; // müəllim mock-u dərsdə göstərir: kilid tam qalır, yalnız ekran paylaşımı qara olmur
 let activeExitPin = '';
 let lockdownStartTime = 0;
@@ -1482,6 +1483,7 @@ ipcMain.handle('SET_EXAM_CHROME_HIDDEN', async (_event, hidden) => {
 
 ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
   isPresenting = false;
+  isLabStarting = true;
   try {
     const opts = Object.assign({
       userDataDir: app.getPath('userData'),
@@ -1527,7 +1529,15 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     pendingLabLockdownConfig = null;
     applyExamTitleBarHidden(mainWindow, false);
     return { success: false, error: err.message || 'Lab başlatma xətası' };
+  } finally {
+    isLabStarting = false;
   }
+});
+
+// Gözləmə vaxtı bitəndə səhifə bildirir: saniyə və son mərhələ jurnalda qalsın
+ipcMain.handle('NOTE_LAB_WAIT_LIMIT', async () => {
+  labLauncher.noteWaitLimit();
+  return { ok: true };
 });
 
 ipcMain.handle('STOP_LOCAL_LAB_EXAM', async (_event, options) => {
@@ -1832,8 +1842,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth: 500,
+    minHeight: 400,
     center: true,
     frame: false,               // Born with 0 OS frame, 100% immune to Windows Taskbar frame bug
     titleBarStyle: 'hidden',    // Embeds native minimize, maximize, close controls
@@ -2410,8 +2420,8 @@ function createWindow() {
           alwaysOnTop: false,
           width: 1280,
           height: 820,
-          minWidth: 960,
-          minHeight: 640,
+          minWidth: 500,
+          minHeight: 400,
           backgroundColor: '#0b0f19',
           webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
@@ -2501,6 +2511,17 @@ app.on('second-instance', (event, commandLine) => {
   if (isLockdownActive) {
     logDebug('[Lockdown] Second instance ignored: Exam lockdown is active!');
     if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.focus();
+    }
+    return;
+  }
+
+  // Maşın açılanda və ya işləyəndə səhifə yenilənsə, gözləmə itir: yalnız pəncərə önə gəlir
+  if (isLabStarting || pendingLabLockdownConfig || labLauncher.vmProcess) {
+    logDebug('second-instance: the lab machine is starting or running, the page stays as it is');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
     }
     return;

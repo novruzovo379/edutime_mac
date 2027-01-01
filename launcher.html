@@ -557,7 +557,10 @@
       sb.style.display = 'inline-block';
     }
 
-    function showLauncherDialog({ title = 'Bildiriş', message = '', confirmText = 'Tamam', cancelText = 'Ləğv et', showCancel = false, danger = false } = {}) {
+    // Açıq sual pəncərəsini cavabsız bağlayır (nəticə: null)
+    let closeLauncherDialog = () => {};
+
+    function showLauncherDialog({ title = 'Bildiriş', message = '', confirmText = 'Tamam', cancelText = 'Ləğv et', showCancel = false, danger = false, confirmFirst = false } = {}) {
       return new Promise((resolve) => {
         const modal = document.getElementById('uiDialogModal');
         const titleEl = document.getElementById('uiDialogTitle');
@@ -576,8 +579,10 @@
         confirmBtn.className = danger ? 'btn btn-danger' : 'btn btn-success';
         confirmBtn.style.flex = '0 0 auto';
         confirmBtn.style.padding = '8px 18px';
+        confirmBtn.style.order = confirmFirst ? '-1' : '';
 
         const cleanup = (val) => {
+          closeLauncherDialog = () => {};
           modal.style.display = 'none';
           cancelBtn.onclick = null;
           confirmBtn.onclick = null;
@@ -585,6 +590,7 @@
         };
         cancelBtn.onclick = () => cleanup(false);
         confirmBtn.onclick = () => cleanup(true);
+        closeLauncherDialog = () => cleanup(null);
         modal.style.display = 'flex';
       });
     }
@@ -1134,6 +1140,7 @@
       }
     }
 
+    let bootRunId = 0;
     async function launchPack(packId) {
       const normId = normalizeMockPackId(packId);
       const pack = PACKS.find(p => p.id === normId);
@@ -1148,6 +1155,7 @@
         return;
       }
       currentExamId = normId;
+      const bootRun = ++bootRunId;
       const isK8sMock = normId === 'cks-exam' || normId === 'cka-exam' || normId === 'ckad-exam';
       const isPractice = Boolean(pack ? pack.practice : (normId.startsWith('exam-tasks') || normId === 'docker'));
 
@@ -1188,7 +1196,29 @@
 
         clearInterval(vmReadyPollInt);
         const expectedPorts = isK8sMock ? [5055, 8088] : (isPractice ? [5055] : [9095, 8088]);
-        const MAX_WAIT_SEC = isPractice ? 150 : (isK8sMock ? 240 : 180);
+        // Maşın işlədiyi müddətdə proqram onu söndürmür: vaxt bitəndə yalnız soruşur, gözləmə arxada davam edir
+        const MAX_WAIT_SEC = isPractice ? 150 : (isK8sMock ? 900 : 180);
+        const ASK_AGAIN_SEC = 300;
+        // "Yenidən cəhd" açılışı sıfırdan başladır, Kubernetes sınaqlarında ona görə gec görünür
+        const RETRY_BUTTON_SEC = isK8sMock ? 300 : 70;
+        let askAtSec = MAX_WAIT_SEC;
+        let asking = false;
+        const askToKeepWaiting = async (sec) => {
+          asking = true;
+          window.eduTimeAPI.noteLabWaitLimit?.().catch(() => {});
+          const keep = await showLauncherDialog({
+            title: 'Sınaq hələ açılır',
+            message: `${Math.round(sec / 60)} dəqiqə keçib, maşın hələ hazırlanır. Gözləsəniz, hazır olan kimi özü açılacaq. Yenidən cəhd etsəniz, açılış sıfırdan başlayacaq.`,
+            confirmText: 'Gözləməyə davam et',
+            cancelText: 'Yenidən cəhd et',
+            showCancel: true,
+            confirmFirst: true
+          });
+          asking = false;
+          if (keep === null || bootRun !== bootRunId) return;
+          if (keep) askAtSec = Math.floor((Date.now() - examStartedAtMs) / 1000) + ASK_AGAIN_SEC;
+          else await retryCurrentPack();
+        };
         let pollInFlight = false;
         vmReadyPollInt = setInterval(async () => {
           if (pollInFlight) return;
@@ -1196,17 +1226,19 @@
           try {
             const sec = Math.floor((Date.now() - examStartedAtMs) / 1000);
             const probe = await window.eduTimeAPI.checkLabWebReady({ ports: expectedPorts, examId: normId });
+            if (bootRun !== bootRunId) return; // bu açılış artıq dayandırılıb
             if (probe && probe.statusText) {
               document.getElementById('vmBootElapsed').textContent = `${probe.statusText} (${sec}s)`;
             } else {
               document.getElementById('vmBootElapsed').textContent = `QEMU (${res.lab?.accel || 'qemu'}) · Gözlənilir: ${sec}s`;
             }
 
-            if (sec >= 70 && retryBtn) {
+            if (sec >= RETRY_BUTTON_SEC && retryBtn) {
               retryBtn.style.display = 'inline-flex';
             }
 
             if (probe && probe.crashed) {
+              closeLauncherDialog();
               clearInterval(vmReadyPollInt);
               vmReadyPollInt = null;
               const doRetry = await showLauncherDialog({
@@ -1224,26 +1256,12 @@
               }
               return;
             }
-            if (sec >= MAX_WAIT_SEC && !(probe && probe.ready)) {
-              clearInterval(vmReadyPollInt);
-              vmReadyPollInt = null;
-              const phaseTxt = probe?.phase ? ` (${probe.phase}, vm1=${Boolean(probe.vm1Ready)}, vm2=${Boolean(probe.vm2Ready)})` : '';
-              const doRetry = await showLauncherDialog({
-                title: 'Başlatma Vaxtı Bitdi',
-                message: `Virtual maşın ${MAX_WAIT_SEC} saniyə ərzində hazır olmadı${phaseTxt}. Yenidən cəhd etmək istəyirsiniz?`,
-                confirmText: 'Yenidən Cəhd Et',
-                cancelText: 'Bağla',
-                showCancel: true,
-                danger: true
-              });
-              if (doRetry) {
-                await retryCurrentPack();
-              } else {
-                await finishExamAndUnlock(true);
-              }
+            if (sec >= askAtSec && !asking && !(probe && probe.ready)) {
+              askToKeepWaiting(sec);
               return;
             }
             if (probe && probe.ready && probe.url) {
+              closeLauncherDialog();
               clearInterval(vmReadyPollInt);
               vmReadyPollInt = null;
               let finalUrl = probe.url;
@@ -1297,6 +1315,8 @@
     async function finishExamAndUnlock(forced = false, opts = {}) {
       if (isFinishingExam) return;
       isFinishingExam = true;
+      bootRunId += 1;
+      closeLauncherDialog();
       try {
         stopBootPhrases();
         clearInterval(vmReadyPollInt);

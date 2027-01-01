@@ -83,6 +83,7 @@ const api = {
   verifyProctoringFrames: (payload) => ipcRenderer.invoke('AI_VERIFY_PROCTORING', payload || {}),
   monitorProctorFrame: (payload) => ipcRenderer.invoke('MONITOR_PROCTOR_FRAME', payload || {}),
   checkLabWebReady: (options) => ipcRenderer.invoke('CHECK_LAB_WEB_READY', options || {}),
+  noteLabWaitLimit: () => ipcRenderer.invoke('NOTE_LAB_WAIT_LIMIT'),
   wipeLabArtifacts: () => ipcRenderer.invoke('WIPE_LAB_ARTIFACTS'),
   startLocalLabExam: (options) => ipcRenderer.invoke('START_LOCAL_LAB_EXAM', options || {}),
   stopLocalLabExam: (options) => ipcRenderer.invoke('STOP_LOCAL_LAB_EXAM', options || {}),

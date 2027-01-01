@@ -2834,6 +2834,8 @@ foreach ($p in $procs) {
       this.vmType = 'whpx-bundle';
       this.status = 'running';
       this.vmStartedAt = Date.now();
+      this._bootReady = false;
+      this._bootPhase = '';
       this.lastAccel = process.env.RHCSA_QEMU_ACCEL || (isMac ? 'hvf' : 'whpx');
       this._lastLoggedEnvSig = '';
       this._log(`Launching WHPX bundle supervisor: examId=${examId} bundle=${baseDiskPath} sess=${sessDir}`);
@@ -2910,6 +2912,8 @@ foreach ($p in $procs) {
     this.vmType = 'qemu';
     this.status = 'running';
     this.vmStartedAt = Date.now();
+    this._bootReady = false;
+    this._bootPhase = '';
     this._lastLoggedEnvSig = '';
     const guestArch = meta.guestArch === 'arm64' ? 'arm64' : 'x86_64';
     const launchQemuPath = guestArch === 'arm64'
@@ -3008,6 +3012,8 @@ foreach ($p in $procs) {
       this.vmProcess = null;
       this._closeSanitizerProxy();
       this.vmStartedAt = Date.now();
+      this._bootReady = false;
+      this._bootPhase = '';
       const child = await this._spawnQemu(plan.qemuPath, plan.bootDiskPath, plan.ramMb, plan.cpus, 'tcg', plan.extraDisks);
       if (this._qemuBootPlan !== plan || this._stoppingPromise) {
         child.kill('SIGKILL');
@@ -4997,6 +5003,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
           if (this._qemuBootPlan) this._qemuBootPlan.ready = true;
           const proxiedUrl = await this._ensureSanitizerProxy(8088);
           const finalUrl = proxiedUrl.endsWith('/') ? proxiedUrl : `${proxiedUrl}/`;
+          this._bootReady = true;
           this._log(`${shortK8s.toUpperCase()} exam ready on ${finalUrl} -> http://127.0.0.1:8088/ (elapsed=${sec}s, accel=${this.lastAccel})`);
           return resolve({
             ready: true,
@@ -5008,12 +5015,14 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
             uptimeSec: sec
           });
         }
+        const statusText = agentReady
+          ? 'Facilitator UI gözlənilir...'
+          : (shortK8s === 'ckad' ? 'CKAD K3s klasteri açılır...' : `${shortK8s.toUpperCase()} 3-node Kind klasteri açılır...`);
+        this._bootPhase = `${statusText} [agent=${statusRes.status || 'no answer'}, page=${webRes.status || 'no answer'}]`;
         return resolve({
           ready: false,
           crashed: false,
-          statusText: agentReady
-            ? 'Facilitator UI gözlənilir...'
-            : (shortK8s === 'ckad' ? 'CKAD K3s klasteri açılır...' : `${shortK8s.toUpperCase()} 3-node Kind klasteri açılır...`),
+          statusText,
           accel: this.lastAccel,
           activeBaseSlug: this.activeBaseSlug || '',
           uptimeSec: sec,
@@ -5031,6 +5040,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
             finalUrl = await this._ensureSanitizerProxy(port);
           }
           const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
+          this._bootReady = true;
           this._log(`Lab web+env ready on port ${port} -> ${finalUrl} (elapsed=${sec}s, accel=${this.lastAccel})`);
           return resolve({
             ready: true,
@@ -5045,6 +5055,7 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
       }
       const statusHit = results.find((r) => r.statusText && (r.statusText.includes('hazırlanır') || r.statusText.includes('bərpa') || r.statusText.includes('açılır')))
         || results.find((r) => r.statusText);
+      this._bootPhase = statusHit ? statusHit.statusText : '';
       resolve({
         ready: false,
         crashed: false,
@@ -5109,10 +5120,21 @@ window.__EDUTIME_RHCSA_PATCH_V3__ = true;
     return { wipedCount: targets.size + dirTargets.size };
   }
 
+  _bootNote() {
+    const sec = this.vmStartedAt ? Math.floor((Date.now() - this.vmStartedAt) / 1000) : 0;
+    return `elapsed=${sec}s, phase=${this._bootPhase || 'machine is starting'}, accel=${this.lastAccel || '?'}`;
+  }
+
+  // Gözləmə vaxtı bitib, maşın isə işləməyə davam edir
+  noteWaitLimit() {
+    if (this.vmProcess && !this._bootReady) this._log(`${this.activeExamId || this.activeBaseSlug} wait limit reached, not ready yet (${this._bootNote()})`);
+  }
+
   async stopLab(options = {}) {
     if (this._stoppingPromise) {
       return this._stoppingPromise;
     }
+    if (this.vmProcess && !this._bootReady) this._log(`${this.activeExamId || this.activeBaseSlug} stopped before it was ready (${this._bootNote()})`);
     const bootRetry = this._qemuBootPlan?.restartPromise;
     this._qemuBootPlan = null;
     this._stoppingPromise = (async () => {

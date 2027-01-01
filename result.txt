@@ -1,0 +1,26 @@
+crw-rw---- 1 root kvm 10, 232 Jan  1 16:30 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[16:32:34] download disk
+== v2, processor 400%
+  READY FOR THE APP 27s
+  all Pods run 100s
+  node_keys
+  # The cluster went back to an earlier state. These keep watching from the later one and would use the addresses of
+  # Pods that are gone (question 9 answered with an endless redirect), so they start again.
+  api_up
+  for n in sim-control-plane sim-worker compute-0; do
+    docker exec -i "$ENV_CT" docker exec -i "$n" sh -s <<'IN' &
+  done
+  wait
+  ;;
+>>> reset ended with 0 after 24 s
+>>> every Pod runs 94 s after the reset
+  wrong addresses: 0
+>>> the page opens after 3 s: 200 1
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[16:37:36] done

@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fix: ["q1", "q1fix"]
-        cpu: [120, 45]
+        fix: ["webhook", "anon", "etcd", "restart"]
+        cpu: [400]
     steps:
       - uses: actions/checkout@v4
       - run: sudo -E bash slim/cksq.sh ${{ matrix.fix }} ${{ matrix.cpu }} 2>&1 | tee result.txt

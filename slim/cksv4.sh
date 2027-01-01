@@ -45,6 +45,9 @@ case $WHAT in
 old) for q in 45 400; do boot $W/cks-tools-v3.qcow2 old $q; stop_vm; done;;   # 45% of one processor: as slow as the laptop of the report
 new) [ "$UPLOAD" = yes ] || export QUICK=1; log build; (live) >/dev/null 2>&1 & LIVE=$!; timeout -k 30 1500 bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || { bad build; diag > $W/o/diag-build.txt 2>&1; }; grep -E '^\[|STOPPED|not |golden' $W/o/build.txt | cut -c1-200
   [ $FAIL = 0 ] && for q in 400; do boot $D new $q; stop_vm; done; ls -l $D $D.zst | awk '{print $5,$9}'; sha256sum $D.zst; [ $FAIL = 0 ] && touch $W/built; kill $LIVE 2>/dev/null;;
+boots*) export QUICK=1; log build; timeout -k 30 1500 bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || bad build; grep -E '^\[|STOPPED|not ' $W/o/build.txt | cut -c1-200
+  # the same disk again and again: does the cluster come up every time, also on a slow computer?
+  [ $FAIL = 0 ] && for i in 1 2 3 4 5 6 7 8; do q=400; [ $((i % 4)) = 0 ] && q=130; RL=170; boot $D run$i $q; stop_vm; done;;
 questions) [ -f $W/built ] || { echo "no disk"; exit 1; }; round $D new; [ $FAIL = 0 ] && touch $W/passed;;
 esac
 echo "seconds until the app opens the exam (disk, processor %, seconds):"; cat $W/o/times.txt

@@ -1,0 +1,97 @@
+
+Name                      : AMD EPYC 9V45 96-Core Processor                
+NumberOfLogicalProcessors : 4
+
+QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4)
+== first start (whpx,kernel-irqchip=off)
+running: True
+[info status]
+(qemu) iininfinfoinfo info sinfo stinfo stainfo statinfo statuinfo status
+VM status: running
+(qemu) 
+[info migrate -a]
+(qemu) iininfinfoinfo info minfo miinfo miginfo migrinfo migrainfo migratinfo migrateinfo migrate info migrate -info migrate -a
+Outgoing migration blocked:
+  State blocked due to missing dirty memory tracking support,And some system register/state save-restore 
+Globals:
+  store-global-state: on
+  only-migratable: off
+  send-configuration: on
+  send-section-footer: on
+  send-switchover-start: on
+  clear-bitmap-shift: 18
+(qemu) 
+[savevm ready]
+(qemu) ssasavsavesavevsavevmsavevm savevm rsavevm resavevm reasavevm readsavevm ready
+Error: State blocked due to missing dirty memory tracking support,And some system register/state save-restore 
+(qemu) 
+[info snapshots]
+(qemu) iininfinfoinfo info sinfo sninfo snainfo snapinfo snapsinfo snapshinfo snapshoinfo snapshotinfo snapshots
+There is no snapshot available.
+(qemu) 
+FPR6=0000000000000000 0000 FPR7=0000000000000000 0000
+XMM00=0000000000000000 0000000000000000 XMM01=0000000000000000 0000000000000000
+XMM02=0000000000000000 0000000000000000 XMM03=0000000000000000 0000000000000000
+XMM04=0000000000000000 0000000000000000 XMM05=0000000000000000 0000000000000000
+XMM06=0000000000000000 0000000000000000 XMM07=0000000000000000 0000000000000000
+(qemu) 
+[loadvm ready]
+(qemu) lloloaloadloadvloadvmloadvm loadvm rloadvm reloadvm realoadvm readloadvm ready
+Error: Snapshot 'ready' does not exist in one or more devices
+(qemu) 
+[info status]
+(qemu) iininfinfoinfo info sinfo stinfo stainfo statinfo statuinfo status
+VM status: paused (restore-vm)
+(qemu) 
+== continue in a new process (whpx,kernel-irqchip=off)
+running: False
+C:\probe\rt\qemu-system-x86_64.exe: Snapshot 'ready' does not exist in one or more devices
+[info status] monitor does not answer: Exception calling ".ctor" with "2" argument(s): "No connection could be made because the target machine actively refused it. [::ffff:127.0.0.1]:4444"
+[info registers] monitor does not answer: Exception calling ".ctor" with "2" argument(s): "No connection could be made because the target machine actively refused it. [::ffff:127.0.0.1]:4444"
+C:\probe\rt\qemu-system-x86_64.exe: Snapshot 'ready' does not exist in one or more devices
+== first start (whpx)
+running: True
+[info status]
+(qemu) iininfinfoinfo info sinfo stinfo stainfo statinfo statuinfo status
+VM status: running
+(qemu) 
+[info migrate -a]
+(qemu) iininfinfoinfo info minfo miinfo miginfo migrinfo migrainfo migratinfo migrateinfo migrate info migrate -info migrate -a
+Outgoing migration blocked:
+  State blocked due to missing dirty memory tracking support,And some system register/state save-restore 
+Globals:
+  store-global-state: on
+  only-migratable: off
+  send-configuration: on
+  send-section-footer: on
+  send-switchover-start: on
+  clear-bitmap-shift: 18
+(qemu) 
+[savevm ready]
+(qemu) ssasavsavesavevsavevmsavevm savevm rsavevm resavevm reasavevm readsavevm ready
+Error: State blocked due to missing dirty memory tracking support,And some system register/state save-restore 
+(qemu) 
+[info snapshots]
+(qemu) iininfinfoinfo info sinfo sninfo snainfo snapinfo snapsinfo snapshinfo snapshoinfo snapshotinfo snapshots
+There is no snapshot available.
+(qemu) 
+FPR6=0000000000000000 0000 FPR7=0000000000000000 0000
+XMM00=0000000000000000 0000000000000000 XMM01=0000000000000000 0000000000000000
+XMM02=0000000000000000 0000000000000000 XMM03=0000000000000000 0000000000000000
+XMM04=0000000000000000 0000000000000000 XMM05=0000000000000000 0000000000000000
+XMM06=0000000000000000 0000000000000000 XMM07=0000000000000000 0000000000000000
+(qemu) 
+[loadvm ready]
+(qemu) lloloaloadloadvloadvmloadvm loadvm rloadvm reloadvm realoadvm readloadvm ready
+Error: Snapshot 'ready' does not exist in one or more devices
+(qemu) 
+[info status]
+(qemu) iininfinfoinfo info sinfo stinfo stainfo statinfo statuinfo status
+VM status: paused (restore-vm)
+(qemu) 
+== continue in a new process (whpx)
+running: False
+C:\probe\rt\qemu-system-x86_64.exe: Snapshot 'ready' does not exist in one or more devices
+[info status] monitor does not answer: Exception calling ".ctor" with "2" argument(s): "No connection could be made because the target machine actively refused it. [::ffff:127.0.0.1]:4444"
+[info registers] monitor does not answer: Exception calling ".ctor" with "2" argument(s): "No connection could be made because the target machine actively refused it. [::ffff:127.0.0.1]:4444"
+C:\probe\rt\qemu-system-x86_64.exe: Snapshot 'ready' does not exist in one or more devices

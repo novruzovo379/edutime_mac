@@ -13,9 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { exam: cks-exam, runs: 3 }
-          - { exam: cka-exam, runs: 1 }
-          - { exam: ckad-exam, runs: 1 }
+          - { exam: ckad-exam, runs: 1, tag: "-a" }
+          - { exam: ckad-exam, runs: 2, tag: "-b" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,4 +26,4 @@ jobs:
         run: |
           d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .
           git -c user.name=ci -c user.email=ci@localhost commit -qm "wintest2 ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-win-${{ matrix.exam }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-win-${{ matrix.exam }}${{ matrix.tag }}

@@ -11,7 +11,7 @@ const find = () => [os.tmpdir(), '/tmp', path.join(os.homedir(), 'Library/Logs')
 const journal = () => [...new Set(find())].map((f) => `== ${path.basename(f)}\n` + fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/token|cookie/i.test(l)).slice(-40).map((l) => l.slice(0, 260)).join('\n')).join('\n');
 async function main() {
   const child = spawn(exe, ['--remote-debugging-port=9222'], { stdio: ['ignore', fs.openSync('app.txt', 'w'), fs.openSync('app.txt', 'a')] }); let gone = null; child.on('exit', (c, s) => { gone = `${c}/${s}`; });
-  let page = await Page.open(9222); await sleep(12000); check('the app stays open', gone === null, String(gone)); screen('start'); look('processes', '/bin/sh', ['-c', 'ps -axo pid,stat,pcpu,args | grep -i edutime | grep -v grep | cut -c1-150']);
+  let page; await sleep(20000); page = await Page.open(9222); /* the first seconds show a splash window that closes again */ check('the app stays open', gone === null, String(gone)); screen('start'); look('processes', '/bin/sh', ['-c', 'ps -axo pid,stat,pcpu,args | grep -i edutime | grep -v grep | cut -c1-150']);
   look('pages', '/usr/bin/curl', ['-s', '-m', '10', 'http://127.0.0.1:9222/json']);
   log('site page:', await soon(page.js('location.href + " | " + document.title'), 'site page')); await soon(shot(page, 'site.png'), 'site picture').catch((e) => log(e.message));
   await soon(page.js("window.eduTimeAPI.openLauncher({directLauncher:true,mode:'manager'}).then(()=>1)"), 'open the launcher', 30000).catch((e) => log(e.message)); await sleep(6000); page = await Page.open(9222);

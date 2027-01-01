@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [ioold, ionew]
+        what: [new]
     env:
       PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
     steps:

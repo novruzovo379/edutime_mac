@@ -1,0 +1,31 @@
+[19:55:29] images
+edutime-devops:cks-node 1.84GB
+edutime-devops:term 3.16GB
+registry:3 54.9MB
+ghcr.io/github/gh-aw-firewall/squid:latest 57.3MB
+ghcr.io/github/gh-aw-firewall/agent:latest 1.04GB
+ghcr.io/github/gh-aw-firewall/api-proxy:latest 376MB
+ghcr.io/github/gh-aw-mcpg:latest 187MB
+ghcr.io/dependabot/dependabot-updater-core:latest 846MB
+ghcr.io/github/github-mcp-server:latest 51.1MB
+public.ecr.aws/aws-ec2/amazon-ec2-metadata-mock:v1.13.0 13.8MB
+[19:57:45] bake
+184M	/var/lib/edutime/cks/golden
+4.0K	/var/lib/edutime/cks/run
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          10        0         7.606GB   7.606GB (100%)
+Containers      0         0         0B        0B
+Local Volumes   2         0         6.734GB   6.734GB (100%)
+Build Cache     24        0         236.7MB   236.7MB
+{"ok": true, "mode": "local-vm", "track": "ckslab", "k8sReady": false, "httpPort": 5055, "wsPort": 5056, "wsListening": true, "warmReady": false}
+
+ckslab-6 lab open 0 65s 
+ckslab-6  1 OK  before=1 wrong=1 solution=0 (0s) after=0 (0.2s)
+ckslab-6  2 OK  before=1 wrong=1 solution=0 (47s) after=0 (0.4s)
+ckslab-6  3 OK  before=1 wrong=1 solution=0 (0s) after=0 (0.4s)
+ckslab-6  4 OK  before=1 wrong=1 solution=0 (42s) after=0 (0.5s)
+ckslab-6  5 OK  before=1 wrong=1 solution=0 (0s) after=0 (0.3s)
+ckslab-6 slowest check 0.5s
+END bad 0
+ALL TESTS PASSED
+[20:02:46] done

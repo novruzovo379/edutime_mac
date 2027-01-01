@@ -1,0 +1,140 @@
+AlmaLinux-9-GenericCloud-ext4-latest.x86_64.qcow2: OK
+[20:47:53] downloads
+12 lessons
+/dev/vda4        39G  777M   36G   3% /
+[20:48:13] machine up
+[20:49:45] PROVISIONED
+[20:55:19] DEVOPS-READY
+/dev/vda4        39G   14G   24G  36% /
+edutime-devops:cks-node 1.98GB
+edutime-devops:term 3.17GB
+registry:3 54.9MB
+public.ecr.aws/aws-ec2/amazon-ec2-metadata-mock:v1.13.0 13.8MB
+devops_lab.py
+devops_lessons.json
+rhcsa-nm-service.sh
+rhcsa-zshrc
+task-term
+task_docker_service.py
+task_setup_scripts.py
+tasks_questions.json
+ui
+vendor-pty-v15
+cat: /work/b.pid: No such file or directory
+No errors were found on the image.
+disk bytes 14041939968 sha256 33236212b45436219df107e220460072640371853ce4c9468e59ad04fb759f1e
+archive bytes 3310621380 sha256 ab2b4e18d88b41fb2d06c053b77af3be8f3a3c6f09efd625f783eec248642efe
+[21:07:52] packed
+[21:07:52] all lessons, two machines at once
+[W][01437.937903] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01437.937979] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][01437.941739] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01437.941813] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+service of 5075 ready after 28s
+service of 5065 ready after 29s
+[21:38:05] older processor
+[W][03250.780344] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][03250.780426] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+service of 5085 ready after 24s
+== machine 1
+ckslab-1 lab open 0 71s 
+ckslab-1  1 OK  before=1 wrong=1 solution=0 (2s) after=0 (0.9s)
+ckslab-1  2 OK  before=1 wrong=1 solution=0 (3s) after=0 (0.6s)
+ckslab-1  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (2.0s)
+ckslab-1  4 OK  before=1 wrong=1 solution=0 (2s) after=0 (2.0s)
+ckslab-1  5 OK  before=1 wrong=1 solution=0 (2s) after=0 (1.9s)
+ckslab-1 slowest check 2.0s
+ckslab-2 lab open 0 132s 
+ckslab-2  1 OK  before=1 wrong=1 solution=0 (26s) after=0 (1.0s)
+ckslab-2  2 OK  before=1 wrong=1 solution=0 (54s) after=0 (1.3s)
+ckslab-2  3 OK  before=1 wrong=1 solution=0 (53s) after=0 (2.1s)
+ckslab-2  4 OK  before=1 wrong=1 solution=0 (5s) after=0 (1.1s)
+ckslab-2  5 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.7s)
+ckslab-2 slowest check 2.1s
+ckslab-3 lab open 0 70s 
+ckslab-3  1 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.1s)
+ckslab-3  2 OK  before=1 wrong=1 solution=0 (75s) after=0 (2.2s)
+ckslab-3  3 OK  before=1 wrong=1 solution=0 (2s) after=0 (1.2s)
+ckslab-3  4 OK  before=1 wrong=1 solution=0 (18s) after=0 (1.1s)
+ckslab-3  5 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.2s)
+ckslab-3 slowest check 2.2s
+ckslab-4 lab open 0 65s 
+ckslab-4  1 OK  before=1 wrong=1 solution=0 (2s) after=0 (1.5s)
+ckslab-4  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (5.0s)
+ckslab-4  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (8.3s)
+ckslab-4  4 OK  before=1 wrong=1 solution=0 (1s) after=0 (2.4s)
+ckslab-4 slowest check 8.3s
+ckslab-5 lab open 0 47s 
+ckslab-5  1 OK  before=1 wrong=1 solution=0 (4s) after=0 (1.1s)
+ckslab-5  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.9s)
+ckslab-5  3 OK  before=1 wrong=1 solution=0 (6s) after=0 (8.4s)
+ckslab-5  4 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.8s)
+ckslab-5  5 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.7s)
+ckslab-5 slowest check 8.4s
+ckslab-6 lab open 0 55s 
+ckslab-6  1 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.9s)
+ckslab-6  2 OK  before=1 wrong=1 solution=0 (54s) after=0 (2.0s)
+ckslab-6  3 OK  before=1 wrong=1 solution=0 (2s) after=0 (1.4s)
+ckslab-6  4 OK  before=1 wrong=1 solution=0 (50s) after=0 (2.5s)
+ckslab-6  5 OK  before=1 wrong=1 solution=0 (2s) after=0 (1.3s)
+ckslab-6 slowest check 2.5s
+END bad 0
+machine 1 exit 0
+== machine 2
+ckslab-7 lab open 0 75s 
+ckslab-7  1 OK  before=1 wrong=1 solution=0 (4s) after=0 (1.5s)
+ckslab-7  2 OK  before=1 wrong=1 solution=0 (4s) after=0 (1.2s)
+ckslab-7  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.0s)
+ckslab-7  4 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.3s)
+ckslab-7  5 OK  before=1 wrong=98 solution=0 (1s) after=0 (9.0s)
+ckslab-7  6 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.9s)
+ckslab-7 slowest check 9.0s
+ckslab-8 lab open 0 63s 
+ckslab-8  1 OK  before=1 wrong=1 solution=0 (13s) after=0 (0.8s)
+ckslab-8  2 OK  before=1 wrong=1 solution=0 (26s) after=0 (10.8s)
+ckslab-8  3 OK  before=1 wrong=1 solution=0 (3s) after=0 (1.3s)
+ckslab-8  4 OK  before=1 wrong=1 solution=0 (11s) after=0 (1.8s)
+ckslab-8 slowest check 10.8s
+ckslab-9 lab open 0 53s 
+ckslab-9  1 OK  before=1 wrong=1 solution=0 (5s) after=0 (2.2s)
+ckslab-9  2 OK  before=1 wrong=1 solution=0 (5s) after=0 (2.1s)
+ckslab-9  3 OK  before=1 wrong=1 solution=0 (2s) after=0 (3.1s)
+ckslab-9  4 OK  before=1 wrong=1 solution=0 (21s) after=0 (4.0s)
+ckslab-9 slowest check 4.0s
+ckslab-10 lab open 0 56s 
+ckslab-10  1 OK  before=1 wrong=1 solution=0 (3s) after=0 (0.8s)
+ckslab-10  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.0s)
+ckslab-10  3 OK  before=1 wrong=1 solution=0 (3s) after=0 (1.6s)
+ckslab-10  4 OK  before=1 wrong=1 solution=0 (14s) after=0 (7.0s)
+ckslab-10  5 OK  before=1 wrong=1 solution=0 (9s) after=0 (0.6s)
+ckslab-10  6 OK  before=1 wrong=10 solution=0 (8s) after=0 (4.8s)
+ckslab-10 slowest check 7.0s
+ckslab-11 lab open 0 131s 
+ckslab-11  1 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.6s)
+ckslab-11  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (1.2s)
+ckslab-11  3 OK  before=1 wrong=1 solution=0 (2s) after=0 (1.2s)
+ckslab-11  4 OK  before=1 wrong=1 solution=0 (52s) after=0 (4.6s)
+ckslab-11 slowest check 4.6s
+ckslab-12 lab open 0 68s 
+ckslab-12  1 OK  before=1 wrong=1 solution=0 (5s) after=0 (6.1s)
+ckslab-12  2 OK  before=1 wrong=1 solution=0 (4s) after=0 (4.5s)
+ckslab-12  3 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.8s)
+ckslab-12  4 OK  before=1 wrong=1 solution=0 (4s) after=0 (10.9s)
+ckslab-12  5 OK  before=1 wrong=1 solution=0 (1s) after=0 (9.0s)
+ckslab-12 slowest check 10.9s
+END bad 0
+machine 2 exit 0
+== machine 3
+ckslab-1 lab open 0 35s 
+ckslab-1  1 OK  before=1 wrong=1 solution=0 (0s) after=0 (0.2s)
+ckslab-1  2 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.2s)
+ckslab-1  3 OK  before=1 wrong=1 solution=0 (0s) after=0 (0.5s)
+ckslab-1  4 OK  before=1 wrong=1 solution=0 (0s) after=0 (0.5s)
+ckslab-1  5 OK  before=1 wrong=1 solution=0 (1s) after=0 (0.5s)
+ckslab-1 slowest check 0.5s
+END bad 0
+machine 3 exit 0
+archive unpacks to the same disk
+ALL TESTS PASSED
+[21:40:16] done
+UPLOADED labs/exam-tasks-ckslab-v1.qcow2.zst, the CDN copy matches

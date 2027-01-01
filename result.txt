@@ -1,0 +1,22 @@
+== new, processor 400%
+  READY FOR THE APP 22s
+  all Pods run 96s
+  state new-start: 2307 lines
+[20:23:24] questions: new-first (full)
+  new-first passed
+  as expected: 41
+  not as expected: 0
+reset exit 0
+  reset took 20s
+  nodes after reset 0s
+  all Pods run after reset 15s
+  state new-reset: 2334 lines
+[20:27:20] questions: new-after-reset (full)
+  new-after-reset passed
+  as expected: 41
+  not as expected: 0
+cat: /work/pid: No such file or directory
+seconds until the app opens the exam (disk, processor %, seconds):
+new 400 22
+ALL TESTS PASSED
+[20:30:45] done

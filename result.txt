@@ -1,0 +1,21 @@
+cpu: AMD EPYC 7763 64-Core Processor                
+[16:22:13] version 3.3.38
+[16:22:17] OK   runtime 
+[16:24:19] downloaded and unpacked in 122s
+[16:24:19] OK   disk installed ckad-exam.qcow2
+[16:26:12] OK   the icon is pressed again: the page stays as it is second program ended: true
+[16:27:31] OK   open 1 192s accel=whpx
+[16:27:31]    8088/ 200
+[16:27:31]    5055/status 200
+[16:28:01] OK   the icon is pressed again: the page stays as it is second program ended: true
+[16:29:02] OK   open 2 85s accel=whpx
+[16:29:02]    8088/ 200
+[16:29:02]    5055/status 200
+[16:29:09] ckad-exam SECONDS 192 85
+[2027-01-01T16:26:04.258Z] [Lab] QEMU started with accel=whpx (pid=2648)
+[2027-01-01T16:26:06.835Z] second-instance: the lab machine is starting or running, the page stays as it is
+[2027-01-01T16:27:31.308Z] [Lab] CKAD exam ready on http://127.0.0.1:61103/ -> http://127.0.0.1:8088/ (elapsed=89s, accel=whpx)
+[2027-01-01T16:27:41.130Z] [Lab] QEMU started with accel=whpx (pid=7084)
+[2027-01-01T16:27:56.351Z] second-instance: the lab machine is starting or running, the page stays as it is
+[2027-01-01T16:29:02.754Z] [Lab] CKAD exam ready on http://127.0.0.1:61256/ -> http://127.0.0.1:8088/ (elapsed=84s, accel=whpx)
+ALL OK

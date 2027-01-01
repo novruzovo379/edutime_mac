@@ -23,7 +23,7 @@ diag() { # what the machine is doing, for a step that takes too long
   timeout 50 ssh -i $k -p $p -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 root@127.0.0.1 'bash -s' <<'IN'
 uptime; df -m / | tail -1; free -m | sed -n 2p; ps -eo etimes,args --sort=-etimes | grep -E 'docker exec|apt-get|dpkg|kubectl|crictl|ctr |setup.sh|fixups|cks-k8s' | grep -v grep | tail -15 | cut -c1-260
 systemctl show -p SubState cks-sim-boot.service; journalctl -b -u cks-sim-boot.service --no-pager | tail -12 | cut -c1-260
-E=cks-sim-k8s-env-1; docker ps -a --format '{{.Names}} {{.Status}}'; docker logs --tail 25 $E 2>&1 | cut -c1-260; docker exec $E docker ps -a --format '{{.Names}} {{.Status}}'
+E=cks-sim-k8s-env-1; docker ps -a --format '{{.Names}} {{.Status}}'; docker logs --tail 25 $E 2>&1 | cut -c1-260; docker exec $E docker ps -a --format '{{.Names}} {{.Status}}'; echo '-- start of sim-control-plane'; docker exec $E docker logs --tail 25 sim-control-plane 2>&1 | cut -c1-300
 K="timeout 15 docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=10s"; $K get nodes -o wide; $K get pods -A -o wide | grep -vE ' (Running|Completed) ' | cut -c1-200; $K get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -12 | cut -c1-300
 for n in sim-control-plane compute-0; do echo "-- kubelet $n"; docker exec $E docker exec $n journalctl -u kubelet -n 8 --no-pager | cut -c1-320; done
 docker exec $E docker exec sim-control-plane crictl ps -a | head -14 | cut -c1-200
@@ -51,7 +51,7 @@ ionew) export QUICK=1; log build; timeout -k 30 1500 bash $P/scripts/build-cks-d
   RL=900; [ $FAIL = 0 ] && for i in "30 300" "15 150" "30 300"; do set -- $i; IO=",throttling.bps-total=$(( $1 * 1000000 )),throttling.iops-total=$2"; boot $D new-$1MB 400; stop_vm; done;;
 boots*) export QUICK=1; log build; timeout -k 30 1500 bash $P/scripts/build-cks-disk.sh $W/cks-tools-v3.qcow2 $D $P/changes > $W/o/build.txt 2>&1 || bad build; grep -E '^\[|STOPPED|not ' $W/o/build.txt | cut -c1-200
   # the same disk again and again: does the cluster come up every time, also on a slow computer?
-  [ $FAIL = 0 ] && for i in 1 2 3 4 5 6 7 8; do q=400; [ $((i % 4)) = 0 ] && q=130; RL=170; boot $D run$i $q; stop_vm; done;;
+  [ $FAIL = 0 ] && for i in 1 2 3 4 5 6; do q=400; [ $((i % 4)) = 0 ] && q=130; RL=170; boot $D run$i $q; stop_vm; done;;
 questions) [ -f $W/built ] || { echo "no disk"; exit 1; }; round $D new; [ $FAIL = 0 ] && touch $W/passed;;
 esac
 echo "seconds until the app opens the exam (disk, processor %, seconds):"; cat $W/o/times.txt

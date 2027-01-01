@@ -17,11 +17,15 @@ async function main() {
     const f = path.join(images, 'cks-exam.qcow2'); fs.closeSync(fs.openSync(f, 'w')); fs.truncateSync(f, 19322109952); fs.writeFileSync(path.join(images, 'cks-exam-bundled-tools3.qcow2'), 'old');
     for (const size of [19322109952, 19500171264, 19424739328]) { fs.truncateSync(f, size); const o = await packs(); check(`the earlier disk of ${size} bytes is recognised as old and stays usable`, o.updateAvailable === true && o.installed === true); }
   }
+  if (exam === 'cka-exam') { // the same for CKA: the previous disk with its network add-on
+    const f = path.join(images, 'cka-exam.qcow2'); fs.closeSync(fs.openSync(f, 'w')); fs.truncateSync(f, 23570350080); fs.writeFileSync(path.join(images, 'cka-exam-bundled-net1.qcow2'), 'old');
+    const o = await packs(); check('the previous CKA disk is recognised as old and stays usable', o.updateAvailable === true && o.installed === true);
+  }
   const url = await page.js(`PACKS.find(p=>p.id==='${exam}').url`); const t = Date.now();
   await page.js(`window.__p=[];window.eduTimeAPI.onDownloadProgress(s=>window.__p.push(s));window.eduTimeAPI.startLabDownload({examId:'${exam}',url:'${url}',threads:12})`);
   for (;;) { await sleep(5000); const s = await page.js('window.__p[window.__p.length-1]||{}'); if (s.status === 'completed' && s.phase === 'installed') break; if (s.status === 'error') throw new Error('download: ' + s.error); if (Date.now() - t > 2400e3) throw new Error('download too long ' + JSON.stringify(s).slice(0, 300)); }
   const p = await packs(); log(`downloaded and unpacked in ${Math.round((Date.now() - t) / 1000)}s`); check('disk installed', p.installed && !p.updateAvailable, String(fs.readdirSync(images)));
-  if (exam === 'cks-exam') check('the old add-on is gone', !fs.readdirSync(images).some((n) => /bundled/.test(n)));
+  if (/^ck[as]-exam$/.test(exam)) check('the old add-on is gone', !fs.readdirSync(images).some((n) => /bundled/.test(n)));
   const secs = [], course = /^exam-tasks-(terraform|ansible|istio|ckslab)$/.exec(exam);
   const ports = course ? '[5055]' : '[5055,8088]';
   // a lesson is opened, its first task is refused before anything is done

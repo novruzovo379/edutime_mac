@@ -1,0 +1,24 @@
+name: Cluster answers after two questions
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/cksq.sh", "slim/cksq.enc", ".github/workflows/cksq.yml"]
+permissions:
+  contents: write
+jobs:
+  cksq:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        fix: ["no", "yes"]
+        cpu: [400, 120]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/cksq.sh ${{ matrix.fix }} ${{ matrix.cpu }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt /work/out.enc /work/key.enc $d/; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "cksq ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-cksq-${{ matrix.fix }}-${{ matrix.cpu }}

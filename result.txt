@@ -1,0 +1,1 @@
+UPLOADED mac/labs/cka-exam-arm64-v2.qcow2.zst 3520769707 1b13fa98f42e76214e50acdae1fc3ea694869e788c106f241edfc4560be10e9d, the CDN copy matches

@@ -4,14 +4,15 @@ const { spawn, execSync } = require('child_process'); const fs = require('fs'); 
 const { Page, sleep, log } = require('./wintest.js');
 const [exe, exam, runs] = [process.argv[2], process.argv[3], Number(process.argv[4] || 1)]; const LIMIT = 900; let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; log(ok ? 'OK  ' : 'BAD ', name, more); };
-const images = 'D:\\EduTime\\images'; const dbg = path.join(os.tmpdir(), 'edutime-demo-debug.log');
+const images = 'D:\\EduTime\\images'; const PROD = process.env.CHECK_SITE === 'https://edutime.az'; const dbg = path.join(os.tmpdir(), PROD ? 'edutime-debug.log' : 'edutime-demo-debug.log');
 const journal = () => { try { return fs.readFileSync(dbg, 'utf8').split('\n'); } catch (_) { return []; } };
 async function main() {
   try { fs.unlinkSync(dbg); } catch (_) {}
   const start = () => spawn(exe, ['--remote-debugging-port=9222', '--no-sandbox'], { stdio: 'ignore' });
   const child = start(); let page = await Page.open(9222); await sleep(8000);
   await page.js("window.eduTimeAPI.openLauncher({directLauncher:true,mode:'manager'})").catch((e) => log(e.message)); await sleep(5000); page = await Page.open(9222);
-  log('version', (await page.js('window.eduTimeAPI.getDesktopConfig()')).version); const rt = await page.js('window.eduTimeAPI.ensureRuntime()'); check('runtime', rt.ready);
+  log('version', (await page.js('window.eduTimeAPI.getDesktopConfig()')).version); const cfg = await page.js('window.eduTimeAPI.getDesktopConfig()'); check('the program belongs to', cfg.channel === (PROD ? 'prod' : 'demo'), cfg.defaultSiteUrl);
+  const cards = await page.js("document.getElementById('packsGrid').innerText"); check(PROD ? 'the cards of the new courses are hidden' : 'the cards of the new courses are shown', /Ansible/.test(cards) === !PROD && /RHCSA/.test(cards)); const rt = await page.js('window.eduTimeAPI.ensureRuntime()'); check('runtime', rt.ready);
   const packs = async () => { const l = await page.js('window.eduTimeAPI.listExamPacks()'); return (Array.isArray(l) ? l : l.packs || []).find((p) => p.id === exam); };
   if (exam === 'cks-exam') { // a computer with the previous disk and its add-on
     const f = path.join(images, 'cks-exam.qcow2'); fs.closeSync(fs.openSync(f, 'w')); fs.truncateSync(f, 19322109952); fs.writeFileSync(path.join(images, 'cks-exam-bundled-tools3.qcow2'), 'old');

@@ -15,7 +15,8 @@ jobs:
         run: |
           mkdir D:\o, D:\e | Out-Null; curl.exe -sf -o b.tgz https://cdn.edutime.az/desktop-ci/electron-win32-x64-base.tar.gz; tar xzf b.tgz -C D:\e
           $x = Get-ChildItem D:\e -Filter *.exe | Sort-Object Length -Descending | Select-Object -First 1; $env:OUT = 'D:\o'
-          $p = Start-Process $x.FullName -ArgumentList "$PWD\slim\full","--no-sandbox" -PassThru; if (!$p.WaitForExit(240000)) { $p.Kill(); 'killed after 4 minutes' >> D:\o\result.txt }
+          Remove-Item -Recurse -Force D:\e\resources\app, D:\e\resources\app.asar -ErrorAction SilentlyContinue; Copy-Item -Recurse slim\full D:\e\resources\app; "$($x.FullName) $($x.Length)" > D:\o\about.txt
+          $p = Start-Process $x.FullName -ArgumentList "--no-sandbox" -PassThru; if (!$p.WaitForExit(240000)) { $p.Kill(); 'killed after 4 minutes' >> D:\o\result.txt }
       - if: always()
         shell: bash
         run: |

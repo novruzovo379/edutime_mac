@@ -7,6 +7,7 @@ mac_host() { apt-get update -qq >/dev/null; DEBIAN_FRONTEND=noninteractive apt-g
 disk_open() { qemu-nbd --discard=unmap --detect-zeroes=unmap -c /dev/nbd0 $1; for i in $(seq 60); do [ -b /dev/nbd0p1 ] && break; partprobe /dev/nbd0 2>/dev/null; sleep .3; done; mkdir -p $W/m; mount -o noatime /dev/nbd0p1 $W/m; }
 disk_close() { sync; umount $W/m; qemu-nbd -d /dev/nbd0 >/dev/null; sleep 1; }
 net_up() { ip netns del vm 2>/dev/null; ip netns add vm; ip link add vmh type veth peer name enp0s1 netns vm; ip addr add 10.0.2.2/24 dev vmh; ip link set vmh up; ip netns exec vm sh -c 'ip link set lo up; ip link set enp0s1 address 52:54:00:12:34:56; ip addr add 10.0.2.15/24 dev enp0s1; ip link set enp0s1 up; ip route add default via 10.0.2.2'
+  [ -z "$DNS" ] || { ip addr add 10.0.2.3/24 dev vmh; pgrep -x dnsmasq >/dev/null || dnsmasq --conf-file=/dev/null --bind-dynamic --interface=vmh --except-interface=lo --no-hosts --log-facility=$W/dns.log --dhcp-range=10.0.2.15,10.0.2.15,2h --dhcp-option=3,10.0.2.2 --dhcp-option=6,10.0.2.3; } # the internet names, as with QEMU
   sysctl -qw net.ipv4.ip_forward=1; iptables -P FORWARD ACCEPT; iptables -t nat -C POSTROUTING -s 10.0.2.0/24 -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s 10.0.2.0/24 -j MASQUERADE; }
 start_vm() { # start_vm <disk>
   T0=$(date +%s.%N)

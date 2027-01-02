@@ -48,7 +48,7 @@ async function main() {
     await page.js('window.eduTimeAPI.stopLocalLabExam({wipeFiles:true})'); await sleep(6000);
   }
   if (exam === 'exam-tasks-rhcsa') await require('./fullcheck.js').lesson(page, check, sleep, log);
-  log(exam, 'SECONDS', secs.join(' ')); console.log(journal().filter((l) => /exam ready|second-instance|accel=|stopped before|wait limit/.test(l)).map((l) => l.slice(0, 220)).join('\n'));
+  log(exam, 'SECONDS', secs.join(' ')); console.log(journal().filter((l) => /exam ready|second-instance|accel=|stopped before|wait limit|\[Full\]/.test(l)).map((l) => l.slice(0, 420)).join('\n'));
   console.log(bad ? `PROBLEMS ${bad}` : 'ALL OK'); try { execSync(`taskkill /F /T /PID ${child.pid}`, { stdio: 'ignore' }); } catch (_) {} process.exit(bad ? 1 : 0);
 }
 main().catch((e) => { console.log('FAILED', e.message); console.log(journal().slice(-25).join('\n').slice(-4000)); process.exit(1); });

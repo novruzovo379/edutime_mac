@@ -1,0 +1,7 @@
+// Only for a trial: the unpacked program writes into its journal what its window does.
+const fs = require('fs'); const path = require('path'); const d = process.argv[2]; const f = path.join(d, 'labScreen.js'); let s = fs.readFileSync(f, 'utf8'); const put = (a, b) => { if (s.split(a).length !== 2) throw new Error('not found: ' + a); s = s.replace(a, b); };
+const st = "JSON.stringify({on:typeof on==='undefined'?null:on,opened,onLabPage,terminalOpen,siteTells,locked:deps.isLocked(),full:win.isFullScreen(),max:win.isMaximized(),b:win.getBounds()})";
+put("  if (!alive() || deps.isLocked()) return;\n  if (on &&", `  if (alive()) deps.logDebug('[Full] show', ${st});\n  if (!alive() || deps.isLocked()) return;\n  if (on &&`);
+put("  const lab = isLabUrl(url);\n", `  const lab = isLabUrl(url); deps.logDebug('[Full] page', url.replace(/^https?:..[^/]+/, '').slice(0, 80), ${st});\n`);
+put("  w.on('enter-full-screen', drawButtons);\n", `  w.on('enter-full-screen', drawButtons); for (const n of ['enter-full-screen','leave-full-screen','maximize','unmaximize','restore','minimize','resize','show','focus']) w.on(n, () => deps.logDebug('[Full] event', n, ${st}));\n  for (const n of ['setFullScreen','maximize','unmaximize','setBounds','setKiosk','restore']) { const o = w[n].bind(w); w[n] = (...a) => { deps.logDebug('[Full] call', n, JSON.stringify(a), String(new Error().stack).split('\\n').slice(2, 4).map((l) => l.trim().replace(/\\(.*[\\\\/]/, '(')).join(' < ')); return o(...a); }; }\n`);
+fs.writeFileSync(f, s); console.log('journal lines added');

@@ -1,0 +1,93 @@
+[16:24:02] files /dev/root       145G   40G  105G  28% /
+[16:24:05] test machine 1
+[W][00374.037088] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00374.037484] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 367s
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+6.8.0-155-generic
+vm1
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 fec0::5054:ff:fe12:3456/64 fe80::5054:ff:fe12:3456/64 
+eth1             UP             192.168.50.10/24 fe80::5054:ff:fe12:3410/64 
+Mem:            2956         241        2632           5         165        2714
+/dev/vda1        19G  1.6G   17G   9% /
+Bootup is not yet finished (org.freedesktop.systemd1.Manager.FinishTimestampMonotonic=0).
+Please try again later.
+Hint: Use 'systemctl list-jobs' to see active jobs
+ok   no failed units
+ok   addresses ready
+ok   name vm1
+ok   internet
+
+FAIL: apt
+Get:58 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted arm64 Packages [3103 kB]
+Get:59 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted Translation-en [467 kB]
+Get:60 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted arm64 Components [212 B]
+Get:61 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted arm64 c-n-f Metadata [388 B]
+Get:62 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse arm64 Packages [93.8 kB]
+Get:63 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse Translation-en [13.3 kB]
+Get:64 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse arm64 Components [208 B]
+Get:65 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse arm64 c-n-f Metadata [456 B]
+  took 179s
+ok   LVM on an added disk
+FAIL: nmcli
+Timeout
+first prompt 25.4 s
+FAIL prompt has the icon and arrow ''
+second tab prompt 25.5 s
+FAIL second tab prompt ''
+ok   two different terminals 
+ok   size 32 110 
+ok   real system 
+ok   nmtui opens 
+ok   nmtui lists eth0 
+ok   terminal fine after nmtui 
+ok   exit closes with reconnect code 
+ok   connects again 
+ok   first tab still works 
+FAIL: terminal test
+console picture, bright bytes 3543
+[16:36:22] second machine
+[W][01110.705558] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01110.705651] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5057 ready after 380s
+ok   name vm2
+ok   vm1 sees vm2
+ok   vm2 sees vm1
+ok   ssh vm2 to vm1 port
+FAIL: NFS export on vm1
+Timeout
+FAIL: NFS mount on vm2
+Timeout
+FAIL: file came back
+grep: /srv/share/b: No such file or directory
+ok   autofs on vm2
+slow power off
+slow power off
+[16:46:20] older processor, second start
+[W][01709.339430] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01709.339526] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 372s
+ok   changes stay after a restart
+slow power off
+[16:53:42] NFS without internet, 4 fresh pairs
+[W][02150.835381] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02150.835471] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][02151.069124] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02151.069217] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 369s
+terminal service of 5057 ready after 5s
+FAIL: pair 1: mount, read, write, list
+Timeout
+  took 25312 ms
+[W][02584.835877] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02584.835970] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][02585.036927] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][02585.037078] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 355s
+terminal service of 5057 ready after 5s
+FAIL: pair 2: mount, read, write, list
+Timeout
+  took 25425 ms
+[17:08:00] done

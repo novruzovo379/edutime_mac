@@ -1,4 +1,4 @@
-name: Correct the Windows CKS disk: every Pod starts without internet
+name: Correct the Windows CKS disk so that every Pod starts without internet
 on:
   push:
     branches: ["x86-slim-disks"]

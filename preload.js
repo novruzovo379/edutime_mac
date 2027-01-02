@@ -59,6 +59,7 @@ const api = {
   openLauncher: (options) => ipcRenderer.invoke('OPEN_LAUNCHER', options || {}),
   openExternal: (url) => ipcRenderer.invoke('OPEN_EXTERNAL_URL', url || ''),
   setExamChromeHidden: (hidden) => ipcRenderer.invoke('SET_EXAM_CHROME_HIDDEN', Boolean(hidden)),
+  setLabFullScreen: (on) => ipcRenderer.invoke('SET_LAB_FULL_SCREEN', Boolean(on)),
   quitApp: () => ipcRenderer.invoke('QUIT_APP'),
   platform: process.platform,
   reportProblem: () => ipcRenderer.invoke('REPORT_PROBLEM'),

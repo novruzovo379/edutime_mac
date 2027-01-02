@@ -1478,6 +1478,13 @@ ipcMain.handle('WIPE_LAB_ARTIFACTS', async () => {
 
 ipcMain.handle('SET_EXAM_CHROME_HIDDEN', async (_event, hidden) => {
   applyExamTitleBarHidden(mainWindow, Boolean(hidden));
+  macShell.onPageChrome(Boolean(hidden));
+  return { ok: true };
+});
+
+// Random rejimin terminalı açılanda və bağlananda səhifə bildirir: pəncərə tam ekrana keçir və geri qayıdır
+ipcMain.handle('SET_LAB_FULL_SCREEN', async (_event, on) => {
+  macShell.onTerminal(Boolean(on));
   return { ok: true };
 });
 
@@ -1510,7 +1517,8 @@ ipcMain.handle('START_LOCAL_LAB_EXAM', async (_event, options) => {
     }
     // Praktikada pəncərə düymələri qalır; yalnız mock imtahanda gizlənir
     applyExamTitleBarHidden(mainWindow, !isPractice);
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
+    // Mac-da praktika onsuz da tam ekranda açılır (macShell.labScreen)
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized() && !(macShell.isMac && isPractice)) {
       try { mainWindow.maximize(); } catch (_) {}
     }
     const labInfo = await labLauncher.prepareAndStartLab(opts);

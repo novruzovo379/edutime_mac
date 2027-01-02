@@ -60,6 +60,12 @@ const css = !isMac ? '' : `
   ${sel('html.edutime-desktop.edutime-mac')} { padding-right: 16px !important; padding-left: var(--edu-mac-inset, ${INSET}px) !important; }
   ${sel('html.edutime-desktop.edutime-mac.edutime-mac-fullscreen')} { padding-left: 16px !important; }
   html.edutime-desktop.edutime-mac.edutime-mac-fullscreen .admin-wrapper { padding-top: 0 !important; }
+  /* "hidden" bu qatları ayrıca sürüşən sahəyə çevirir, yuxarı panel də onlarla birgə gedirdi */
+  html.edutime-mac body, html.edutime-mac #root, html.edutime-mac .ant-layout:has(> [data-edutime-header="true"], > .app-header),
+  html.edutime-mac #root div:has(> [data-edutime-header="true"], > header.app-header) { overflow-x: clip !important; }
+  /* Yan menyunun loqosu pəncərə düymələrinin altında qalmasın */
+  html.edutime-mac:not(.edutime-mac-fullscreen) .ant-layout-sider-children > div:first-child { padding-left: var(--edu-mac-inset, ${INSET}px) !important; }
+  html.edutime-mac:not(.edutime-mac-fullscreen) #root aside[data-edu-mac-side] { padding-top: 44px !important; }
 `;
 
 async function syncPage() {
@@ -74,6 +80,7 @@ async function syncPage() {
       c.remove('edutime-desktop-maximized');
       c.toggle('edutime-mac-fullscreen', ${appFullScreen});
       document.documentElement.style.setProperty('--edu-mac-inset', '${Math.ceil(INSET / zoom)}px');
+      for (const a of document.querySelectorAll('#root aside')) { const cs = getComputedStyle(a); if (cs.position === 'fixed' && cs.top === '0px' && cs.left === '0px') a.dataset.eduMacSide = '1'; }
       const el = [...document.querySelectorAll(${JSON.stringify(HEADERS.join(','))})].find((e) => { const r = e.getBoundingClientRect(); return r.height > 20 && r.top < 10 && r.bottom > 20; });
       return el ? el.getBoundingClientRect().bottom : 0;
     })()`);
@@ -111,9 +118,60 @@ function restoreAfterLab() {
     syncPage();
   };
   // Tam ekrandan çıxış animasiyası bitməmiş verilən ölçünü macOS nəzərə almır
-  if (win.isFullScreen() || win.isKiosk()) win.once('leave-full-screen', () => setTimeout(apply, 80));
+  if (win.isFullScreen() || win.isKiosk() || labFull) win.once('leave-full-screen', () => setTimeout(apply, 80));
   else apply();
   return true;
+}
+
+// --- Laboratoriya tam ekranda: girəndə açılır, çıxanda əvvəlki hala qayıdır ------------------------------------------
+let labFull = false;            // tam ekranı biz açmışıq (istifadəçi özü açıbsa, çıxanda toxunmuruq)
+let onLabPage = false;
+function labScreen(on) {
+  if (!isMac || !win || win.isDestroyed() || deps.isLocked()) return;
+  if (on && !labFull && !win.isFullScreen()) {
+    labFull = true;
+    win.setFullScreen(true);
+  } else if (!on && labFull) {
+    labFull = false;
+    win.setFullScreen(false);
+  }
+}
+
+const isLabUrl = (url) => { try { const u = new URL(url); return /\/(exam-tasks|exam-tasklar|tasks)$/.test(u.pathname) && u.searchParams.has('lab'); } catch (_) { return false; } };
+
+function onPage(url) {
+  const lab = isLabUrl(url);
+  if (onLabPage && !lab) dropLabFromHistory();
+  if (lab !== onLabPage) labScreen(lab);
+  onLabPage = lab;
+}
+
+// Dərsdən çıxanda sayt siyahını yeni səhifə kimi açır, dərs isə tarixçədə qalır: "geri" yenidən dərsə salırdı
+function dropLabFromHistory() {
+  try {
+    const h = win.webContents.navigationHistory;
+    const here = h.getEntryAtIndex(h.getActiveIndex()).url;
+    let i = h.getActiveIndex() - 1;
+    if (i < 0 || !isLabUrl(h.getEntryAtIndex(i).url)) return;
+    while (i >= 0 && (isLabUrl(h.getEntryAtIndex(i).url) || h.getEntryAtIndex(i).url === here)) {
+      if (!h.removeEntryAtIndex(i)) return;
+      i--;
+    }
+  } catch (e) { deps.logDebug('[Mac] tarixçə:', e.message); }
+}
+
+// Random rejimin ayrıca ünvanı yoxdur: terminal açılanda və bağlananda səhifə özü xəbər verir
+let siteTells = false;          // yeni sayt (setLabFullScreen) özü deyir, aşağıdakı köhnə əlamətə baxmaq lazım deyil
+function onTerminal(on) {
+  siteTells = true;
+  if (on || !onLabPage) labScreen(on);
+}
+
+// Köhnə sayt bunu başlığı gizlətməklə bildirir
+function onPageChrome(hidden) {
+  if (!isMac || siteTells || !win || win.isDestroyed()) return;
+  if (!hidden) { if (!onLabPage) labScreen(false); return; }
+  if (/[?&]group=sandbox\b/.test(win.webContents.getURL())) labScreen(true);
 }
 
 function setZoom(step) {
@@ -449,6 +507,9 @@ function attach(w) {
   if (!isMac) return;
   win = w;
   appFullScreen = false;
+  labFull = false;
+  onLabPage = false;
+  siteTells = false;
   boundsBeforeLab = null;
   const s = readState();
   if (s && s.maximized) win.once('show', () => { try { win.maximize(); } catch (_) {} });
@@ -458,10 +519,11 @@ function attach(w) {
   win.on('close', saveState);
   // Yer yalnız düymələr görünəndə saxlanır: tam ekranda onlar gizlənir, ona görə boşluq da götürülür
   win.on('enter-full-screen', () => { appFullScreen = true; syncPage(); });
-  win.on('leave-full-screen', () => { appFullScreen = false; syncPage(); });
+  win.on('leave-full-screen', () => { appFullScreen = false; labFull = false; syncPage(); });
   const wc = win.webContents;
   for (const ev of ['dom-ready', 'did-finish-load']) wc.on(ev, syncPage);
-  wc.on('did-navigate-in-page', () => { setTimeout(syncPage, 150); setTimeout(syncPage, 900); });
+  wc.on('did-navigate', (_e, url) => onPage(url));
+  wc.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) onPage(url); setTimeout(syncPage, 150); setTimeout(syncPage, 900); });
   wc.on('did-frame-finish-load', (_e, _main, pid, rid) => { try { installKeys(webFrameMain.fromId(pid, rid)); } catch (_) {} });
   win.on('closed', () => { if (win === w) win = null; });
 }
@@ -494,4 +556,4 @@ const fileCrypt = {
   }
 };
 
-module.exports = { isMac, fileCrypt, css, init, attach, windowOptions, syncPage, buildMenu, onChromeHidden, rememberBounds, restoreAfterLab, notify, notifyVmReady, preflight, sys, reportProblem, syncPower, scrub, buildReport };
+module.exports = { isMac, fileCrypt, css, init, attach, windowOptions, syncPage, buildMenu, onChromeHidden, onPageChrome, onTerminal, rememberBounds, restoreAfterLab, notify, notifyVmReady, preflight, sys, reportProblem, syncPower, scrub, buildReport };

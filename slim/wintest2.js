@@ -21,13 +21,14 @@ async function main() {
     const f = path.join(images, 'cka-exam.qcow2'); fs.closeSync(fs.openSync(f, 'w')); fs.truncateSync(f, 23570350080); fs.writeFileSync(path.join(images, 'cka-exam-bundled-net1.qcow2'), 'old');
     const o = await packs(); check('the previous CKA disk is recognised as old and stays usable', o.updateAvailable === true && o.installed === true);
   }
+  if (exam === 'exam-tasks-rhcsa') { await require('./fullcheck.js')(page, check, sleep, false); await page.js("window.eduTimeAPI.openLauncher({directLauncher:true,mode:'manager'})").catch((e) => log(e.message)); await sleep(5000); page = await Page.open(9222); }
   const url = await page.js(`PACKS.find(p=>p.id==='${exam}').url`); const t = Date.now();
   await page.js(`window.__p=[];window.eduTimeAPI.onDownloadProgress(s=>window.__p.push(s));window.eduTimeAPI.startLabDownload({examId:'${exam}',url:'${url}',threads:12})`);
   for (;;) { await sleep(5000); const s = await page.js('window.__p[window.__p.length-1]||{}'); if (s.status === 'completed' && s.phase === 'installed') break; if (s.status === 'error') throw new Error('download: ' + s.error); if (Date.now() - t > 2400e3) throw new Error('download too long ' + JSON.stringify(s).slice(0, 300)); }
   const p = await packs(); log(`downloaded and unpacked in ${Math.round((Date.now() - t) / 1000)}s`); check('disk installed', p.installed && !p.updateAvailable, String(fs.readdirSync(images)));
   if (/^ck[as]-exam$/.test(exam)) check('the old add-on is gone', !fs.readdirSync(images).some((n) => /bundled/.test(n)));
   const secs = [], course = /^exam-tasks-(terraform|ansible|istio|ckslab)$/.exec(exam);
-  const ports = course ? '[5055]' : '[5055,8088]';
+  const ports = /^exam-tasks/.test(exam) ? '[5055]' : '[5055,8088]';
   // a lesson is opened, its first task is refused before anything is done
   const lesson = async () => {
     const post = async (w, b) => (await fetch('http://127.0.0.1:5055/tasks/' + w, { method: 'POST', body: JSON.stringify({ ...b, token: 'student', lessonId: course[1] + '-1' }), signal: AbortSignal.timeout(600e3) })).json();
@@ -43,9 +44,10 @@ async function main() {
       if (q.ready || q.crashed || s > LIMIT) break; await sleep(1200); }
     const s = Math.round((Date.now() - t0) / 1000); secs.push(q.ready ? s : '>' + s); check(`open ${n}`, q.ready, `${s}s accel=${q.accel}`);
     if (q.ready && course) await lesson();
-    if (q.ready) for (const u of course ? ['5055/health'] : ['8088/', '5055/status']) try { log('  ', u, (await fetch('http://127.0.0.1:' + u)).status); } catch (e) { log('  ', u, e.message); }
+    if (q.ready) for (const u of /^exam-tasks/.test(exam) ? ['5055/health'] : ['8088/', '5055/status']) try { log('  ', u, (await fetch('http://127.0.0.1:' + u)).status); } catch (e) { log('  ', u, e.message); }
     await page.js('window.eduTimeAPI.stopLocalLabExam({wipeFiles:true})'); await sleep(6000);
   }
+  if (exam === 'exam-tasks-rhcsa') await require('./fullcheck.js').lesson(page, check, sleep, log);
   log(exam, 'SECONDS', secs.join(' ')); console.log(journal().filter((l) => /exam ready|second-instance|accel=|stopped before|wait limit/.test(l)).map((l) => l.slice(0, 220)).join('\n'));
   console.log(bad ? `PROBLEMS ${bad}` : 'ALL OK'); try { execSync(`taskkill /F /T /PID ${child.pid}`, { stdio: 'ignore' }); } catch (_) {} process.exit(bad ? 1 : 0);
 }

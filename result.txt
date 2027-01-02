@@ -1,0 +1,47 @@
+
+[09:14:02] download
+No errors were found on the image.
+[09:15:13] files
+TimeoutStartSec=3600
+  machine started 32s
+  all Pods run 87s
+[09:16:42] images of the questions
+  images added: 6, not available: 
+[09:17:33] golden copy
+353
+[09:18:37] power off
+/dev/nbd0p1        44475 23173     21286  53% /work/m
+[09:18:51] built
+[09:18:53] start: run1
+  web page 12s
+  boot service done 30s
+  all Pods run 79s
+[09:20:26] start: run2
+  web page 12s
+  boot service done 30s
+  all Pods run 73s
+[09:21:52] start: run3
+  web page 12s
+  boot service done 28s
+  all Pods run 75s
+[09:23:21] start: run4
+  web page 12s
+  boot service done 30s
+  all Pods run 73s
+[09:24:47] start: run5
+  web page 12s
+  boot service done 28s
+  all Pods run 73s
+[09:26:14] start: run6
+  web page 12s
+  boot service done 28s
+  all Pods run 73s
+seconds until the exam is ready on this runner:
+run1 30
+run2 30
+run3 28
+run4 30
+run5 28
+run6 28
+ALL TESTS PASSED
+[09:27:39] done

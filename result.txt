@@ -1,0 +1,40 @@
+electron 33.4.11 screen {"x":0,"y":0,"width":1024,"height":768} work {"x":0,"y":0,"width":1024,"height":720}
+  event maximize
+maximized {"full":false,"max":true,"b":{"x":-8,"y":-8,"width":1040,"height":736}}
+  event enter-full-screen
+  event maximize
+    plain 100 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    plain 400 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    plain 1000 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    plain 2500 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+OK   plain: full screen {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}}
+  event leave-full-screen
+  event maximize
+OK   plain: maximized again {"full":false,"max":true,"b":{"x":-8,"y":-8,"width":1040,"height":736}}
+  event enter-full-screen
+  event maximize
+    the buttons are set again on "maximize", as the program does 100 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the buttons are set again on "maximize", as the program does 400 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the buttons are set again on "maximize", as the program does 1000 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the buttons are set again on "maximize", as the program does 2500 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+OK   the buttons are set again on "maximize", as the program does: full screen {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}}
+  event leave-full-screen
+  event maximize
+OK   the buttons are set again on "maximize", as the program does: maximized again {"full":false,"max":true,"b":{"x":-8,"y":-8,"width":1040,"height":736}}
+  event enter-full-screen
+  event maximize
+    the same, 400 ms later 100 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the same, 400 ms later 400 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the same, 400 ms later 1000 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the same, 400 ms later 2500 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+OK   the same, 400 ms later: full screen {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}}
+  event leave-full-screen
+  event maximize
+OK   the same, 400 ms later: maximized again {"full":false,"max":true,"b":{"x":-8,"y":-8,"width":1040,"height":736}}
+  event enter-full-screen
+    the buttons are set while in full screen 100 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the buttons are set while in full screen 400 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the buttons are set while in full screen 1000 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+    the buttons are set while in full screen 2500 {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}} opened true
+OK   setting the buttons in full screen keeps it {"full":true,"max":false,"b":{"x":0,"y":0,"width":1024,"height":768}}
+ALL OK

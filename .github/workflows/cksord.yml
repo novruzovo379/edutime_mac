@@ -1,0 +1,24 @@
+name: The exam in order, like a student
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/cksord.sh", "slim/cksord.enc", ".github/workflows/cksord.yml"]
+permissions:
+  contents: write
+jobs:
+  cksord:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        fix: [wait, fast]
+        cpu: [400, 150, 80]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/cksord.sh ${{ matrix.fix }} ${{ matrix.cpu }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt /work/out.enc /work/key.enc $d/; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "cksord ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-cksord-${{ matrix.fix }}-${{ matrix.cpu }}

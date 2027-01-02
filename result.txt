@@ -1,0 +1,101 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:40 /dev/kvm
+4
+Mem:              15           0           8           0           6          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   30G  116G  21% /
+/dev/root       145G   30G  116G  21% /
+[17:43:03] start: first
+  READY FOR THE APP 31s
+  the separate cluster is Ready 35s
+  all Pods run and stay so 177s
+Mem:            5921        2011         426         186        3483        3458
+cks-sim-k8s-env-1 3.088GiB / 5.783GiB 35.15%
+cks-sim-registry-1 6.75MiB / 5.783GiB 0.00%
+cks-sim-instance-1-1 18.78MiB / 5.783GiB 0.00%
+start: kubectl answers
+  machine: free 3457 of 5921 MB swap 0 load 1.64 1.51 0.64
+######## +0s question 1
+>>> OK   q01 solved (0s)
+  machine: free 3479 of 5921 MB swap 0 load 1.65 1.52 0.67
+######## +25s question 2
+>>> OK   q02 solved (0s)
+  machine: free 3490 of 5921 MB swap 0 load 1.40 1.47 0.67
+  kubectl on cks000034: as candidate: sim-control-plane   Ready   control-plane   19m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   19m   v1.37.1
+  kubectl on cks000040: as candidate: sim-control-plane   Ready   control-plane   19m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   19m   v1.37.1
+  kubectl on cks000022: as candidate: sim-control-plane   Ready   control-plane   19m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   19m   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +53s kubectl after question 2, every day commands
+  machine: free 3441 of 5921 MB swap 0 load 1.07 1.44 0.72
+######## +115s question 3
+  the node of the question answers after 13s
+>>> OK   q03 the vulnerable Pod is refused
+>>> OK   q03 solved (0s)
+  machine: free 3493 of 5921 MB swap 0 load 1.15 1.41 0.74
+######## +143s question 4
+>>> OK   q04 solved (0s)
+######## +143s question 5
+>>> OK   q05 solved (1s)
+######## +175s question 6
+>>> OK   q06 solved (0s)
+######## +176s question 7
+  the node of the question answers after 14s
+>>> OK   q07 solved (2s)
+  machine: free 3489 of 5921 MB swap 0 load 1.29 1.40 0.77
+######## +206s question 8
+>>> OK   q08 solved (1s)
+######## +207s question 9
+>>> OK   q09 solved (0s)
+######## +415s question 10
+>>> OK   q10 solved (0s)
+######## +417s question 11
+  kubectl answers again after 0s
+>>> BAD  q11 solved (25s) | FAIL: Node compute-0 runs kubelet v1.37.0 (expected v1.37.1; upgrade and restart kubelet)
+######## +479s question 12
+>>> OK   q12 solved (1s)
+######## +600s question 13
+>>> OK   q13 solved (0s)
+######## +601s question 14
+  the node of the question answers after 0s
+>>> OK   q14 solved (1s)
+  machine: free 3476 of 5921 MB swap 0 load 1.26 1.41 1.01
+######## +603s question 15
+>>> OK   q15 solved (0s)
+######## +605s question 16
+>>> OK   q16 solved (0s)
+######## +668s the end: all answers once more, as at the end of the exam
+>>> OK   q01 end (1s)
+>>> OK   q02 end (0s)
+>>> OK   q03 end (0s)
+>>> OK   q04 end (0s)
+>>> OK   q05 end (0s)
+>>> OK   q06 end (1s)
+>>> OK   q07 end (1s)
+>>> OK   q08 end (0s)
+>>> OK   q09 end (0s)
+>>> OK   q10 end (0s)
+>>> BAD  q11 end (25s) | FAIL: Node compute-0 runs kubelet v1.37.0 (expected v1.37.1; upgrade and restart kubelet)
+>>> OK   q12 end (0s)
+>>> OK   q13 end (0s)
+>>> OK   q14 end (0s)
+>>> OK   q15 end (0s)
+>>> OK   q16 end (1s)
+  machine: free 3447 of 5921 MB swap 0 load 1.33 1.44 1.07
+######## +718s a student breaks the API server of question 2
+>>> OK   q05 broken (0s)
+>>> OK   q06 broken (0s)
+>>> OK   q09 broken (0s)
+>>> OK   q10 broken (0s)
+>>> OK   q12 broken (1s)
+>>> OK   q13 broken (0s)
+>>> OK   q15 broken (0s)
+>>> OK   q16 broken (0s)
+>>> OK   the base terminal always had an answer
+kubectl get nodes every 3 s: 251 times, without an answer 0, slower than 2 s 0
+silent from, to (s): 
+FAIL: questions offline
+[17:59:08] reset
+reset exit 0
+  the separate cluster is Ready NOT within 400s
+FAIL: separate cluster after the reset
+  all Pods run after the reset NOT within 600s
+FAIL: Pods after the reset

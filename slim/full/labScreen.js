@@ -70,12 +70,52 @@ function onPageChrome(hidden) {
   change(() => { terminalOpen = Boolean(hidden) && sandbox; });
 }
 
+// Windows tam ekranda öz "– ▢ ✕" düymələrini gizlədir. Səhifə onların yerini (sağda 148 px) onsuz da boş saxlayır: eynisini orada göstəririk
+const BUTTONS = `(() => {
+  const id = 'edutime-lab-buttons';
+  document.getElementById(id)?.remove();
+  if (!__SHOW__ || !window.eduTimeAPI?.labWindowButton) return;
+  const box = document.createElement('div');
+  box.id = id;
+  box.style.cssText = 'position:fixed;top:0;right:0;z-index:2147483000;display:flex;height:36px;background:#0b1120;-webkit-app-region:no-drag';
+  const icon = { minimize: 'M0 5.5h10', leave: 'M2.5 2.5v-2h7v7h-2M.5 2.5h7v7h-7z', close: 'M.5.5l9 9M9.5.5l-9 9' };
+  for (const [action, title] of [['minimize', 'Kiçilt'], ['leave', 'Tam ekrandan çıx (F11)'], ['close', 'Bağla']]) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.title = title; b.tabIndex = -1; b.setAttribute('aria-label', title);
+    b.style.cssText = 'width:46px;height:36px;padding:0;border:0;border-radius:0;background:transparent;color:#94a3b8;display:flex;align-items:center;justify-content:center;cursor:default;-webkit-app-region:no-drag';
+    b.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="' + icon[action] + '"/></svg>';
+    b.onmouseenter = () => { b.style.background = action === 'close' ? '#c42b1c' : 'rgba(255,255,255,.1)'; b.style.color = '#fff'; };
+    b.onmouseleave = () => { b.style.background = 'transparent'; b.style.color = '#94a3b8'; };
+    b.onclick = () => { b.onmouseleave(); window.eduTimeAPI.labWindowButton(action); };
+    box.append(b);
+  }
+  document.body.append(box);
+})()`;
+
+function drawButtons() {
+  if (!alive()) return;
+  const on = opened && win.isFullScreen() && !deps.isLocked();
+  win.webContents.executeJavaScript(BUTTONS.replace('__SHOW__', String(on))).catch(() => {});
+}
+
+function onButton(action) {
+  if (!alive() || deps.isLocked() || !opened) return;
+  if (action === 'minimize') win.minimize();
+  else if (action === 'leave') leave();
+  else if (action === 'close') win.close();
+}
+
+function leave() {
+  opened = false;
+  win.setFullScreen(false);
+}
+
 // F11: laboratoriyada tam ekranı bağlayır və yenidən açır
 function onKey(event, input) {
   if (input.key !== 'F11' || input.type !== 'keyDown' || !alive() || deps.isLocked() || !inLab()) return false;
   event.preventDefault();
   if (!input.isAutoRepeat) {
-    if (win.isFullScreen()) { opened = false; win.setFullScreen(false); } else show(true);
+    if (win.isFullScreen()) leave(); else show(true);
   }
   return true;
 }
@@ -87,10 +127,12 @@ function attach(w, d) {
   onLabPage = false;
   terminalOpen = false;
   siteTells = false;
-  w.on('leave-full-screen', () => { opened = false; });
+  w.on('enter-full-screen', drawButtons);
+  w.on('leave-full-screen', () => { opened = false; drawButtons(); });
+  w.webContents.on('dom-ready', drawButtons);
   w.webContents.on('did-navigate', (_e, url) => { change(() => { terminalOpen = false; }); onPage(url); });
   w.webContents.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) onPage(url); });
   w.on('closed', () => { if (win === w) win = null; });
 }
 
-module.exports = { attach, inLab, isOpen, isLabUrl, onKey, onPage, onPageChrome, onTerminal };
+module.exports = { attach, inLab, isOpen, isLabUrl, onButton, onKey, onPage, onPageChrome, onTerminal };

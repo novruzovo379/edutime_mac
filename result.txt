@@ -1,0 +1,18 @@
+
+[07:51:45] download
+[07:52:56] start
+  enter 2s
+  docker 14s
+  cluster is up 28s
+  3 nodes Ready 28s
+  all Pods run NOT within 500s
+cks-sim-k8s-env-1 Up 8 minutes
+cks-sim-conductor-1 Up 8 minutes
+cks-sim-desktop-1 Up 8 minutes
+cks-sim-facilitator-1 Up 8 minutes
+cks-sim-instance-1-1 Up 8 minutes
+cks-sim-instance-2-1 Up 8 minutes
+cks-sim-registry-1 Up 8 minutes
+cks-sim-docs-proxy-1 Up 8 minutes
+[08:01:19] stop
+[08:01:31] done

@@ -12,13 +12,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fix: [vim, backup]
-        cpu: [400, 60]
+        fix: [wait, vim]
+        cpu: [400]
+        disk: [slim-v2, slim-v3, slim-v5]
     steps:
       - uses: actions/checkout@v4
-      - run: sudo -E bash slim/cksord.sh ${{ matrix.fix }} ${{ matrix.cpu }} 2>&1 | tee result.txt
+      - run: sudo -E bash slim/cksord.sh ${{ matrix.fix }} ${{ matrix.cpu }} ${{ matrix.disk }} 2>&1 | tee result.txt
       - if: always()
         run: |
           d=$(mktemp -d); cp result.txt /work/out.enc /work/key.enc $d/; cd $d; git init -q; git add .
           git -c user.name=ci -c user.email=ci@localhost commit -qm "cksord ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-cksord-${{ matrix.fix }}-${{ matrix.cpu }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-cksord-${{ matrix.disk }}-${{ matrix.fix }}-${{ matrix.cpu }}

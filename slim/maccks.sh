@@ -12,13 +12,18 @@ node() { vm "docker exec -i $E docker exec -i $*"; }
 booted() { vm "systemctl show -p SubState cks-sim-boot.service | grep -qE 'exited|failed'"; }
 settled() { vm bash -s < $P/settled.sh && sleep 15 && vm bash -s < $P/settled.sh; }
 appready() { curl -s -m 3 "http://10.0.2.15:5055/status?examId=cks" | python3 -c "import json,sys;d=json.load(sys.stdin);sys.exit(not(d.get('ready') is True and d.get('isReady') is True))" && curl -s -m 3 -o /dev/null -w '%{http_code}' http://10.0.2.15/ | grep -q 200; }
+# The published disk misses images on its second worker (the Pods there never start again). Every image the questions use must be on both workers.
+images() { local n i l; l=$( { vm "docker exec $E kubectl --kubeconfig=/shared/kubeconfig get pods -A -o jsonpath=\"{.items[*].spec.containers[*].image}\"" | tr ' ' '\n'; grep -rhoE '^ *(- )?image: *[^ ]+' $P/sim/banks/*/*/setup.sh $P/sim/starter_files | sed 's/.*image: *//'; echo alpine:3.18.5; } | tr -d "\"'" | sed 's#^docker.io/##; s#^library/##' | grep -vE '[$]|^registry.k8s.io|^sha256|calico|ingress-nginx|kindest|^alpine:3.18.1$' | sort -u); echo "$l" > $O/images-wanted.txt
+  for i in $l; do for n in sim-worker compute-0; do node $n crictl inspecti -q "$i" >/dev/null 2>&1 < /dev/null && continue; echo "missing $n $i"
+    [ -n "$(docker images -q "$i")" ] || docker pull -q --platform linux/arm64 "$i" >/dev/null 2>&1 || { echo "not available $i"; continue; }
+    docker save "$i" | node $n ctr -n k8s.io images import - >/dev/null && echo "added $n $i"; done; done > $O/images-log.txt 2>&1 < /dev/null; echo "  images added: $(grep -c ^added $O/images-log.txt), not available: $(grep ^not $O/images-log.txt | sort -u | sed 's/not available //' | tr '\n' ' ')"; }
 build() {
   log "files"; qemu-img create -q -f qcow2 -F qcow2 -b $S $B; disk_open $B; M=$W/m
   (cd $P/sim && find . -type f -printf '%P\n') | while read -r f; do if [ -e "$M/$SIM/$f" ]; then cat "$P/sim/$f" > "$M/$SIM/$f"; else install -D -m 644 "$P/sim/$f" "$M/$SIM/$f"; fi; case "$f" in *.sh|starter_files/bom|starter_files/trivy) chmod 755 "$M/$SIM/$f";; esac; done
   rm -f $M/$SIM/edutime-hosts.sh; sed -i 's/^TimeoutStartSec=.*/TimeoutStartSec=1200/' $M/etc/systemd/system/cks-sim-boot.service; n=0
   for t in bom trivy; do for f in $(find $M/var/lib/docker/overlay2 -path "*/diff/usr/local/bin/$t" -type f); do cat $P/sim/starter_files/$t > $f; chmod 755 $f; n=$((n + 1)); done; done; echo "  copies of the two tools: $n"; [ $n -ge 2 ] || return 1
   disk_close; wait $FETCH || { tail -5 $O/fetch.txt; return 1; }; log "the Kubernetes files are here"; start_vm $B || return 1
-  until_ok "machine started" 900 booted && until_ok "3 nodes Ready" 900 nodes || return 1; log "starting settings"
+  until_ok "machine started" 900 booted && until_ok "3 nodes Ready" 900 nodes || return 1; log "images of the questions"; images; log "starting settings"
   G=/$SIM/golden_master/nodes/sim-control-plane
   for f in etcd kube-apiserver kube-controller-manager kube-scheduler; do # every setting as on Windows, the version stays until the update below
     i=$(node sim-control-plane sed -n "'s/^ *image: //p'" /etc/kubernetes/manifests/$f.yaml); [ -n "$i" ] || return 1; sed "s#^\( *image: \).*#\1$i#" $P/gold/$f.yaml > $W/g.yaml; node sim-control-plane cat /etc/kubernetes/manifests/$f.yaml | diff - $W/g.yaml > $O/gold-$f.txt

@@ -5,7 +5,7 @@ const [exe, want] = [process.argv[2], process.argv[3]]; let bad = 0; const LIMIT
 const check = (name, ok, more = '') => { if (!ok) bad++; log(ok ? 'OK  ' : 'BAD ', name, more); };
 const shot = async (page, name) => { try { const r = await page.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(name, Buffer.from((r.result || r).data, 'base64')); } catch (e) { log('no picture', name, e.message); } };
 let n = 0; const screen = (name) => { try { execFileSync('/usr/sbin/screencapture', ['-x', `screen-${++n}-${name}.png`], { timeout: 20000 }); } catch (e) { log('no screen picture', e.message.slice(0, 120)); } };
-const soon = (p, what, ms = 60000) => Promise.race([p, sleep(ms).then(() => { screen('stuck'); throw new Error(`${what}: no answer in ${ms / 1000}s`); })]);
+const soon = (p, what, ms = 60000) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`${what}: no answer in ${ms / 1000}s`)), ms); })]).finally(() => clearTimeout(t)); };
 const look = (what, c, a) => { try { log(what, execFileSync(c, a, { encoding: 'utf8', timeout: 20000 }).trim().split('\n').slice(-12).map((l) => l.slice(0, 200)).join(' | ')); } catch (e) { log(what, e.message.slice(0, 200)); } };
 const find = () => [os.tmpdir(), '/tmp', path.join(os.homedir(), 'Library/Logs')].flatMap((d) => { try { return fs.readdirSync(d).filter((n) => /edutime.*\.log$/i.test(n)).map((n) => path.join(d, n)); } catch (_) { return []; } });
 const journal = () => [...new Set(find())].map((f) => `== ${path.basename(f)}\n` + fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/token|cookie/i.test(l)).slice(-40).map((l) => l.slice(0, 260)).join('\n')).join('\n');

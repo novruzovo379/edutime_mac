@@ -1,0 +1,27 @@
+# macvm.sh : runs an ARM exam disk on a runner without KVM. Needs: T (cks|cka), W. Two ways with the same calls (start_vm, vm, stop_vm):
+#   RUN=nspawn  the disk's own system in a container of systemd, at full speed, with the kernel of the runner
+#   RUN=tcg     a real virtual machine with its own kernel, calculated in software, slow
+NAME=$T-sim; RUN=${RUN:-nspawn}; log() { echo "[$(date -u +%T)] $*"; }; el() { awk -v a=$T0 -v b=$(date +%s.%N) 'BEGIN{printf "%.0f",b-a}'; }
+mac_host() { apt-get update -qq >/dev/null; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq qemu-utils zstd zerofree systemd-container $([ $RUN = tcg ] && echo qemu-system-arm qemu-efi-aarch64) >/dev/null 2>&1
+  modprobe nbd max_part=8; systemctl stop docker.socket docker containerd 2>/dev/null; for m in overlay br_netfilter nf_conntrack ip_vs vxlan ipip veth xt_conntrack xt_MASQUERADE xt_addrtype xt_comment xt_mark xt_set ip_set ip_set_hash_ip ip_set_hash_net nf_tables nft_compat nft_chain_nat iptable_nat iptable_filter iptable_mangle iptable_raw ip6table_filter ip6table_nat ip6table_mangle ip6table_raw fuse; do modprobe $m 2>/dev/null || echo -n "no $m; "; done; echo; }
+disk_open() { qemu-nbd --discard=unmap --detect-zeroes=unmap -c /dev/nbd0 $1; for i in $(seq 60); do [ -b /dev/nbd0p1 ] && break; partprobe /dev/nbd0 2>/dev/null; sleep .3; done; mkdir -p $W/m; mount -o noatime /dev/nbd0p1 $W/m; }
+disk_close() { sync; umount $W/m; qemu-nbd -d /dev/nbd0 >/dev/null; sleep 1; }
+net_up() { ip netns del vm 2>/dev/null; ip netns add vm; ip link add vmh type veth peer name enp0s1 netns vm; ip addr add 10.0.2.2/24 dev vmh; ip link set vmh up; ip netns exec vm sh -c 'ip link set lo up; ip link set enp0s1 address 52:54:00:12:34:56; ip addr add 10.0.2.15/24 dev enp0s1; ip link set enp0s1 up; ip route add default via 10.0.2.2'
+  sysctl -qw net.ipv4.ip_forward=1; iptables -P FORWARD ACCEPT; iptables -t nat -C POSTROUTING -s 10.0.2.0/24 -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s 10.0.2.0/24 -j MASQUERADE; }
+start_vm() { # start_vm <disk>
+  T0=$(date +%s.%N)
+  if [ $RUN = nspawn ]; then disk_open $1; net_up; cp $W/m/etc/resolv.conf $W/resolv.keep 2>/dev/null; systemctl reset-failed vm 2>/dev/null
+    systemd-run -q --unit=vm -p Delegate=yes -p KillMode=mixed -p TasksMax=infinity -p LimitNOFILE=1048576 -E SYSTEMD_NSPAWN_API_VFS_WRITABLE=yes -E SYSTEMD_NSPAWN_UNIFIED_HIERARCHY=1 \
+      systemd-nspawn -q -D $W/m --boot --register=no --keep-unit --machine=sim --capability=all --system-call-filter=@known --network-namespace-path=/run/netns/vm --resolv-conf=off --timezone=off --link-journal=no --bind=/dev/kmsg --bind=/dev/fuse --bind=/sys/kernel/security --bind-ro=/lib/modules
+    for i in $(seq 60); do N=$(systemctl show -P MainPID vm); LP=$(pgrep -P ${N:-0} | head -1); [ -n "$LP" ] && vm true 2>/dev/null && return 0; sleep .5; done; echo "the system does not start"; journalctl -u vm --no-pager | tail -20 | cut -c1-200; return 1
+  else disk_open $1; mkdir -p $W/m/root/.ssh; [ -f $W/key ] || ssh-keygen -q -t ed25519 -N '' -f $W/key; install -m600 $W/key.pub $W/m/root/.ssh/authorized_keys; disk_close; truncate -s 64M $W/vars.fd; cp /usr/share/AAVMF/AAVMF_VARS.fd $W/vars.fd; T0=$(date +%s.%N)
+    qemu-system-aarch64 -machine virt -m 6144 -smp 4 -accel tcg,thread=multi -cpu max,pauth-impdef=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/AAVMF/AAVMF_CODE.fd -drive if=pflash,format=raw,file=$W/vars.fd -drive file=$1,format=qcow2,if=virtio,cache=unsafe \
+      -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n0,mac=52:54:00:12:34:56 -display none -serial file:$W/serial.log -daemonize -pidfile $W/pid; fi; }
+vm() { if [ $RUN = nspawn ]; then nsenter -t $LP -m -u -i -n -p -C -r -w env -i HOME=/root USER=root LANG=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin bash -c "$*"; else ssh -i $W/key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20 root@127.0.0.1 "$@"; fi; }
+stop_vm() { if [ $RUN = nspawn ]; then vm 'systemctl poweroff' >/dev/null 2>&1; for i in $(seq 180); do systemctl is-active -q vm || break; sleep 1; done; systemctl is-active -q vm && { echo "forced stop"; systemctl kill -s KILL vm; sleep 3; }; for i in $(seq 20); do umount $W/m 2>/dev/null && break; sleep 1; done; qemu-nbd -d /dev/nbd0 >/dev/null; sleep 1; ip netns del vm 2>/dev/null
+  else vm 'sync; systemctl poweroff' >/dev/null 2>&1; for i in $(seq 300); do kill -0 $(cat $W/pid) 2>/dev/null || return 0; sleep 1; done; kill $(cat $W/pid); sleep 2; fi; }
+until_ok() { local l=$1 m=$2; shift 2; while :; do if "$@" >/dev/null 2>&1; then echo "  $l $(el)s"; return 0; fi; [ $(el) -gt $m ] && { echo "  $l NOT within ${m}s"; return 1; }; sleep 2; done; }
+nodes() { [ "$(vm "docker exec $NAME-k8s-env-1 kubectl --kubeconfig=/shared/kubeconfig get nodes --no-headers" | grep -c ' Ready')" = 3 ]; }
+shready() { vm "docker exec $NAME-k8s-env-1 test -f /shared/ready"; }
+podsok() { vm "docker exec $NAME-k8s-env-1 kubectl --kubeconfig=/shared/kubeconfig get pods -A --no-headers" | awk '$1!="clever-cactus"{split($3,a,"/"); if (a[1]!=a[2] && $4!="Completed") b=1; n++} END{exit b||n<10}'; }
+lock_out() { openssl rand -hex 32 > $W/k; tar -C $W/o -cz . | openssl enc -aes-256-cbc -pbkdf2 -pass file:$W/k -out $W/out.enc; openssl pkeyutl -encrypt -pubin -inkey $H/result-key.pub -in $W/k -out $W/key.enc; rm $W/k; chmod a+r $W/*.enc; }

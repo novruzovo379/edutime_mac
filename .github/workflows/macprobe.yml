@@ -1,0 +1,25 @@
+name: Can an ARM exam disk run on this runner
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/macprobe.sh", ".github/workflows/macprobe.yml"]
+permissions:
+  contents: write
+jobs:
+  macprobe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { t: cks, run: nspawn }
+          - { t: cka, run: nspawn }
+          - { t: cks, run: tcg }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/macprobe.sh ${{ matrix.t }} ${{ matrix.run }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "macprobe ${GITHUB_SHA::7}"; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/x86-slim-macprobe-${{ matrix.t }}-${{ matrix.run }}

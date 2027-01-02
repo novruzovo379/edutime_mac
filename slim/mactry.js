@@ -9,6 +9,17 @@ const soon = (p, what, ms = 60000) => { let t; return Promise.race([p, new Promi
 const look = (what, c, a) => { try { log(what, execFileSync(c, a, { encoding: 'utf8', timeout: 20000 }).trim().split('\n').slice(-12).map((l) => l.slice(0, 200)).join(' | ')); } catch (e) { log(what, e.message.slice(0, 200)); } };
 const find = () => [os.tmpdir(), '/tmp', path.join(os.homedir(), 'Library/Logs')].flatMap((d) => { try { return fs.readdirSync(d).filter((n) => /edutime.*\.log$/i.test(n)).map((n) => path.join(d, n)); } catch (_) { return []; } });
 const journal = () => [...new Set(find())].map((f) => `== ${path.basename(f)}\n` + fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/token|cookie/i.test(l)).slice(-40).map((l) => l.slice(0, 260)).join('\n')).join('\n');
+async function exam1(page, id) {
+  const pack = async () => { const l = await page.js('window.eduTimeAPI.listExamPacks()'); return (Array.isArray(l) ? l : l.packs || []).find((p) => p.id === id) || {}; };
+  const p = await pack(); log(id, p.url, p.latestImageVersion, p.sizeLabel); let t = Date.now(); look('free disk', 'df', ['-h', os.homedir()]);
+  await page.js(`window.__p=[];window.eduTimeAPI.startLabDownload({examId:'${id}',url:'${p.url}',threads:12})`);
+  for (;;) { await sleep(5000); const s = await page.js('window.__p[window.__p.length-1]||{}'); if (s.status === 'completed' && s.phase === 'installed') break; if (s.status === 'error') throw new Error('download: ' + s.error); if (Date.now() - t > 1200e3) throw new Error('download takes too long: ' + JSON.stringify(s)); }
+  const q = await pack(); check(`${id} downloaded and unpacked`, q.installed && !q.updateRequired, `${Math.round((Date.now() - t) / 1000)}s ${q.installedSizeGB} GB version ${q.latestImageVersion}`);
+  t = Date.now(); const r = await Promise.race([page.js(`window.eduTimeAPI.startLocalLabExam({examId:'${id}'})`), sleep(240e3).then(() => ({ success: false, error: 'no answer' }))]); check(`${id} machine started`, r.success, r.error || ''); let w = {};
+  while (r.success) { w = await page.js(`window.eduTimeAPI.checkLabWebReady({ports:[5055],examId:'${id}'})`); if (w.ready || w.crashed || (Date.now() - t) / 1000 > LIMIT) break; await sleep(3000); }
+  if (r.success) check(`${id} ready`, w.ready, `${Math.round((Date.now() - t) / 1000)}s accel=${w.accel} ${w.error || ''}`);
+  await page.js('window.eduTimeAPI.stopLocalLabExam({wipeFiles:true})').catch(() => {}); await sleep(5000); await page.js(`window.eduTimeAPI.deleteExamPack('${id}')`).catch((e) => log(e.message));
+}
 async function main() {
   const child = spawn(exe, ['--remote-debugging-port=9222'], { stdio: ['ignore', fs.openSync('app.txt', 'w'), fs.openSync('app.txt', 'a')] }); let gone = null; child.on('exit', (c, s) => { gone = `${c}/${s}`; });
   let page; await sleep(20000); page = await Page.open(9222); /* the first seconds show a splash window that closes again */ check('the app stays open', gone === null, String(gone)); screen('start'); look('processes', '/bin/sh', ['-c', 'ps -axo pid,stat,pcpu,args | grep -i edutime | grep -v grep | cut -c1-150']);
@@ -30,6 +41,8 @@ async function main() {
   if (r.success) check('practice machine ready', q.ready, `${Math.round((Date.now() - t1) / 1000)}s accel=${q.accel} ${q.error || ''}`);
   await page.js('window.eduTimeAPI.noteLabWaitLimit()').then(() => check('journal note', true)).catch((e) => check('journal note', false, e.message));
   await page.js('window.eduTimeAPI.stopLocalLabExam({wipeFiles:true})').catch(() => {}); await sleep(4000); check('the app is still open after the lab', gone === null, String(gone));
+  // the exam disks named in mactry.run ("version time site disk,disk"): one after the other, each is deleted again because the runner has little room
+  for (const id of (fs.readFileSync(path.join(__dirname, 'mactry.run'), 'utf8').trim().split(' ')[3] || '').split(',').filter(Boolean)) await exam1(page, id).catch((e) => check(id, false, e.message));
   await soon(require('./fullcheck.js').lesson(page, check, sleep, log), 'lesson check', 420000).catch((e) => check('lesson check', false, e.message));
   console.log(journal()); console.log(bad ? `PROBLEMS ${bad}` : 'ALL OK'); child.kill(); process.exit(bad ? 1 : 0);
 }

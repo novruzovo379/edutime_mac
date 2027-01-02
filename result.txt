@@ -1,0 +1,199 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 18:37 /dev/kvm
+4
+Mem:              15           0           8           0           6          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   30G  116G  21% /
+/dev/root       145G   30G  116G  21% /
+[18:39:04] start: first
+  READY FOR THE APP 29s
+  the separate cluster is Ready 33s
+  all Pods run and stay so 164s
+Mem:            5921        1878         530         178        3512        3613
+cks-sim-k8s-env-1 2.598GiB / 5.783GiB 55.69%
+cks-sim-registry-1 4.219MiB / 5.783GiB 0.01%
+cks-sim-instance-1-1 33.76MiB / 5.783GiB 0.00%
+start: kubectl answers
+  machine: free 3597 of 5921 MB swap 0 load 2.21 1.64 0.67
+######## +0s question 1
+>>> OK   q01 solved (0s)
+  machine: free 3630 of 5921 MB swap 0 load 1.96 1.64 0.71
+######## +25s question 2
+>>> OK   q02 solved (0s)
+  machine: free 3605 of 5921 MB swap 0 load 2.09 1.70 0.74
+  kubectl on cks000034: as candidate: sim-control-plane   Ready   control-plane   18m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   18m   v1.37.1
+  kubectl on cks000040: as candidate: sim-control-plane   Ready   control-plane   18m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   18m   v1.37.1
+  kubectl on cks000022: as candidate: sim-control-plane   Ready   control-plane   18m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   18m   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +53s kubectl after question 2, every day commands
+  machine: free 3593 of 5921 MB swap 0 load 1.51 1.58 0.77
+######## +115s question 3
+  the node of the question answers after 12s
+>>> OK   q03 the vulnerable Pod is refused
+>>> OK   q03 solved (1s)
+  machine: free 3657 of 5921 MB swap 0 load 2.27 1.77 0.86
+######## +144s question 4
+>>> OK   q04 solved (0s)
+######## +144s question 5
+>>> OK   q05 solved (1s)
+######## +176s question 6
+>>> OK   q06 solved (0s)
+######## +177s question 7
+  the node of the question answers after 11s
+>>> OK   q07 solved (2s)
+  machine: free 3661 of 5921 MB swap 0 load 1.81 1.75 0.91
+######## +205s question 8
+>>> OK   q08 solved (0s)
+######## +206s question 9
+>>> OK   q09 solved (0s)
+######## +415s question 10
+>>> OK   q10 solved (1s)
+######## +417s question 11
+>>> OK   every Pod runs while compute-0 is empty
+  kubectl answers again after 0s
+>>> OK   q11 solved (0s)
+######## +453s question 12
+>>> OK   q12 solved (0s)
+######## +455s question 13
+>>> OK   q13 solved (1s)
+######## +457s question 14
+  the node of the question answers after 1s
+>>> OK   q14 solved (0s)
+  machine: free 3535 of 5921 MB swap 0 load 3.24 2.01 1.17
+######## +458s question 15
+>>> OK   q15 solved (0s)
+######## +460s question 16
+>>> OK   q16 solved (0s)
+######## +482s the end: all answers once more, as at the end of the exam
+>>> OK   q01 end (0s)
+>>> OK   q02 end (1s)
+>>> OK   q03 end (0s)
+>>> OK   q04 end (0s)
+>>> OK   q05 end (0s)
+>>> OK   q06 end (1s)
+>>> OK   q07 end (1s)
+>>> OK   q08 end (0s)
+>>> OK   q09 end (1s)
+>>> OK   q10 end (0s)
+>>> OK   q11 end (0s)
+>>> OK   q12 end (0s)
+>>> OK   q13 end (0s)
+>>> OK   q14 end (1s)
+>>> OK   q15 end (0s)
+>>> OK   q16 end (0s)
+  machine: free 3521 of 5921 MB swap 0 load 2.45 1.98 1.21
+>>> OK   the separate cluster has one node
+######## +508s a student breaks the API server of question 2
+>>> OK   q05 broken (0s)
+>>> OK   q06 broken (0s)
+>>> OK   q09 broken (0s)
+>>> OK   q10 broken (0s)
+>>> OK   q12 broken (1s)
+>>> OK   q13 broken (0s)
+>>> OK   q15 broken (0s)
+>>> OK   q16 broken (0s)
+######## +571s the two clusters do not mix
+>>> OK   sim-control-plane knows one control plane
+>>> OK   compute-0 knows one control plane
+>>> OK   the separate node knows itself
+>>> OK   all nodes after six restarts of compute-0
+>>> OK   the base terminal always had an answer
+kubectl get nodes every 3 s: 195 times, without an answer 0, slower than 2 s 0
+silent from, to (s): 
+[18:52:06] reset
+reset exit 0
+  the separate cluster is Ready 1s
+  all Pods run after the reset 84s
+start: kubectl answers
+  machine: free 3361 of 5921 MB swap 2 load 4.76 3.91 2.13
+######## +1s question 1
+>>> OK   q01 solved (1s)
+  machine: free 3387 of 5921 MB swap 2 load 4.02 3.82 2.14
+######## +26s question 2
+>>> OK   q02 solved (0s)
+  machine: free 3360 of 5921 MB swap 2 load 3.12 3.62 2.12
+  kubectl on cks000034: as candidate: sim-control-plane   Ready   control-plane   30m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   30m   v1.37.1
+  kubectl on cks000040: as candidate: sim-control-plane   Ready   control-plane   30m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   30m   v1.37.1
+  kubectl on cks000022: as candidate: sim-control-plane   Ready   control-plane   30m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   30m   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +53s kubectl after question 2, every day commands
+  machine: free 3321 of 5921 MB swap 2 load 1.46 3.05 2.03
+######## +115s question 3
+  the node of the question answers after 12s
+>>> OK   q03 the vulnerable Pod is refused
+>>> OK   q03 solved (0s)
+  machine: free 3402 of 5921 MB swap 2 load 0.97 2.78 1.97
+######## +143s question 4
+>>> OK   q04 solved (0s)
+######## +143s question 5
+>>> OK   q05 solved (0s)
+######## +175s question 6
+>>> OK   q06 solved (1s)
+######## +177s question 7
+  the node of the question answers after 11s
+>>> OK   q07 solved (2s)
+  machine: free 3414 of 5921 MB swap 2 load 1.19 2.50 1.92
+######## +204s question 8
+>>> OK   q08 solved (0s)
+######## +205s question 9
+>>> OK   q09 solved (0s)
+######## +414s question 10
+>>> OK   q10 solved (1s)
+######## +416s question 11
+>>> OK   every Pod runs while compute-0 is empty
+  kubectl answers again after 0s
+>>> OK   q11 solved (0s)
+######## +452s question 12
+>>> OK   q12 solved (0s)
+######## +454s question 13
+>>> OK   q13 solved (0s)
+######## +455s question 14
+  the node of the question answers after 0s
+>>> OK   q14 solved (1s)
+  machine: free 3287 of 5921 MB swap 3 load 2.55 2.03 1.82
+######## +457s question 15
+>>> OK   q15 solved (0s)
+######## +458s question 16
+>>> OK   q16 solved (0s)
+######## +481s the end: all answers once more, as at the end of the exam
+>>> OK   q01 end (0s)
+>>> OK   q02 end (0s)
+>>> OK   q03 end (1s)
+>>> OK   q04 end (0s)
+>>> OK   q05 end (0s)
+>>> OK   q06 end (0s)
+>>> OK   q07 end (2s)
+>>> OK   q08 end (0s)
+>>> OK   q09 end (0s)
+>>> OK   q10 end (1s)
+>>> OK   q11 end (0s)
+>>> OK   q12 end (0s)
+>>> OK   q13 end (0s)
+>>> OK   q14 end (0s)
+>>> OK   q15 end (1s)
+>>> OK   q16 end (0s)
+  machine: free 3292 of 5921 MB swap 3 load 1.77 1.89 1.78
+>>> OK   the separate cluster has one node
+######## +506s a student breaks the API server of question 2
+>>> OK   q05 broken (1s)
+>>> OK   q06 broken (0s)
+>>> OK   q09 broken (0s)
+>>> OK   q10 broken (0s)
+>>> OK   q12 broken (0s)
+>>> OK   q13 broken (1s)
+>>> OK   q15 broken (0s)
+>>> OK   q16 broken (0s)
+######## +570s the two clusters do not mix
+>>> OK   sim-control-plane knows one control plane
+>>> OK   compute-0 knows one control plane
+>>> OK   the separate node knows itself
+>>> OK   all nodes after six restarts of compute-0
+>>> OK   the base terminal always had an answer
+kubectl get nodes every 3 s: 195 times, without an answer 0, slower than 2 s 0
+silent from, to (s): 
+cat: /work/pid: No such file or directory
+[19:04:34] start again, the same machine
+  READY FOR THE APP 27s
+  the separate cluster is Ready NOT within 400s
+FAIL: separate cluster, second start
+cat: /work/pid: No such file or directory
+[19:11:29] done

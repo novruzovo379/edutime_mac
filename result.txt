@@ -1,0 +1,47 @@
+[16:23:56] files /dev/root       145G   40G  105G  28% /
+[16:23:59] password reset: relabel
+[W][00345.334017] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00345.334110] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+16:32:23 login: setup
+ok   login is asked in the terminal (528s) 
+ok   root opens without a first password 
+ok   no automatic login on the screen of the machine 
+ok   a wrong password is refused 
+ok   the own password opens the terminal 
+16:33:34 lines down to "linux": 8
+16:33:42 menu 6s
+ok   the boot menu is seen 
+the screen shows:
+cloudimg-rootfs: recovering journal
+cloudimg-rootfs: clean, 8980972490368 files, 589246/4980475 blocks
+
+FAIL the entry can be edited 
+the screen shows:
+Ubuntu 24.64.5 LTS vm1 tty1
+vmi login: _
+
+FAIL the shell of the boot menu opens 
+FAIL passwd says it is changed Ubuntu 24.64.5 LTS vm1 tty1
+
+vmi login: mount -o remount,rw /
+Password:
+
+Login incorrect
+
+vmi login: Yeni123
+
+Password:
+
+Login incorrect
+
+vmi login:
+
+ok   the machine is back (1s) 
+16:46:22 state: ? /etc/shadow
+ls: cannot access '/.autorelabel': No such file or directory
+FAIL the old password is refused {"asked":true,"shell":true,"tail":"38;5;215m(\u001b[38;5;215mi\u001b[39m\b\u001b[38;5;215mi\u001b[38;5;215md\u001b[39m \u001b[38;5;117m-\u001b[39m\b\u001b[38;5;117m-\u001b[38;5;117mu\u001b[39m\b\u001b[38;5;117mu\u001b[38;5;117mn\u001b[39m\b\u001b[38;5;117mn\u001b[38;5;117m)\u001b[39m\u001b[?1l\u001b>\u001b[?2004l\r\r\nEDU_IN_root\r\n\u001b[1m\u001b[7m#\u001b[27m\u001b[1m\u001b[0m                                                                               \r \r"}
+FAIL THE NEW PASSWORD OPENS THE TERMINAL {"asked":true,"shell":false,"tail":"\r\nsu: Authentication failure\r\n"}
+FAIL THE NEW PASSWORD OPENS THE SCREEN OF THE MACHINE 
+RESET relabel: 6 PROBLEMS
+FAIL: password reset
+[16:47:46] done

@@ -1,0 +1,87 @@
+ProductName:		macOS ProductVersion:		15.8.3 BuildVersion:		24H241 sysctl: unknown oid 'kern.hv_support'
+7516192768 Apple M1 (Virtual) 
+Applications
+EduTime.app
+Identifier=az.edutime.desktop
+Signature=adhoc
+TeamIdentifier=not set
+[11:30:24] OK   the app stays open null
+[11:30:24] processes 1269 S<     7.4 node ../slim/mactry.js /Applications/EduTime.app/Contents/MacOS/EduTime 3.3.34 |  1270 S<     0.5 /Applications/EduTime.app/Contents/MacOS/EduTime --remote-debugging-port=9222 |  1276 S<     2.0 /Applications/EduTime.app/Contents/Frameworks/EduTime Helper (GPU).app/Contents/MacOS/EduTime Helper (GPU) --type=gpu-process --user- |  1277 S<     0.0 /Applications/EduTime.app/Contents/Frameworks/EduTime Helper.app/Contents/MacOS/EduTime Helper --type=utility --utility-sub-type=netw |  1283 S<     5.2 /Applications/EduTime.app/Contents/Frameworks/EduTime Helper (Renderer).app/Contents/MacOS/EduTime Helper (Renderer) --type=renderer  |  1366 S<     0.0 /Applications/EduTime.app/Contents/Frameworks/EduTime Helper (Renderer).app/Contents/MacOS/EduTime Helper (Renderer) --type=renderer  |  1370 S<     0.0 /Applications/EduTime.app/Contents/Frameworks/EduTime Helper (Renderer).app/Contents/MacOS/EduTime Helper (Renderer) --type=renderer
+[11:30:24] pages    "url": "https://googleads.g.doubleclick.net/pagead/ads?client=ca-pub-4866720881019121&output=html&adk=1812271804&adf=3025194257&abgtt=6&lmt=1798889415&plat=1%3A16777216%2C3%3A65536%2C4%3A65536%2C9% |    "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/F7F46552F67359B448D663DA151A8319" | }, { |    "description": "", |    "devtoolsFrontendUrl": "/devtools/inspector.html?ws=127.0.0.1:9222/devtools/page/A02D0B7B121E4461A46DBFB653E0CFF6", |    "id": "A02D0B7B121E4461A46DBFB653E0CFF6", |    "parentId": "9B14D916EAF92BD5E63B85F4D3BEBFD5", |    "title": "https://www.google.com/recaptcha/api2/aframe", |    "type": "iframe", |    "url": "https://www.google.com/recaptcha/api2/aframe", |    "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/A02D0B7B121E4461A46DBFB653E0CFF6" | } ]
+[11:30:24] site page: https://edutime.az/ | edutime.az — Rəqəmsal Təhsil Portalı və İT İmtahan Simulyatorları
+[11:30:37] OK   before the lesson: a window {"w":1024,"h":681,"iw":1024,"sw":1024,"sh":768,"ih":681,"n":false,"u":"/exam-tasks?group=rhcsa"}
+[11:30:41] OK   the lesson is in full screen {"w":1024,"h":768,"iw":1024,"sw":1024,"sh":768,"ih":768,"n":false,"u":"/exam-tasks?group=rhcsa&lab=rhcsa-1"}
+[11:30:44] OK   the window is as before {"w":1024,"h":681,"iw":1024,"sw":1024,"sh":768,"ih":681,"n":false,"u":"/exam-tasks?group=rhcsa"}
+[11:30:47] OK   "back" does not open the lesson /exam-tasks
+[11:30:54] OK   Random terminal is in full screen {"w":1024,"h":768,"iw":1024,"sw":1024,"sh":768,"ih":768,"n":false,"u":"/exam-tasks?group=sandbox"}
+[11:30:56] OK   and stays so while the machine starts 
+[11:31:00] OK   closing it gives the window back {"w":1024,"h":681,"iw":1024,"sw":1024,"sh":768,"ih":681,"n":false,"u":"/exam-tasks?group=sandbox"}
+[11:31:09] OK   the top bar stays while scrolling {"y":500,"top":0}
+[11:31:15] OK   version 3.3.34 prod
+[11:31:15] OK   exam list rhcsa-1 rhcsa-2 rhcsa-3 exam-tasks-rhcsa exam-tasks-k8s cks-exam cka-exam ckad-exam docker
+[11:31:15] OK   waiting code is there 
+[11:31:17] OK   runtime 2s 
+[11:31:42] OK   practice machine downloaded and unpacked 24s
+[11:31:45] OK   practice machine started 
+[11:32:57] OK   practice machine ready 75s accel=tcg 
+[11:32:57] OK   journal note 
+[11:33:01] OK   the app is still open after the lab null
+[11:33:01] cks-exam https://cdn.edutime.az/mac/labs/cks-exam-arm64-v2.qcow2.zst arm64-v2 3.14 GB
+[11:33:01] free disk Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on | /dev/disk2s5   320Gi   263Gi    39Gi    88%    2.2M  409M    1%   /System/Volumes/Data
+[11:34:47] OK   cks-exam downloaded and unpacked 106s 19.73 GB version arm64-v2
+[11:34:51] OK   cks-exam machine started 
+[11:48:51] OK   cks-exam ready 845s accel=tcg 
+[11:48:57] cka-exam https://cdn.edutime.az/mac/labs/cka-exam-arm64-v2.qcow2.zst arm64-v2 3.28 GB
+[11:48:57] free disk Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on | /dev/disk2s5   320Gi   262Gi    39Gi    87%    2.2M  414M    1%   /System/Volumes/Data
+[11:50:12] OK   cka-exam downloaded and unpacked 76s 20.31 GB version arm64-v2
+[11:50:16] OK   cka-exam machine started 
+[12:05:34] OK   cka-exam ready 922s accel=tcg 
+[12:05:51] OK   the card of lesson 2 is pressed 
+[12:06:02] OK   the lesson opens in full screen /exam-tasks?group=rhcsa&lab=rhcsa-2 gap 0px 0px 1024x768 1024x768 of 1024x768
+[12:06:57] OK   its machine answers and the window is still full 
+[12:06:57] OK   the exit button is pressed 
+[12:07:02] OK   the list is back in the earlier window /exam-tasks?group=rhcsa 1004x664 1004x664
+[12:07:05] OK   "back" goes to the sections /exam-tasks
+[12:07:05] lesson check done
+== edutime-debug.log
+[2027-01-02T11:32:57.209Z] [Lab] Lab web+env ready on port 5055 -> http://127.0.0.1:49239 (elapsed=74s, accel=tcg)
+[2027-01-02T11:32:57.283Z] [Lab] QEMU exited: code=null signal=SIGKILL stderr=(empty)
+[2027-01-02T11:32:57.869Z] [Mac] yatmama rejimi: söndürüldü
+[2027-01-02T11:34:08.112Z] [Lab] Pack SHA-256 ok: cks-exam
+[2027-01-02T11:34:47.680Z] [Lab] Launching QEMU: examId=cks-exam slug=cks-exam arch=arm64 ram=5120MB cpus=4 sandbox=false extraDisks=0 disk=/Users/runner/.edutime/sessions/sess_myech2ai.qcow2
+[2027-01-02T11:34:48.040Z] [Lab] QEMU exited: code=null signal=SIGABRT stderr=qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:1282)
+[2027-01-02T11:34:48.040Z] [Lab] QEMU accel=hvf failed (qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:1282))
+[2027-01-02T11:34:50.982Z] [Lab] QEMU started with accel=tcg (pid=5816)
+[2027-01-02T11:34:52.256Z] [Mac] yatmama rejimi: prevent-app-suspension
+[2027-01-02T11:48:50.573Z] [Lab] CKS exam ready on http://127.0.0.1:49638/ -> http://127.0.0.1:8088/ (elapsed=842s, accel=tcg)
+[2027-01-02T11:48:50.583Z] [Lockdown] START_EXAM_LOCKDOWN initiating seamless hard kiosk...
+[2027-01-02T11:48:50.584Z] [AutoLock] config path: /Users/runner/Library/Application Support/EduTime/lockdown.json
+[2027-01-02T11:48:50.584Z] [Lockdown] config: blockClipboard=false
+[2027-01-02T11:48:50.666Z] [Lockdown] Panic shortcuts: Ctrl+Shift+K=true Ctrl+F12=true
+[2027-01-02T11:48:51.982Z] [Lockdown] stopExamLockdown initiated. RedirectUrl: 
+[2027-01-02T11:48:51.990Z] [Lockdown] stopExamLockdown complete. Normal desktop restored.
+[2027-01-02T11:48:52.336Z] [Lab] QEMU exited: code=null signal=SIGKILL stderr=(empty)
+[2027-01-02T11:48:52.647Z] [Mac] yatmama rejimi: söndürüldü
+[2027-01-02T11:49:38.591Z] [Lab] Pack SHA-256 ok: cka-exam
+[2027-01-02T11:50:13.115Z] [Lab] Launching QEMU: examId=cka-exam slug=cka-exam arch=arm64 ram=5120MB cpus=4 sandbox=false extraDisks=0 disk=/Users/runner/.edutime/sessions/sess_myed0wer.qcow2
+[2027-01-02T11:50:13.251Z] [Lab] QEMU exited: code=null signal=SIGABRT stderr=qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:1282)
+[2027-01-02T11:50:13.251Z] [Lab] QEMU accel=hvf failed (qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:1282))
+[2027-01-02T11:50:16.070Z] [Lab] QEMU started with accel=tcg (pid=23613)
+[2027-01-02T11:50:17.031Z] [Mac] yatmama rejimi: prevent-app-suspension
+[2027-01-02T12:05:34.514Z] [Lab] CKA exam ready on http://127.0.0.1:50150/ -> http://127.0.0.1:8088/ (elapsed=921s, accel=tcg)
+[2027-01-02T12:05:34.518Z] [Lockdown] START_EXAM_LOCKDOWN initiating seamless hard kiosk...
+[2027-01-02T12:05:34.519Z] [Lockdown] config: blockClipboard=false
+[2027-01-02T12:05:34.543Z] [Lockdown] Panic shortcuts: Ctrl+Shift+K=true Ctrl+F12=true
+[2027-01-02T12:05:34.843Z] [Lockdown] stopExamLockdown initiated. RedirectUrl: 
+[2027-01-02T12:05:34.853Z] [Lockdown] stopExamLockdown complete. Normal desktop restored.
+[2027-01-02T12:05:35.608Z] [Lab] QEMU exited: code=null signal=SIGKILL stderr=(empty)
+[2027-01-02T12:05:36.376Z] [Mac] yatmama rejimi: söndürüldü
+[2027-01-02T12:05:42.300Z] mainWindow: dom-ready fired
+[2027-01-02T12:05:42.570Z] mainWindow: did-finish-load fired
+[2027-01-02T12:05:58.659Z] [Lab] Launching QEMU: examId=exam-tasks-rhcsa slug=exam-tasks-rhcsa arch=arm64 ram=2560MB cpus=3 sandbox=false extraDisks=0 disk=/Users/runner/.edutime/sessions/sess_myedl61q.qcow2
+[2027-01-02T12:05:58.739Z] [Lab] QEMU exited: code=null signal=SIGABRT stderr=qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:1282)
+[2027-01-02T12:05:58.739Z] [Lab] QEMU accel=hvf failed (qemu-system-aarch64: -accel hvf: Error: ret = HV_UNSUPPORTED (0xfae9400f, at ../target/arm/hvf/hvf.c:1282))
+[2027-01-02T12:06:01.571Z] [Lab] QEMU started with accel=tcg (pid=44791)
+[2027-01-02T12:06:03.254Z] [Mac] yatmama rejimi: prevent-app-suspension
+
+ALL OK

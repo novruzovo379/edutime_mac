@@ -1,0 +1,32 @@
+7.0.0-1020-azure x86_64
+crw-rw---- 1 root kvm 10, 232 Jan  2 07:34 /dev/kvm
+4
+Vendor ID:                               AuthenticAMD
+BIOS Vendor ID:                          Advanced Micro Devices, Inc.
+Model name:                              AMD EPYC 9V45 96-Core Processor
+BIOS Model name:                         AMD EPYC 9V45 96-Core Processor                 None CPU @ 2.6GHz
+Hypervisor vendor:                       Microsoft
+Mem:              15           0          14           0           0          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   60G   85G  42% /
+/dev/root       145G   60G   85G  42% /
+nbd yes
+name:           overlay
+name:           br_netfilter
+name:           ip_vs
+name:           vxlan
+[07:35:14] download
+[07:37:18] unpacked 24325062656
+file format: qcow2
+virtual size: 45 GiB (48318382080 bytes)
+disk size: 22.7 GiB
+cluster_size: 65536
+NAME       SIZE FSTYPE LABEL
+nbd0        45G        
+├─nbd0p1  44.9G ext4   cloudimg-rootfs
+├─nbd0p14    4M        
+└─nbd0p15  106M vfat   UEFI
+/dev/nbd0p1        44472 24040     20417  55% /work/m
+[07:37:27] lists are there: 131 files, 11 containers
+272144
+[07:37:27] done

@@ -1,0 +1,40 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:27 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:29:18] download disk
+== v6, processor 30%
+  READY FOR THE APP 185s
+  all Pods run 580s
+start: kubectl answers
+  machine: free 3768 of 5921 MB swap 0 load 45.74 39.13 19.40
+######## +16s question 1
+>>> OK   q01 solved (8s)
+  machine: free 3934 of 5921 MB swap 0 load 29.77 35.96 19.37
+######## +62s question 2
+>>> BAD  q02 solved (111s) | 
+  machine: free 4028 of 5921 MB swap 0 load 65.28 45.94 25.24
+  kubectl on cks000034: as candidate:  | as root: 
+  kubectl on cks000040: as candidate:  | as root: 
+  kubectl on cks000022: as candidate: The connection to the server sim-control-plane:6443 was refused - did you specify the right host or port? | as root: The connection to the server sim-control-plan
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +377s kubectl after question 2, every day commands
+######## +459s five minutes without doing anything
+  machine: free 3721 of 5921 MB swap 0 load 20.16 33.80 31.41
+######## +778s question 5
+>>> OK   q05 solved (7s)
+######## +802s question 6
+>>> OK   q06 solved (6s)
+kubectl get nodes every 3 s: 126 times, without an answer 38, slower than 2 s 90
+  17 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  11 x Unable to connect to the server: net/http: TLS handshake timeout
+  4 x Error from server (Forbidden): nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes" in API group "" at the cluster scope
+  2 x Unable to connect to the server: stream error: stream ID 1; INTERNAL_ERROR; received from peer
+  2 x Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request (get nodes)
+  1 x Get "https://k8s-env:6443/api/v1/nodes?limit=500": dial tcp 172.30.0.4:6443: connect: connection refused - error from a previous attempt: EOF
+  1 x Error from server (Forbidden): nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes" in API group "" at the cluster scope: rbac: RBAC: [clusterrole.rba
+silent from, to (s): 34-91 105-430 
+cat: /work/pid: No such file or directory
+[17:56:48] done

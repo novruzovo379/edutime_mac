@@ -1,0 +1,18 @@
+[14:58:14] files /dev/root       145G   40G  105G  28% /
+noble-server-cloudimg-arm64.img: OK
+/dev/vda1        19G  1.8G   17G  10% /
+6.8.0-155-generic
+[15:06:00] machine up
+[16:19:54] provisioned
+/boot/vmlinuz
+/boot/vmlinuz-6.8.0-155-generic
+/boot/vmlinuz.old
+/dev/vda1        19G  2.0G   17G  11% /
+BOOT_IMAGE=/vmlinuz-6.8.0-155-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyAMA0
+cat: b.pid: No such file or directory
+No errors were found on the image.
+disk bytes 1877213184 sha256 78a44ad9016edc642da233f25da256eb89cb0014474392b25376f2b8e5bf317b
+archive bytes 415399639 sha256 04d814c0a8211b472f45e98d064b6b48e68d56824991f93a7b5d3d73c3ed4a44
+[16:22:27] BUILT
+ALL TESTS PASSED
+[16:22:29] done

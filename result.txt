@@ -1,0 +1,17 @@
+[14:58:06] files /dev/root       145G   40G  105G  28% /
+AlmaLinux-9-GenericCloud-ext4-latest.aarch64.qcow2: OK
+/dev/vda3        19G  773M   17G   5% /
+5.14.0-741.27.1.el9_9.aarch64
+[15:00:06] machine up
+[15:41:17] provisioned
+kernel-5.14.0-741.27.1.el9_9.aarch64
+/boot/vmlinuz-5.14.0-741.27.1.el9_9.aarch64
+/dev/vda3        19G  2.5G   16G  14% /
+BOOT_IMAGE=(hd0,gpt2)/vmlinuz-5.14.0-741.27.1.el9_9.aarch64 root=UUID=5fdb65bd-7de1-4193-8b33-555bc8e84527 ro console=tty0 console=ttyS0,115200n8 no_timer_check biosdevname=0 net.ifnames=0
+cat: b.pid: No such file or directory
+No errors were found on the image.
+disk bytes 2614689792 sha256 6e7ae38578eeaccba6cea065e2dfc37f3e93743f07dd71b4c4440326a77ac72f
+archive bytes 877764597 sha256 53b85fe771dc78530ba69ff94d174a5a78113f309af16b0b5fb6adb3f20babab
+[15:42:59] BUILT
+ALL TESTS PASSED
+[15:43:02] done

@@ -1,0 +1,23 @@
+name: Practice page in full screen on Windows
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/full/**", ".github/workflows/winfull.yml"]
+permissions:
+  contents: write
+jobs:
+  winfull:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          mkdir D:\o, D:\e | Out-Null; curl.exe -sf -o b.tgz https://cdn.edutime.az/desktop-ci/electron-win32-x64-base.tar.gz; tar xzf b.tgz -C D:\e
+          $x = Get-ChildItem D:\e -Filter *.exe | Sort-Object Length -Descending | Select-Object -First 1; $env:OUT = 'D:\o'
+          $p = Start-Process $x.FullName -ArgumentList "$PWD\slim\full","--no-sandbox" -PassThru; if (!$p.WaitForExit(240000)) { $p.Kill(); 'killed after 4 minutes' >> D:\o\result.txt }
+      - if: always()
+        shell: bash
+        run: |
+          cd /d/o; git init -q; git add .; git -c user.name=ci -c user.email=ci@localhost commit -qm "winfull ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-winfull

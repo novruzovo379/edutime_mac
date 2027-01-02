@@ -1,0 +1,87 @@
+[16:36:55] files /dev/root       145G   41G  105G  28% /
+[16:37:04] test machine 1
+[W][00338.846128] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00338.846783] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 114s
+NAME="AlmaLinux"
+VERSION="9.9 (Chartreuse Bobcat)"
+5.14.0-741.27.1.el9_9.aarch64
+vm1
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 fec0::5054:ff:fe12:3456/64 fe80::5054:ff:fe12:3456/64 
+eth1             UP             192.168.50.10/24 fe80::5054:ff:fe12:3410/64 
+docker0          DOWN           172.17.0.1/16 
+Mem:            2955         321        2384          19         342        2633
+/dev/vda3        19G  2.3G   16G  13% /
+Startup finished in 4.846s (kernel) + 20.401s (initrd) + 1min 17.462s (userspace) = 1min 42.710s 
+multi-user.target reached after 1min 17.246s in userspace.
+ok   no failed units
+ok   addresses ready
+ok   name vm1
+ok   internet
+FAIL: SELinux on
+Timeout
+ok   firewall
+ok   httpd
+ok   podman
+ok   grub menu without serial
+ok   tuned
+
+ok   dnf install
+  took 184s
+ok   LVM on an added disk
+ok   nmcli
+first prompt 5.9 s
+ok   prompt has the icon and arrow 
+second tab prompt 2.7 s
+ok   second tab prompt 
+ok   two different terminals 
+ok   size 32 110 
+ok   real system 
+ok   SELinux session 
+ok   nmtui opens 
+ok   nmtui lists eth0 
+ok   terminal fine after nmtui 
+ok   exit closes with reconnect code 
+ok   connects again 
+ok   first tab still works 
+ok   lesson terminal is AlmaLinux 9 
+console picture, bright bytes 48720
+[16:44:21] second machine
+[W][00775.225789] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00775.225966] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5057 ready after 118s
+ok   name vm2
+ok   vm1 sees vm2
+ok   vm2 sees vm1
+ok   ssh vm2 to vm1 port
+ok   NFS export on vm1
+ok   NFS mount on vm2
+ok   file came back
+ok   autofs on vm2
+cat: /work/v2.pid: No such file or directory
+cat: /work/v1.pid: No such file or directory
+[16:47:23] older processor, second start
+[W][00957.896702] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00957.897229] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 120s
+ok   changes stay after a restart
+cat: /work/v1.pid: No such file or directory
+[16:49:45] NFS without internet, 4 fresh pairs
+[W][01099.827951] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01099.828045] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][01100.001505] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01100.001598] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 115s
+terminal service of 5057 ready after 2s
+ok   pair 1: mount, read, write, list
+  took 3975 ms
+[W][01231.819251] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01231.819348] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+[W][01231.966539] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][01231.966699] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+terminal service of 5055 ready after 113s
+terminal service of 5057 ready after 2s
+ok   pair 2: mount, read, write, list
+  took 4239 ms
+[16:54:08] done

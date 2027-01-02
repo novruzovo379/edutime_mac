@@ -5,11 +5,30 @@ on:
     paths: ["slim/macrh.sh", "slim/macrh.enc", ".github/workflows/macrh.yml"]
 permissions:
   contents: write
+  actions: read
 env:
   PASS: ${{ secrets.R2_SECRET_KEY }}-disk
   PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+# Words in the commit message: [publish] uploads the disks after the tests; [from <run>] takes the disks of an earlier run instead of building them;
+# [only reset-alma basic-ubuntu] runs only these tests, [only none] runs no test
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: { run: "${{ steps.p.outputs.run }}", tests: "${{ steps.p.outputs.tests }}" }
+    steps:
+      - id: p
+        env: { MSG: "${{ github.event.head_commit.message }}", RUN: "${{ github.run_id }}" }
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json, os, re
+          m = os.environ['MSG']; f = re.search(r'\[from (\d+)\]', m); o = re.search(r'\[only ([a-z -]+)\]', m)
+          t = [('reset','alma'),('reset','ubuntu'),('basic','alma'),('basic','ubuntu'),('quiz','alma')]
+          if o: t = [x for x in t if '-'.join(x) in o[1].split()]
+          print('run=' + (f[1] if f else os.environ['RUN'])); print('tests=' + json.dumps([{'s': a, 'd': b} for a, b in t]))
+          P
   build:
+    needs: plan
+    if: needs.plan.outputs.run == github.run_id
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     strategy:
@@ -24,31 +43,32 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "disk-${{ matrix.d }}", path: /work/disk.enc, retention-days: 1, compression-level: 0 }
   test:
-    needs: build
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result != 'failure' && needs.plan.outputs.tests != '[]' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        include: [{ s: reset, d: alma }, { s: reset, d: ubuntu }, { s: basic, d: alma }, { s: basic, d: ubuntu }, { s: quiz, d: alma }]
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: "disk-${{ matrix.d }}", path: dl }
+        with: { name: "disk-${{ matrix.d }}", path: dl, run-id: "${{ needs.plan.outputs.run }}", github-token: "${{ github.token }}" }
       - run: sudo mkdir -p /work && sudo mv dl/disk.enc /work/ && sudo -E env "PATH=$PATH" bash slim/macrh.sh ${{ matrix.s }} ${{ matrix.d }} 2>&1 | tee result.txt
       - if: always()
         run: bash slim/macrh-keep.sh ${{ matrix.s }}-${{ matrix.d }} result.txt
       - run: test -f /work/passed
   publish:
-    needs: test
-    if: contains(github.event.head_commit.message, '[publish]')
+    needs: [plan, build, test]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result != 'failure' && (needs.test.result == 'success' || needs.test.result == 'skipped') && contains(github.event.head_commit.message, '[publish]') }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: dl }
+        with: { path: dl, run-id: "${{ needs.plan.outputs.run }}", github-token: "${{ github.token }}" }
       - name: Upload under new names
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY }}

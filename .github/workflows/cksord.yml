@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fix: [wait, fast]
-        cpu: [60, 45, 30]
+        fix: [vim, backup]
+        cpu: [400, 60]
     steps:
       - uses: actions/checkout@v4
       - run: sudo -E bash slim/cksord.sh ${{ matrix.fix }} ${{ matrix.cpu }} 2>&1 | tee result.txt

@@ -1,0 +1,87 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:03 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   22G  123G  16% /
+/dev/mapper/cow-root  145G   22G  123G  16% /
+[17:04:54] download disk
+== v6, processor 150%
+  READY FOR THE APP 33s
+  all Pods run 109s
+start: kubectl answers
+  machine: free 3861 of 5921 MB swap 0 load 7.60 2.95 1.08
+######## +0s question 1
+  kubectl answers again after 24s
+>>> OK   q01 solved (0s)
+  machine: free 3928 of 5921 MB swap 0 load 3.73 2.58 1.04
+######## +44s question 2
+  kubectl answers again after 13s
+>>> OK   q02 solved (0s)
+  machine: free 3945 of 5921 MB swap 0 load 2.45 2.38 1.02
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +79s kubectl after question 2, every day commands
+  machine: free 3867 of 5921 MB swap 0 load 1.00 1.97 0.97
+######## +141s question 3
+  kubectl answers again after 11s
+>>> OK   q03 solved (0s)
+  machine: free 3947 of 5921 MB swap 0 load 0.74 1.83 0.95
+######## +168s question 4
+>>> OK   q04 solved (0s)
+######## +168s question 5
+>>> OK   q05 solved (1s)
+######## +229s question 6
+>>> OK   q06 solved (0s)
+######## +230s question 7
+  kubectl answers again after 14s
+>>> OK   q07 solved (1s)
+  machine: free 3936 of 5921 MB swap 0 load 1.66 1.78 1.01
+######## +260s question 8
+>>> OK   q08 solved (1s)
+######## +262s question 9
+>>> OK   q09 solved (0s)
+######## +262s question 10
+>>> OK   q10 solved (1s)
+######## +303s question 11
+  kubectl answers again after 0s
+>>> OK   q11 solved (0s)
+######## +339s question 12
+>>> OK   q12 solved (0s)
+######## +341s question 13
+>>> OK   q13 solved (0s)
+######## +343s question 14
+  kubectl answers again after 0s
+>>> OK   q14 solved (0s)
+  machine: free 3802 of 5921 MB swap 0 load 6.57 2.89 1.45
+######## +344s question 15
+>>> OK   q15 solved (1s)
+######## +347s question 16
+>>> OK   q16 solved (0s)
+######## +368s the end: all answers once more, as at the end of the exam
+>>> OK   q01 end (0s)
+>>> OK   q02 end (1s)
+>>> OK   q03 end (0s)
+>>> OK   q04 end (0s)
+>>> OK   q05 end (1s)
+>>> OK   q06 end (0s)
+>>> OK   q07 end (1s)
+>>> OK   q08 end (1s)
+>>> OK   q09 end (0s)
+>>> OK   q10 end (0s)
+>>> OK   q11 end (0s)
+>>> OK   q12 end (1s)
+>>> OK   q13 end (0s)
+>>> OK   q14 end (0s)
+>>> OK   q15 end (0s)
+>>> OK   q16 end (0s)
+  machine: free 3755 of 5921 MB swap 0 load 3.34 2.53 1.40
+kubectl get nodes every 3 s: 119 times, without an answer 17, slower than 2 s 2
+  13 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  2 x Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request (get nodes)
+  2 x Error from server (Forbidden): nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes" in API group "" at the cluster scope
+silent from, to (s): 14-37 45-60 144-153 231-247 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[17:15:26] done

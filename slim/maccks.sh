@@ -5,7 +5,7 @@
 # The files and the tests are locked with a file of the disk itself; the output leaves locked too.
 WHAT=$1; T=cks; RUN=nspawn; W=/work; H=$(dirname $(readlink -f $0)); O=$W/o; P=$W/p; mkdir -p $O $P; . $H/macvm.sh; FAIL=0; bad() { echo "FAIL: $*"; FAIL=1; }
 S=$W/base.qcow2; B=$W/built.qcow2; D=$W/cks-exam-arm64-v2.qcow2; SIM=opt/cks-simulator; E=cks-sim-k8s-env-1
-live() { while sleep 60; do local d=$W/live; rm -rf $d; mkdir -p $d; { vm "uptime; docker ps -a --format '{{.Names}} {{.Status}}'; ps -eo etimes,args --sort=-etimes | grep -E 'docker exec|apt-get|kubectl|ctr |setup.sh|fixups|cks-k8s|t4.sh|reset' | grep -v grep | tail -12 | cut -c1-240; docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=8s get nodes,pods -A -o wide"; } > $O/now.txt 2>&1; lock_out
+live() { while sleep 60; do local d=$W/live; rm -rf $d; mkdir -p $d; [ $RUN = nspawn ] && LP=$(pgrep -P $(systemctl show -P MainPID vm) | head -1); { vm "uptime; docker ps -a --format '{{.Names}} {{.Status}}'; ps -eo etimes,args --sort=-etimes | grep -E 'docker exec|apt-get|kubectl|ctr |setup.sh|fixups|cks-k8s|t4.sh|reset' | grep -v grep | tail -12 | cut -c1-240; docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=8s get nodes,pods -A -o wide"; } > $O/now.txt 2>&1; lock_out
   cp $W/out.enc $W/key.enc $d/; date -u +%T > $d/result.txt; cat $W/say.txt >> $d/result.txt; (cd $d; git init -q; git add .; git -c user.name=ci -c user.email=ci@localhost commit -qm "live ${GITHUB_SHA::7}"; timeout 50 git push -qf "$PUSH_URL" HEAD:refs/heads/x86-slim-maccks-live-$WHAT); done >/dev/null 2>&1; }
 why() { vm "docker ps -a --format '{{.Names}} {{.Status}}'; docker logs --tail 40 $E 2>&1 | cut -c1-260; K='timeout 15 docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=10s'; \$K get nodes -o wide; \$K get pods -A -o wide | grep -vE ' (Running|Completed) '; \$K get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -15 | cut -c1-260; for n in sim-control-plane compute-0; do echo \"-- kubelet \$n\"; docker exec $E docker exec \$n journalctl -u kubelet -n 15 --no-pager | cut -c1-320; done; docker exec $E docker exec sim-control-plane crictl ps -a | head -16" > $O/why-$1.txt 2>&1; }
 node() { vm "docker exec -i $E docker exec -i $*"; }
@@ -22,6 +22,11 @@ pullrule() { local n l K="docker exec $E kubectl --kubeconfig=/shared/kubeconfig
   l=$(vm "$K get pods -A -o json" | python3 -c "import json,sys
 for p in json.load(sys.stdin)['items']:
     if any(c.get('imagePullPolicy')=='Always' for c in p['spec']['containers']+p['spec'].get('initContainers',[])): print(p['metadata']['namespace']+'/'+p['metadata']['name'])")
+  vm "$K get deploy,ds,sts -A -o json" | python3 -c "import json,sys
+for d in json.load(sys.stdin)['items']:
+    t=d['spec']['template']['spec']; p={k:[{'name':c['name'],'imagePullPolicy':'IfNotPresent'} for c in t.get(k,[]) if c.get('imagePullPolicy')=='Always'] for k in ('containers','initContainers')}; p={k:v for k,v in p.items() if v}
+    if p: print(d['kind'].lower()+'/'+d['metadata']['name'],d['metadata']['namespace'],json.dumps({'spec':{'template':{'spec':p}}},separators=(',',':')))" > $O/always.txt
+  while read -r d n j; do vm "$K -n $n patch $d --type strategic -p '$j'" < /dev/null; done < $O/always.txt 2>&1 | sed 's/^/  /'
   for p in $l; do vm "$K -n ${p%/*} delete pod ${p#*/} --force --grace-period=0" >/dev/null 2>&1; done
   for n in sim-worker compute-0; do node $n sh -c "'ls /var/lib/kubelet/image_manager/pulling 2>/dev/null | wc -l; rm -f /var/lib/kubelet/image_manager/pulling/*; systemctl start kubelet'" < /dev/null; done | paste -sd' ' | sed 's/^/  unfinished pulls on the workers: /'; echo "  Pods made again: $(echo $l | wc -w)"; }
 build() {

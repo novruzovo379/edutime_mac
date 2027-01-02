@@ -1,0 +1,37 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:27 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:29:42] download disk
+== v6, processor 45%
+  READY FOR THE APP 163s
+  all Pods run 463s
+start: kubectl answers
+  machine: free 3777 of 5920 MB swap 0 load 36.10 27.78 13.03
+######## +12s question 1
+>>> OK   q01 solved (3s)
+  machine: free 3965 of 5920 MB swap 0 load 21.37 25.20 12.87
+######## +52s question 2
+>>> BAD  q02 solved (111s) | 
+  machine: free 3876 of 5920 MB swap 0 load 39.94 30.10 16.34
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +269s kubectl after question 2, every day commands
+######## +315s five minutes without doing anything
+  machine: free 3766 of 5920 MB swap 0 load 9.63 22.75 19.38
+######## +628s question 5
+>>> OK   q05 solved (5s)
+######## +649s question 6
+>>> OK   q06 solved (2s)
+kubectl get nodes every 3 s: 120 times, without an answer 18, slower than 2 s 56
+  11 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  3 x Unable to connect to the server: net/http: TLS handshake timeout
+  2 x Unable to connect to the server: stream error: stream ID 1; INTERNAL_ERROR; received from peer
+  2 x Error from server (Forbidden): nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes" in API group "" at the cluster scope
+silent from, to (s): 31-57 75-193 
+cat: /work/pid: No such file or directory
+[17:52:16] done

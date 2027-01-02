@@ -1,0 +1,42 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 18:01 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[18:04:11] download
+[18:06:15] start
+  3 nodes Ready 23s
+  all Pods run 161s
+[18:08:58] changed files
+./tools/secure-node.sh
+./tools/cks-fixups.sh
+./cks_sim_boot.sh
+./banks/cks-mock-01/q03/solution.md
+./banks/cks-mock-01/q03/hints.md
+/dev/vda1          44472 23048     21409  52% /
+[18:08:59] the separate cluster
+  image registry.k8s.io/etcd:3.7.0-0
+  image registry.k8s.io/kube-apiserver:v1.37.1
+  image registry.k8s.io/kube-controller-manager:v1.37.1
+  image registry.k8s.io/kube-scheduler:v1.37.1
+  image registry.k8s.io/pause:3.10
+  address in the files:  11 172.18.0.5 
+clusterrolebinding.rbac.authorization.k8s.io/kubeadm:cluster-admins created
+clusterrolebinding.rbac.authorization.k8s.io/anonymous-cluster-admin created
+namespace/webapps created
+node/sim-control-plane labeled
+NAME                STATUS   ROLES           AGE   VERSION
+sim-control-plane   Ready    control-plane   18s   v1.37.1
+/dev/vda1          44472 24261     20196  55% /
+[18:10:07] power off
+cat: /work/pid: No such file or directory
+/dev/nbd0p1        44472 24245     20212  55% /work/m
+e2fsck 1.47.0 (5-Feb-2023)
+cloudimg-rootfs: 295294/5806080 files (0.2% non-contiguous), 6589803/11768059 blocks
+No errors were found on the image.
+[18:13:05] built
+[18:13:05] archive
+disk 25284182016 bytes, archive 4184189178 bytes, sha256 84158b1fa8339414e991edbc354977fd107004c68358ab697c85346ef09aa5e1
+ALL TESTS PASSED
+[18:18:59] done

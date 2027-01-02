@@ -94,7 +94,7 @@ const BUTTONS = `(() => {
 
 function drawButtons() {
   if (!alive()) return;
-  const on = opened && win.isFullScreen() && !deps.isLocked();
+  const on = opened && !deps.isLocked(); // isFullScreen() burada hələ köhnə cavabı verir: Windows xəbəri əvvəl göndərir
   win.webContents.executeJavaScript(BUTTONS.replace('__SHOW__', String(on))).catch(() => {});
 }
 

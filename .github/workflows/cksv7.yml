@@ -31,6 +31,7 @@ jobs:
         include:
           - { n: wait-400, a: "order wait 400" }
           - { n: fast-400, a: "order fast 400" }
+          - { n: fast-150, a: "order fast 150" }
           - { n: wait-80, a: "order wait 80" }
           - { n: reset, a: "reset" }
     steps:

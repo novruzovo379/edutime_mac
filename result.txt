@@ -1,0 +1,57 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 19:07 /dev/kvm
+4
+Mem:              15           0           8           0           6          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   30G  116G  21% /
+/dev/root       145G   30G  116G  21% /
+[19:09:50] start: first
+  READY FOR THE APP 24s
+  the separate cluster is Ready 27s
+  all Pods run and stay so 142s
+Mem:            5921        1857         564         178        3499        3633
+cks-sim-k8s-env-1 2.558GiB / 5.783GiB 29.82%
+cks-sim-registry-1 4.203MiB / 5.783GiB 0.00%
+cks-sim-instance-1-1 32.05MiB / 5.783GiB 0.00%
+cat: /work/pid: No such file or directory
+[19:12:27] the untouched exam, off and on
+  READY FOR THE APP 21s
+  the separate cluster is Ready 23s
+  all Pods run 154s
+>>> OK   the base terminal always had an answer
+[19:25:02] the student repairs the API server of question 2
+  the separate cluster is Ready 16s
+>>> OK   q01 before
+>>> OK   q02 before
+>>> OK   q03 before
+>>> OK   q07 before
+>>> OK   q14 before
+>>> OK   q05 before
+>>> OK   q06 before
+>>> OK   q11 before
+cat: /work/pid: No such file or directory
+[19:25:35] solved questions, off and on
+  READY FOR THE APP 19s
+  the separate cluster is Ready 21s
+  all Pods run 126s
+>>> OK   q01 after off and on
+>>> OK   q02 after off and on
+>>> OK   q03 after off and on
+>>> OK   q07 after off and on
+>>> OK   q14 after off and on
+  q05 after off and on: FAIL: the misbehaving Deployment accessing /dev/mem is not scaled to 0 (current: 1)
+  q06 after off and on: FAIL: runAsUser 20000 not set across containers or pod spec
+  q11 after off and on: PASS
+[19:27:45] broken again, then a reset
+The connection to the server sim-control-plane:6443 was refused - did you specify the right host or port?
+reset exit 0
+  the separate cluster is Ready 0s
+  all Pods run after the reset 76s
+>>> OK   question 2 is open again: FAIL: --anonymous-auth is still true
+cat: /work/pid: No such file or directory
+[19:30:07] after the reset, off and on
+  READY FOR THE APP 20s
+  the separate cluster is Ready 22s
+  all Pods run 152s
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[19:32:52] done

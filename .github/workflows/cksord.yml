@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         fix: [wait, fast]
-        cpu: [400, 150, 80]
+        cpu: [60, 45, 30]
     steps:
       - uses: actions/checkout@v4
       - run: sudo -E bash slim/cksord.sh ${{ matrix.fix }} ${{ matrix.cpu }} 2>&1 | tee result.txt

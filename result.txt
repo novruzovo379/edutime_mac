@@ -1,0 +1,38 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:48 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   22G  123G  16% /
+/dev/mapper/cow-root  145G   22G  123G  16% /
+[17:49:22] download disk
+== slim-v2, processor 400%
+  READY FOR THE APP 23s
+  all Pods run 80s
+start: kubectl answers
+  machine: free 4009 of 5921 MB swap 0 load 4.06 1.08 0.37
+######## +0s question 1
+  kubectl answers again after 164s
+>>> OK   q01 solved (0s)
+  machine: free 3942 of 5921 MB swap 0 load 0.16 0.55 0.30
+######## +212s question 2
+  kubectl answers again after 7s
+>>> OK   q02 solved (0s)
+  machine: free 3925 of 5921 MB swap 0 load 0.52 0.56 0.32
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +276s kubectl after question 2, every day commands
+######## +277s five minutes without doing anything
+  machine: free 3864 of 5921 MB swap 0 load 0.43 0.54 0.37
+######## +578s question 5
+>>> OK   q05 solved (0s)
+######## +583s question 6
+>>> OK   q06 solved (0s)
+kubectl get nodes every 3 s: 137 times, without an answer 15, slower than 2 s 5
+  11 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  4 x 
+silent from, to (s): 59-228 225-256 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[18:02:15] done

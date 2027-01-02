@@ -14,9 +14,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: |
-          v=$(head -1 slim/mactry.run | cut -d' ' -f1); mkdir t; cd t
+          v=$(head -1 slim/mactry.run | cut -d' ' -f1); ch=$(head -1 slim/mactry.run | cut -d' ' -f5); ch=${ch:-demo/mac}; mkdir t; cd t
           { sw_vers | tr '\n' ' '; sysctl -n hw.memsize machdep.cpu.brand_string kern.hv_support | tr '\n' ' '; echo
-          curl -sf -o a.dmg "https://cdn.edutime.az/demo/mac/EduTime-$v-mac-arm64.dmg"; m=$(hdiutil attach -nobrowse a.dmg | tail -1 | cut -f3); ls "$m"; cp -R "$m"/*.app /Applications/; hdiutil detach "$m" >/dev/null
+          curl -sf -o a.dmg "https://cdn.edutime.az/$ch/EduTime-$v-mac-arm64.dmg"; m=$(hdiutil attach -nobrowse a.dmg | tail -1 | cut -f3); ls "$m"; cp -R "$m"/*.app /Applications/; hdiutil detach "$m" >/dev/null
           A=$(ls -d /Applications/EduTime*.app | head -1); codesign -dv "$A" 2>&1 | grep -E "Signature|Identifier" ; xattr -dr com.apple.quarantine "$A"
           node ../slim/mactry.js "$A/Contents/MacOS/$(ls "$A/Contents/MacOS" | head -1)" "$v"; } > result.txt 2>&1 || true; tail -60 result.txt
       - if: always()

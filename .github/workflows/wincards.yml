@@ -1,0 +1,22 @@
+name: Cards of the Windows program with the demo and the main settings
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/cards/**", ".github/workflows/wincards.yml"]
+permissions:
+  contents: write
+jobs:
+  wincards:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: pwsh
+        run: ./slim/cards/run.ps1 *>&1 | Tee-Object result.txt
+      - if: always()
+        shell: bash
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cd $d; git init -q; git add .; git -c user.name=ci -c user.email=ci@localhost commit -qm "wincards ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-wincards

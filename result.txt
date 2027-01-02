@@ -1,0 +1,63 @@
+
+[09:47:42] download
+[09:48:59] files
+  copies of the two tools: 9
+[09:49:35] the Kubernetes files are here
+  machine started 20s
+  3 nodes Ready 20s
+[09:49:55] images of the questions
+  images added: 8, not available: 
+[09:50:13] starting settings
+  3 nodes Ready again 69s
+  pulls on the workers, unfinished and recorded: 0/3 0/6
+  Pods made again: 6
+  all Pods run 8s
+[09:51:57] Kubernetes update
+  sim-control-plane 1.37.1 (5 s)
+  sim-worker 1.37.1 (2 s)
+  compute-0 1.37.0 (3 s)
+  compute-0 Ready v1.37.0
+  sim-control-plane Ready v1.37.1
+  sim-worker Ready v1.37.1
+[09:57:00] starting state of the questions
+  all Pods run, the old ones are gone 45s
+[09:58:17] golden copy
+  kube-apiserver stopped
+  etcd stopped
+  golden etcd: 16801792 bytes
+[09:58:29] power off
+/dev/nbd0p1        44475 22078     22382  50% /work/m
+[09:58:43] built
+[09:58:43] start: run1
+  READY FOR THE APP 17s
+  all Pods run 68s
+  3 nodes Ready 68s
+[10:00:04] start: run2
+  READY FOR THE APP 25s
+  all Pods run 66s
+  3 nodes Ready 66s
+[10:01:22] start: run3
+  READY FOR THE APP 19s
+  all Pods run 70s
+  3 nodes Ready 71s
+[10:02:45] start: run4
+  READY FOR THE APP 16s
+  all Pods run 62s
+  3 nodes Ready 62s
+[10:04:00] start: run5
+  READY FOR THE APP 16s
+  all Pods run 68s
+  3 nodes Ready 68s
+[10:05:20] start: run6
+  READY FOR THE APP 16s
+  all Pods run 66s
+  3 nodes Ready 66s
+seconds until the exam opens on this runner:
+run1 17
+run2 25
+run3 19
+run4 16
+run5 16
+run6 16
+ALL TESTS PASSED
+[10:06:39] done

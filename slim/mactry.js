@@ -14,6 +14,7 @@ async function main() {
   let page; await sleep(20000); page = await Page.open(9222); /* the first seconds show a splash window that closes again */ check('the app stays open', gone === null, String(gone)); screen('start'); look('processes', '/bin/sh', ['-c', 'ps -axo pid,stat,pcpu,args | grep -i edutime | grep -v grep | cut -c1-150']);
   look('pages', '/usr/bin/curl', ['-s', '-m', '10', 'http://127.0.0.1:9222/json']);
   log('site page:', await soon(page.js('location.href + " | " + document.title'), 'site page')); await soon(shot(page, 'site.png'), 'site picture').catch((e) => log(e.message));
+  await soon(require('./fullcheck.js')(page, check, sleep, true), 'full screen check', 120000).catch((e) => check('full screen check', false, e.message));
   await soon(page.js("window.eduTimeAPI.openLauncher({directLauncher:true,mode:'manager'}).then(()=>1)"), 'open the launcher', 30000).catch((e) => log(e.message)); await sleep(6000); page = await Page.open(9222);
   const cfg = await soon(page.js('window.eduTimeAPI.getDesktopConfig()'), 'version'); check('version', cfg.version === want, `${cfg.version} ${cfg.channel || ''}`); await soon(shot(page, 'launcher.png'), 'launcher picture').catch((e) => log(e.message)); screen('launcher');
   const l = await page.js('window.eduTimeAPI.listExamPacks()'); const packs = Array.isArray(l) ? l : l.packs || []; check('exam list', packs.length > 5, packs.map((p) => p.id).join(' '));
@@ -29,6 +30,7 @@ async function main() {
   if (r.success) check('practice machine ready', q.ready, `${Math.round((Date.now() - t1) / 1000)}s accel=${q.accel} ${q.error || ''}`);
   await page.js('window.eduTimeAPI.noteLabWaitLimit()').then(() => check('journal note', true)).catch((e) => check('journal note', false, e.message));
   await page.js('window.eduTimeAPI.stopLocalLabExam({wipeFiles:true})').catch(() => {}); await sleep(4000); check('the app is still open after the lab', gone === null, String(gone));
+  await soon(require('./fullcheck.js').lesson(page, check, sleep, log), 'lesson check', 420000).catch((e) => check('lesson check', false, e.message));
   console.log(journal()); console.log(bad ? `PROBLEMS ${bad}` : 'ALL OK'); child.kill(); process.exit(bad ? 1 : 0);
 }
 main().catch((e) => { console.log('FAILED', e.message); screen('failed'); try { console.log(fs.readFileSync('app.txt', 'utf8').split('\n').slice(-25).map((l) => l.slice(0, 220)).join('\n')); } catch (_) {} console.log(journal().slice(-5000)); process.exit(1); });

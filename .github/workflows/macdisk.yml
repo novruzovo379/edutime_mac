@@ -1,0 +1,26 @@
+name: Look into the exam disks of the Mac and of Windows
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/macdisk.sh", ".github/workflows/macdisk.yml"]
+permissions:
+  contents: write
+jobs:
+  macdisk:
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: arm-cks, on: ubuntu-24.04-arm }
+          - { n: arm-cka, on: ubuntu-24.04-arm }
+          - { n: x86-cks, on: ubuntu-24.04 }
+          - { n: x86-cka, on: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/macdisk.sh ${{ matrix.n }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "macdisk ${GITHUB_SHA::7}"; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/x86-slim-macdisk-${{ matrix.n }}

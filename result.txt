@@ -1,0 +1,104 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 18:35 /dev/kvm
+4
+Mem:              15           1           8           0           6          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   30G  116G  21% /
+/dev/root       145G   30G  116G  21% /
+[18:37:13] start: first
+  READY FOR THE APP 28s
+  the separate cluster is Ready 32s
+  all Pods run and stay so 162s
+Mem:            5921        1854         553         178        3512        3636
+cks-sim-k8s-env-1 2.563GiB / 5.783GiB 28.89%
+cks-sim-registry-1 4.176MiB / 5.783GiB 0.00%
+cks-sim-instance-1-1 31.02MiB / 5.783GiB 0.00%
+start: kubectl answers
+  machine: free 3635 of 5921 MB swap 0 load 1.77 1.44 0.60
+######## +0s question 1
+>>> OK   q01 solved (0s)
+  machine: free 3667 of 5921 MB swap 0 load 1.51 1.40 0.61
+######## +25s question 2
+>>> OK   q02 solved (0s)
+  machine: free 3617 of 5921 MB swap 0 load 1.35 1.37 0.62
+  kubectl on cks000034: as candidate: sim-control-plane   Ready   control-plane   16m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   16m   v1.37.1
+  kubectl on cks000040: as candidate: sim-control-plane   Ready   control-plane   16m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   16m   v1.37.1
+  kubectl on cks000022: as candidate: sim-control-plane   Ready   control-plane   16m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   16m   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +53s kubectl after question 2, every day commands
+  machine: free 3612 of 5921 MB swap 0 load 1.07 1.25 0.63
+######## +115s question 3
+  the node of the question answers after 21s
+>>> OK   q03 the vulnerable Pod is refused
+>>> OK   q03 solved (1s)
+  machine: free 3628 of 5921 MB swap 0 load 1.54 1.38 0.70
+######## +153s question 4
+>>> OK   q04 solved (0s)
+######## +153s question 5
+>>> OK   q05 solved (0s)
+######## +184s question 6
+>>> OK   q06 solved (0s)
+######## +186s question 7
+  the node of the question answers after 11s
+>>> OK   q07 solved (2s)
+  machine: free 3662 of 5921 MB swap 0 load 1.85 1.48 0.78
+######## +213s question 8
+>>> OK   q08 solved (1s)
+######## +214s question 9
+>>> OK   q09 solved (1s)
+######## +423s question 10
+>>> OK   q10 solved (0s)
+######## +424s question 11
+>>> OK   every Pod runs while compute-0 is empty
+  kubectl answers again after 1s
+>>> OK   q11 solved (0s)
+######## +462s question 12
+>>> OK   q12 solved (0s)
+######## +464s question 13
+>>> OK   q13 solved (0s)
+######## +465s question 14
+  the node of the question answers after 0s
+>>> OK   q14 solved (0s)
+  machine: free 3527 of 5921 MB swap 0 load 3.85 1.95 1.08
+######## +467s question 15
+>>> OK   q15 solved (0s)
+######## +468s question 16
+>>> OK   q16 solved (0s)
+######## +490s the end: all answers once more, as at the end of the exam
+>>> OK   q01 end (0s)
+>>> OK   q02 end (0s)
+>>> OK   q03 end (1s)
+>>> OK   q04 end (0s)
+>>> OK   q05 end (0s)
+>>> OK   q06 end (0s)
+>>> OK   q07 end (2s)
+>>> OK   q08 end (0s)
+>>> OK   q09 end (0s)
+>>> OK   q10 end (1s)
+>>> OK   q11 end (0s)
+>>> OK   q12 end (0s)
+>>> OK   q13 end (0s)
+>>> OK   q14 end (1s)
+>>> OK   q15 end (0s)
+>>> OK   q16 end (0s)
+  machine: free 3524 of 5921 MB swap 0 load 2.08 1.77 1.07
+>>> OK   the separate cluster has one node
+######## +516s a student breaks the API server of question 2
+>>> OK   q05 broken (0s)
+>>> OK   q06 broken (0s)
+>>> OK   q09 broken (0s)
+>>> OK   q10 broken (1s)
+>>> OK   q12 broken (0s)
+>>> OK   q13 broken (0s)
+>>> OK   q15 broken (0s)
+>>> OK   q16 broken (0s)
+######## +579s the two clusters do not mix
+>>> OK   sim-control-plane knows one control plane
+>>> OK   compute-0 knows one control plane
+>>> OK   the separate node knows itself
+>>> OK   all nodes after six restarts of compute-0
+>>> OK   the base terminal always had an answer
+kubectl get nodes every 3 s: 198 times, without an answer 0, slower than 2 s 0
+silent from, to (s): 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[18:50:37] done

@@ -1,0 +1,19 @@
+
+[07:40:26] download
+[07:43:23] start
+  enter 47s
+  docker 50s
+  cluster is up 307s
+  3 nodes Ready NOT within 1500s
+  all Pods run NOT within 1700s
+cks-sim-k8s-env-1 Up 27 minutes
+cks-sim-conductor-1 Up 27 minutes
+cks-sim-desktop-1 Up 27 minutes
+cks-sim-facilitator-1 Up 27 minutes
+cks-sim-instance-1-1 Up 27 minutes
+cks-sim-instance-2-1 Up 27 minutes
+cks-sim-registry-1 Up 27 minutes
+cks-sim-docs-proxy-1 Up 27 minutes
+[08:12:05] stop
+cat: /work/pid: No such file or directory
+[08:12:27] done

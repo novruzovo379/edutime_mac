@@ -1,5 +1,8 @@
 // Only for a trial: the unpacked program writes into its journal what its window does.
-const fs = require('fs'); const path = require('path'); const d = process.argv[2]; const f = path.join(d, 'labScreen.js'); let s = fs.readFileSync(f, 'utf8'); const put = (a, b) => { if (s.split(a).length !== 2) throw new Error('not found: ' + a); s = s.replace(a, b); };
+const fs = require('fs'); const path = require('path'); const res = process.argv[2]; const d = path.join(res, 'app');
+const pack = path.join(res, 'app.asar'); const b = fs.readFileSync(pack); const base = 8 + b.readUInt32LE(4); const head = JSON.parse(b.toString('utf8', 16, 16 + b.readUInt32LE(12)));
+(function out(node, rel) { fs.mkdirSync(path.join(d, rel), { recursive: true }); for (const [n, e] of Object.entries(node.files)) { const r = path.join(rel, n); if (e.files) out(e, r); else if (e.link) continue; else if (e.unpacked) fs.copyFileSync(path.join(pack + '.unpacked', r), path.join(d, r)); else fs.writeFileSync(path.join(d, r), b.subarray(base + Number(e.offset), base + Number(e.offset) + e.size)); } })(head, '');
+fs.renameSync(pack, pack + '.old'); const f = path.join(d, 'labScreen.js'); let s = fs.readFileSync(f, 'utf8'); const put = (a, b) => { if (s.split(a).length !== 2) throw new Error('not found: ' + a); s = s.replace(a, b); };
 const st = "JSON.stringify({on:typeof on==='undefined'?null:on,opened,onLabPage,terminalOpen,siteTells,locked:deps.isLocked(),full:win.isFullScreen(),max:win.isMaximized(),b:win.getBounds()})";
 put("  if (!alive() || deps.isLocked()) return;\n  if (on &&", `  if (alive()) deps.logDebug('[Full] show', ${st});\n  if (!alive() || deps.isLocked()) return;\n  if (on &&`);
 put("  const lab = isLabUrl(url);\n", `  const lab = isLabUrl(url); deps.logDebug('[Full] page', url.replace(/^https?:..[^/]+/, '').slice(0, 80), ${st});\n`);

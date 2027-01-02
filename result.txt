@@ -1,0 +1,30 @@
+7.0.0-1020-azure aarch64
+ls: cannot access '/dev/kvm': No such file or directory
+4
+Vendor ID:                               ARM
+BIOS Vendor ID:                          MICROSOFT CORPORATION
+Model name:                              Neoverse-V3
+BIOS Model name:                         Cobalt 200 None CPU @ 2.0GHz
+Mem:              15           1          13           0           1          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   39G  106G  27% /
+/dev/root       145G   39G  106G  27% /
+nbd yes
+name:           overlay
+name:           br_netfilter
+name:           ip_vs
+name:           vxlan
+[07:35:24] download
+[07:36:30] unpacked 18478727168
+file format: qcow2
+virtual size: 45 GiB (48318382080 bytes)
+disk size: 17.2 GiB
+cluster_size: 65536
+NAME       SIZE FSTYPE LABEL
+nbd0        45G        
+├─nbd0p1  44.9G ext4   cloudimg-rootfs
+└─nbd0p15   99M vfat   UEFI
+/dev/nbd0p1        44475 19477     24983  44% /work/m
+[07:36:36] lists are there: 148 files, 11 containers
+121600
+[07:36:36] done

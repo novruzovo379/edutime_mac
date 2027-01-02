@@ -1,0 +1,40 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:30 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:31:47] download disk
+== v6, processor 60%
+  READY FOR THE APP 95s
+  all Pods run 281s
+start: kubectl answers
+  machine: free 3813 of 5921 MB swap 0 load 19.35 15.39 6.58
+######## +4s question 1
+  kubectl answers again after 33s
+>>> OK   q01 solved (2s)
+  machine: free 3872 of 5921 MB swap 0 load 14.54 14.93 7.20
+######## +89s question 2
+  kubectl answers again after 25s
+>>> OK   q02 solved (4s)
+  machine: free 3873 of 5921 MB swap 0 load 21.45 16.11 8.23
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +208s kubectl after question 2, every day commands
+######## +224s five minutes without doing anything
+  machine: free 3801 of 5921 MB swap 0 load 3.18 9.03 7.88
+######## +532s question 5
+>>> OK   q05 solved (3s)
+######## +546s question 6
+>>> OK   q06 solved (1s)
+kubectl get nodes every 3 s: 128 times, without an answer 13, slower than 2 s 11
+  8 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  3 x Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request (get nodes)
+  1 x Unable to connect to the server: net/http: TLS handshake timeout
+  1 x Error from server (Forbidden): nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes" in API group "" at the cluster scope
+silent from, to (s): 36-76 103-153 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[17:48:33] done

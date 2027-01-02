@@ -1,0 +1,107 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 18:14 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[18:16:01] download
+[18:18:01] start
+  3 nodes Ready 17s
+  all Pods run 144s
+[18:20:26] changed files
+./tools/secure-node.sh
+./tools/cks-fixups.sh
+./cks_sim_boot.sh
+./banks/cks-mock-01/q03/solution.md
+./banks/cks-mock-01/q03/hints.md
+/dev/vda1          44472 23048     21409  52% /
+[18:20:26] one control plane and one worker
+  sim-control-plane has 18 images
+  sim-worker has 26 images
+  compute-0 has 22 images
+  sim-control-plane + docker.io/curlimages/curl:7.76.1 (copied, 8 MB)
+  sim-control-plane + docker.io/library/alpine:3.18.5 (pulled, sha256:34871e7290500828b39e22294660bee86d966bc0017544e848dd9a255cdf59e0)
+  sim-control-plane + docker.io/library/alpine:3.18.6 (copied, 7 MB)
+  sim-control-plane + docker.io/library/alpine:3.19 (pulled, sha256:6baf43584bcb78f2e5847d1de515f23499913ac9f12bdf834811a3145eb11ca1)
+  sim-control-plane + docker.io/library/alpine:3.19.0 (pulled, sha256:51b67269f354137895d43f3b3d810bfacd3945438e94dc5ac55fdac340352f48)
+  sim-control-plane + docker.io/library/alpine:3.20.0 (copied, 7 MB)
+  sim-control-plane + docker.io/library/mariadb:10.5 (copied, 382 MB)
+  sim-control-plane + docker.io/library/nginx:alpine (pulled, sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8)
+  sim-control-plane + docker.io/library/nginx:latest (copied, 159 MB)
+  sim-control-plane + docker.io/library/php:8-fpm-alpine (pulled, sha256:015a5f84ded8b81a1132f5a256968b109004cf69f66fc951847b2a1c08b9b618)
+  sim-control-plane + docker.io/nginxinc/nginx-unprivileged:alpine (copied, 59 MB)
+  sim-control-plane + registry.k8s.io/pause:3.10.1 (copied, 0 MB)
+  compute-0 + docker.io/library/busybox:1.37 (copied, 4 MB)
+  compute-0 + docker.io/library/nginx:1.27-alpine (copied, 47 MB)
+  compute-0 + docker.io/library/nginx:1.29-alpine (copied, 60 MB)
+  compute-0 + registry.k8s.io/ingress-nginx/controller:v1.15.1 (copied, 313 MB)
+  compute-0 + registry.k8s.io/ingress-nginx/kube-webhook-certgen:v1.6.9 (copied, 63 MB)
+node/sim-control-plane untainted
+Warning: ignoring DaemonSet-managed Pods: kube-system/calico-node-fpcgm, kube-system/kube-proxy-ctc49
+node/sim-worker drained
+node "sim-worker" deleted
+sim-worker
+  start script: /start.sh
+>    docker inspect sim-control-plane compute-0 >/dev/null 2>&1; then
+>   echo "[fast-boot] Existing 2-node CKS cluster + golden etcd detected"
+>   if [ "$(ip_of sim-control-plane)" != "172.18.0.2" ] || [ "$(ip_of compute-0)" != "172.18.0.4" ]; then
+>     echo "[fast-boot] Realigning inner node IPs to 172.18.0.2/.4..."
+>     docker stop -t 2 sim-control-plane compute-0 >/dev/null 2>&1 || true
+>     for n in sim-control-plane compute-0; do
+>   docker start sim-control-plane compute-0 >/dev/null 2>&1 || true
+>   for n in sim-control-plane compute-0; do
+NAME                STATUS   ROLES           AGE   VERSION
+compute-0           Ready    <none>          14d   v1.37.0
+sim-control-plane   Ready    control-plane   14d   v1.37.1
+  all Pods run on two nodes 16s
+  alpine               alpine-6c6ddd6798-ds5c8                       Running    compute-0
+  clever-cactus        clever-cactus-7844cc444c-4c7q2                ContainerCreating compute-0
+  default              ollama-bd6674744-dqkq6                        Running    sim-control-plane
+  ingress-nginx        ingress-nginx-controller-6f44cf588f-s5n7p     Running    sim-control-plane
+  kube-system          calico-kube-controllers-687fc57cb8-jkt2t      Running    compute-0
+  kube-system          calico-node-7n58s                             Running    compute-0
+  kube-system          calico-node-n2w85                             Running    sim-control-plane
+  kube-system          coredns-7d764666f9-8fsz5                      Running    sim-control-plane
+  kube-system          coredns-7d764666f9-skk9x                      Running    compute-0
+  kube-system          etcd-sim-control-plane                        Running    sim-control-plane
+  kube-system          kube-apiserver-sim-control-plane              Running    sim-control-plane
+  kube-system          kube-controller-manager-sim-control-plane     Running    sim-control-plane
+  kube-system          kube-proxy-bxlfm                              Running    compute-0
+  kube-system          kube-proxy-lglvh                              Running    sim-control-plane
+  kube-system          kube-scheduler-sim-control-plane              Running    sim-control-plane
+  lamp                 lamp-deployment-5dcd96cc7d-hl7gd              Running    sim-control-plane
+  local-path-storage   local-path-provisioner-664ccc676f-w9vfq       Running    sim-control-plane
+  monitoring           stats-monitor-79bc574cf9-96gdb                Running    compute-0
+  mtls                 mtls-app-8574889f67-hmqnw                     Running    compute-0
+  observability        telemetry-agent-5f685f6f8d-8h6m7              Running    compute-0
+  prod                 web-6c978fcdf4-c2llh                          Running    compute-0
+[18:23:44] the separate cluster
+  image registry.k8s.io/etcd:3.7.0-0
+  image registry.k8s.io/kube-apiserver:v1.37.1
+  image registry.k8s.io/kube-controller-manager:v1.37.1
+  image registry.k8s.io/kube-scheduler:v1.37.1
+  image registry.k8s.io/pause:3.10
+  image registry.k8s.io/pause:3.10.1
+  address in the files:  11 172.18.0.5 
+clusterrolebinding.rbac.authorization.k8s.io/kubeadm:cluster-admins created
+clusterrolebinding.rbac.authorization.k8s.io/anonymous-cluster-admin created
+namespace/webapps created
+node/sim-control-plane labeled
+NAME                STATUS   ROLES           AGE   VERSION
+sim-control-plane   Ready    control-plane   18s   v1.37.1
+/dev/vda1          44472 22010     22446  50% /
+[18:24:40] golden etcd
+  kube-apiserver stopped
+  etcd stopped
+  golden etcd: 16801792 bytes
+[18:24:53] power off
+cat: /work/pid: No such file or directory
+/dev/nbd0p1        44472 21995     22462  50% /work/m
+e2fsck 1.47.0 (5-Feb-2023)
+cloudimg-rootfs: 286583/5806080 files (0.2% non-contiguous), 6013843/11768059 blocks
+No errors were found on the image.
+[18:27:35] built
+[18:27:35] archive
+disk 22991994880 bytes, archive 4185159383 bytes, sha256 9c6226bcc9a704b322cf46edad02071f5ea9566f9f2f68f2f52e3bb700fe86bf
+ALL TESTS PASSED
+[18:32:16] done

@@ -1,0 +1,23 @@
+name: Open the Windows exam disks without internet
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/winoffline.sh", "slim/winoffline.enc", ".github/workflows/winoffline.yml"]
+permissions:
+  contents: write
+jobs:
+  winoffline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        track: [cks, cka]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/winoffline.sh ${{ matrix.track }} 2>&1 | tee result.txt
+      - if: always()
+        run: |
+          d=$(mktemp -d); cp result.txt $d/; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "winoffline ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/heads/x86-slim-winoffline-${{ matrix.track }}

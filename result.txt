@@ -1,0 +1,38 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:47 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:49:15] download disk
+== slim-v5, processor 400%
+  READY FOR THE APP 21s
+  all Pods run 93s
+start: kubectl answers
+  machine: free 3868 of 5921 MB swap 0 load 3.34 1.30 0.47
+######## +0s question 1
+  kubectl answers again after 25s
+>>> OK   q01 solved (0s)
+  machine: free 3935 of 5921 MB swap 0 load 1.63 1.13 0.45
+######## +45s question 2
+  kubectl answers again after 10s
+>>> OK   q02 solved (0s)
+  machine: free 3923 of 5921 MB swap 0 load 1.73 1.20 0.50
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +76s kubectl after question 2, every day commands
+######## +77s five minutes without doing anything
+  machine: free 3854 of 5921 MB swap 0 load 0.61 0.76 0.48
+######## +378s question 5
+>>> OK   q05 solved (0s)
+######## +383s question 6
+>>> OK   q06 solved (0s)
+kubectl get nodes every 3 s: 120 times, without an answer 6, slower than 2 s 2
+  4 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  2 x Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request (get nodes)
+silent from, to (s): 13-36 48-57 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[17:59:25] done

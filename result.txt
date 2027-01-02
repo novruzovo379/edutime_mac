@@ -1,0 +1,38 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:27 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:29:23] download disk
+== v6, processor 60%
+  READY FOR THE APP 112s
+  all Pods run 302s
+start: kubectl answers
+  machine: free 3825 of 5921 MB swap 0 load 32.96 19.24 7.91
+######## +7s question 1
+>>> OK   q01 solved (3s)
+  machine: free 3912 of 5921 MB swap 0 load 21.07 17.68 7.81
+######## +41s question 2
+>>> OK   q02 solved (37s)
+  machine: free 3882 of 5921 MB swap 0 load 27.62 19.94 9.24
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.37.1 | as root: sim-worker          Ready   <none>          14d   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +143s kubectl after question 2, every day commands
+######## +163s five minutes without doing anything
+  machine: free 3790 of 5921 MB swap 0 load 9.69 12.09 9.29
+######## +471s question 5
+>>> OK   q05 solved (4s)
+######## +484s question 6
+>>> OK   q06 solved (2s)
+kubectl get nodes every 3 s: 111 times, without an answer 9, slower than 2 s 8
+  6 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  1 x Unable to connect to the server: stream error: stream ID 1; INTERNAL_ERROR; received from peer
+  1 x Unable to connect to the server: net/http: TLS handshake timeout
+  1 x Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request (get nodes)
+silent from, to (s): 22-48 56-103 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[17:45:29] done

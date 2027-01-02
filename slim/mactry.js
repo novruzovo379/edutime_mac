@@ -1,7 +1,7 @@
 // The published demo app on a real Mac: starts, shows its page and launcher, downloads one practice machine and opens it.
 const { spawn, execFileSync } = require('child_process'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const { Page, sleep, log } = require('./wintest.js');
-const [exe, want] = [process.argv[2], process.argv[3]]; let bad = 0; const LIMIT = 1200;
+const [exe, want] = [process.argv[2], process.argv[3]]; process.env.CHECK_SITE = fs.readFileSync(path.join(__dirname, 'mactry.run'), 'utf8').trim().split(' ')[2] || ''; let bad = 0; const LIMIT = 1200;
 const check = (name, ok, more = '') => { if (!ok) bad++; log(ok ? 'OK  ' : 'BAD ', name, more); };
 const shot = async (page, name) => { try { const r = await page.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(name, Buffer.from((r.result || r).data, 'base64')); } catch (e) { log('no picture', name, e.message); } };
 let n = 0; const screen = (name) => { try { execFileSync('/usr/sbin/screencapture', ['-x', `screen-${++n}-${name}.png`], { timeout: 20000 }); } catch (e) { log('no screen picture', e.message.slice(0, 120)); } };

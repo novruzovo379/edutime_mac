@@ -1,0 +1,78 @@
+[16:24:12] files /dev/root       145G   41G  105G  28% /
+[16:24:18] password reset: relabel
+[W][00445.714316] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00445.714715] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+16:26:34 login: setup
+ok   login is asked in the terminal (140s) 
+ok   root opens without a first password 
+ok   no automatic login on the screen of the machine 
+ok   a wrong password is refused 
+ok   the own password opens the terminal 
+16:26:55 lines down to "linux": 3
+16:27:04 menu 8s
+ok   the boot menu is seen 
+16:27:15 editor 2s
+ok   the entry can be edited 
+16:28:50 rdbreak 85s
+ok   the emergency shell opens 
+FAIL passwd says it is changed le_init will not be maintained in a future major release and may be disabled
+vmi login: [C 83.343464] Warning: Deprecated Driver is detected: ip_set will not be maintained in a future major release and may be disabled
+
+{C  83.3527821 Warning: Deprecated Driver is detected: ip_set_init will not be maintained in a future major release and may be disabled
+
+mount -o remount,rw /sysroot
+
+Password :
+
+Login incorrect
+
+vm1 login: passwd root
+
+Password :
+
+Login incorrect
+
+vm1 login: Yenii23
+
+Password: _
+
+FAIL the machine is back (0s) 
+FAIL: password reset
+[16:30:32] password reset: norelabel
+[W][00817.762951] pw.conf      | [          conf.c: 1031 try_load_conf()] can't load config client.conf: No such file or directory
+[E][00817.763042] pw.conf      | [          conf.c: 1060 pw_conf_load_conf_for_context()] can't load config client.conf: No such file or directory
+16:32:49 login: setup
+ok   login is asked in the terminal (143s) 
+ok   root opens without a first password 
+ok   no automatic login on the screen of the machine 
+ok   a wrong password is refused 
+ok   the own password opens the terminal 
+16:33:10 lines down to "linux": 3
+16:33:18 menu 7s
+ok   the boot menu is seen 
+16:33:27 editor 2s
+ok   the entry can be edited 
+16:35:02 rdbreak 84s
+ok   the emergency shell opens 
+FAIL passwd says it is changed dule_init will not be maintained in a future major release and may be disabled
+vm1 login: mount -o [C 85.883299] Warning: Deprecated Driver is detected: ip_set will not be maintained in a future major release and may be disabled
+C 85.6133891] Warning: Deprecated Driver is detected: ip_set_init will not be maintained in a future major release and may be disabled
+
+remount ,rw /sysroot
+
+Password :
+
+Login incorrect
+
+vm1 login: passwd root
+
+Password :
+
+Login incorrect
+
+vm1 login: Yenii23
+
+Password :
+
+FAIL the machine is back (0s) 
+[16:36:32] done

@@ -1,0 +1,56 @@
+
+[09:47:40] download
+[09:48:43] files
+  copies of the two tools: 9
+[09:49:30] the Kubernetes files are here
+  machine started 28s
+  3 nodes Ready 28s
+[09:49:58] images of the questions
+  images added: 8, not available: 
+[09:50:18] starting settings
+  3 nodes Ready again 69s
+  pulls on the workers, unfinished and recorded: 1/3 0/6
+  Pods made again: 6
+  all Pods run 9s
+[09:52:03] Kubernetes update
+  sim-control-plane 1.37.1 (5 s)
+  sim-worker 1.37.1 (2 s)
+  compute-0 1.37.0 (2 s)
+  compute-0 Ready v1.37.0
+  sim-control-plane Ready v1.37.1
+  sim-worker Ready v1.37.1
+[09:57:25] starting state of the questions
+  all Pods run, the old ones are gone 45s
+[09:58:46] golden copy
+  kube-apiserver stopped
+  etcd stopped
+  golden etcd: 16801792 bytes
+[09:58:59] power off
+/dev/nbd0p1        44475 22078     22382  50% /work/m
+[09:59:13] built
+[09:59:13] start: new
+  READY FOR THE APP 25s
+  all Pods run 76s
+  3 nodes Ready 76s
+  state start: 1847 lines
+[10:00:35] questions: first
+  all passed
+  OK 41, BAD 0 
+[10:04:29] reset
+reset exit 0
+  nodes after the reset 0s
+  all Pods run 57s
+  state reset: 1864 lines
+[10:05:48] questions: after-reset
+  all passed
+  OK 41, BAD 0 
+[10:09:13] one flat file
+e2fsck 1.47.0 (5-Feb-2023)
+cloudimg-rootfs: 207874/5834880 files (0.2% non-contiguous), 6036902/11770619 blocks
+No errors were found on the image.
+disk 21181693952 bytes
+archive 3368801162 bytes, sha256 3775caabbd1bf53cbdcea6a5945b02efd016ecae7ab04de22049efb200220304
+seconds until the exam opens on this runner:
+new 25
+ALL TESTS PASSED
+[10:15:01] done

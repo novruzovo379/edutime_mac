@@ -1,0 +1,17 @@
+
+[07:51:46] download
+[07:52:48] start
+  enter 4s
+  docker 16s
+  cluster is up 30s
+  3 nodes Ready NOT within 300s
+cka-sim-desktop-1 Up 4 minutes
+cka-sim-k8s-env-1 Up 4 minutes
+cka-sim-registry-1 Up 4 minutes
+cka-sim-instance-2-1 Up 4 minutes
+cka-sim-facilitator-1 Up 4 minutes
+cka-sim-docs-proxy-1 Up 4 minutes
+cka-sim-instance-1-1 Up 4 minutes
+cka-sim-conductor-1 Up 4 minutes
+[07:57:50] stop
+[07:58:02] done

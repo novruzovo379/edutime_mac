@@ -1,0 +1,45 @@
+name: CKS disk with one control plane, one worker and the separate cluster
+# [publish] in the commit message uploads the disk under its new name after all tests
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/cks1w.sh", "slim/cks1w.enc", ".github/workflows/cks1w.yml"]
+permissions:
+  contents: write
+env:
+  PASS: ${{ secrets.R2_SECRET_KEY }}-disk
+  PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/cks1w.sh build 2>&1 | tee result.txt
+      - if: always()
+        run: bash slim/keep.sh cks1w-build result.txt
+      - run: test -f /work/passed
+      - uses: actions/upload-artifact@v4
+        with: { name: disk1w, path: /work/disk.enc, retention-days: 1, compression-level: 0 }
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: wait-400, a: "order wait 400" }
+          - { n: fast-400, a: "order fast 400" }
+          - { n: fast-150, a: "order fast 150" }
+          - { n: wait-80, a: "order wait 80" }
+          - { n: reset, a: "reset" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo mkdir -p /work
+      - uses: actions/download-artifact@v4
+        with: { name: disk1w, path: dl }
+      - run: sudo mv dl/disk.enc /work/ && sudo -E bash slim/cks1w.sh ${{ matrix.a }} 2>&1 | tee result.txt
+      - if: always()
+        run: bash slim/keep.sh cks1w-${{ matrix.n }} result.txt
+      - run: test -f /work/passed

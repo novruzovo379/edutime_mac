@@ -1,0 +1,43 @@
+
+[09:47:48] download
+[09:49:03] files
+  copies of the two tools: 9
+[09:49:52] the Kubernetes files are here
+  machine started 26s
+  3 nodes Ready 26s
+[09:50:19] images of the questions
+  images added: 8, not available: 
+[09:50:40] starting settings
+  3 nodes Ready again 327s
+  pulls on the workers, unfinished and recorded: 0/3 0/6
+  Pods made again: 6
+  all Pods run 4s
+[09:56:39] Kubernetes update
+  sim-control-plane 1.37.1 (5 s)
+  sim-worker 1.37.1 (2 s)
+  compute-0 1.37.0 (2 s)
+  compute-0 Ready v1.37.0
+  sim-control-plane Ready v1.37.1
+  sim-worker Ready v1.37.1
+[10:00:45] starting state of the questions
+  all Pods run, the old ones are gone 43s
+[10:02:04] golden copy
+  kube-apiserver stopped
+  etcd stopped
+  golden etcd: 16801792 bytes
+[10:02:16] power off
+/dev/nbd0p1        44475 22078     22382  50% /work/m
+[10:02:30] built
+[10:02:56] real machine
+  enter 70s
+  cluster is up 671s
+  3 nodes Ready 765s
+  all Pods run NOT within 3000s
+FAIL: real machine
+Jan 02 10:05:16 ubuntu cks_sim_boot.sh[2501]: [cks-boot] 125.70s containers started
+Jan 02 10:14:00 ubuntu cks_sim_boot.sh[2501]: [cks-boot] 649.55s cluster is up
+Jan 02 10:14:26 ubuntu cks_sim_boot.sh[2501]: [cks-boot] 676.28s Ready.
+Jan 02 10:14:26 ubuntu systemd[1]: Finished CKS Simulator Docker Stack Boot.
+cat: /work/pid: No such file or directory
+seconds until the exam opens on this runner:
+[10:55:12] done

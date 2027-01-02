@@ -13,10 +13,17 @@ booted() { vm "systemctl show -p SubState cks-sim-boot.service | grep -qE 'exite
 settled() { vm bash -s < $P/settled.sh && sleep 15 && vm bash -s < $P/settled.sh; }
 appready() { curl -s -m 3 "http://10.0.2.15:5055/status?examId=cks" | python3 -c "import json,sys;d=json.load(sys.stdin);sys.exit(not(d.get('ready') is True and d.get('isReady') is True))" && curl -s -m 3 -o /dev/null -w '%{http_code}' http://10.0.2.15/ | grep -q 200; }
 # The published disk misses images on its second worker (the Pods there never start again). Every image the questions use must be on both workers.
-images() { local n i l; l=$( { vm "docker exec $E kubectl --kubeconfig=/shared/kubeconfig get pods -A -o jsonpath=\"{.items[*].spec.containers[*].image}\"" | tr ' ' '\n'; grep -rhoE '^ *(- )?image: *[^ ]+' $P/sim/banks/*/*/setup.sh $P/sim/starter_files | sed 's/.*image: *//'; echo alpine:3.18.5; } | tr -d "\"'" | sed 's#^docker.io/##; s#^library/##' | grep -vE '[$]|^registry.k8s.io|^sha256|calico|ingress-nginx|kindest|^alpine:3.18.1$' | sort -u); echo "$l" > $O/images-wanted.txt
+images() { local n i l; l=$( { vm "docker exec $E kubectl --kubeconfig=/shared/kubeconfig get pods -A -o jsonpath=\"{.items[*].spec.containers[*].image}\"" | tr ' ' '\n'; echo; grep -rhoE '^ *(- )?image: *[^ ]+' $P/sim/banks/*/*/setup.sh $P/sim/starter_files | sed 's/.*image: *//'; echo alpine:3.18.5; } | tr -d "\"'" | sed 's#^docker.io/##; s#^library/##' | grep -vE '[$]|^registry.k8s.io|^sha256|calico|ingress-nginx|kindest|^alpine:3.18.1$|^$' | sort -u); echo "$l" > $O/images-wanted.txt
   for i in $l; do for n in sim-worker compute-0; do node $n crictl inspecti -q "$i" >/dev/null 2>&1 < /dev/null && continue; echo "missing $n $i"
     [ -n "$(docker images -q "$i")" ] || docker pull -q --platform linux/arm64 "$i" >/dev/null 2>&1 || { echo "not available $i"; continue; }
     docker save "$i" | node $n ctr -n k8s.io images import - >/dev/null && echo "added $n $i"; done; done > $O/images-log.txt 2>&1 < /dev/null; echo "  images added: $(grep -c ^added $O/images-log.txt), not available: $(grep ^not $O/images-log.txt | sort -u | sed 's/not available //' | tr '\n' ' ')"; }
+# The published disk had the admission plugin AlwaysPullImages: its Pods carry "Always" and need the internet at every start, and their failing pulls also stop other Pods with the same image.
+pullrule() { local n l K="docker exec $E kubectl --kubeconfig=/shared/kubeconfig"; for n in sim-worker compute-0; do node $n systemctl stop kubelet < /dev/null; done
+  l=$(vm "$K get pods -A -o json" | python3 -c "import json,sys
+for p in json.load(sys.stdin)['items']:
+    if any(c.get('imagePullPolicy')=='Always' for c in p['spec']['containers']+p['spec'].get('initContainers',[])): print(p['metadata']['namespace']+'/'+p['metadata']['name'])")
+  for p in $l; do vm "$K -n ${p%/*} delete pod ${p#*/} --force --grace-period=0" >/dev/null 2>&1; done
+  for n in sim-worker compute-0; do node $n sh -c "'ls /var/lib/kubelet/image_manager/pulling 2>/dev/null | wc -l; rm -f /var/lib/kubelet/image_manager/pulling/*; systemctl start kubelet'" < /dev/null; done | paste -sd' ' | sed 's/^/  unfinished pulls on the workers: /'; echo "  Pods made again: $(echo $l | wc -w)"; }
 build() {
   log "files"; qemu-img create -q -f qcow2 -F qcow2 -b $S $B; disk_open $B; M=$W/m
   (cd $P/sim && find . -type f -printf '%P\n') | while read -r f; do if [ -e "$M/$SIM/$f" ]; then cat "$P/sim/$f" > "$M/$SIM/$f"; else install -D -m 644 "$P/sim/$f" "$M/$SIM/$f"; fi; case "$f" in *.sh|starter_files/bom|starter_files/trivy) chmod 755 "$M/$SIM/$f";; esac; done
@@ -30,6 +37,7 @@ build() {
     node sim-control-plane sh -c "'cat > /etc/kubernetes/manifests/$f.yaml'" < $W/g.yaml; vm "cat > $G/kubernetes/manifests/$f.yaml" < $W/g.yaml; done
   node sim-control-plane cat /var/lib/kubelet/config.yaml | diff - $P/gold/kubelet-config.yaml > $O/gold-kubelet.txt; node sim-control-plane sh -c "'cat > /var/lib/kubelet/config.yaml; systemctl restart kubelet'" < $P/gold/kubelet-config.yaml; vm "cat > $G/kubelet/config.yaml" < $P/gold/kubelet-config.yaml
   sleep 25; T0=$(date +%s.%N); until_ok "3 nodes Ready again" 400 nodes || return 1
+  pullrule; T0=$(date +%s.%N); until_ok "all Pods run" 240 podsok || { why pullrule; echo "  continued without them"; }
   log "Kubernetes update"; mkdir -p $W/m/root/k8s; cp -r $W/k8s/. $W/m/root/k8s/; cp $P/cks-k8s.sh $W/m/root/; vm "bash /root/cks-k8s.sh apply /root/k8s; r=\$?; rm -rf /root/k8s /root/cks-k8s.sh; exit \$r" > $O/k8s.txt 2>&1 || { tail -3 $O/k8s.txt | cut -c1-200; return 1; }; grep -E '^  (sim|compute)-' $O/k8s.txt
   log "starting state of the questions"; vm "bash /$SIM/tools/cks-fixups.sh build" > $O/fixups.txt 2>&1 || return 1; T0=$(date +%s.%N); until_ok "all Pods run, the old ones are gone" 900 settled || return 1
   log "golden copy"; vm bash -s < $P/golden.sh > $O/golden.txt 2>&1 || { tail -3 $O/golden.txt | cut -c1-200; return 1; }; cat $O/golden.txt; log "power off"; stop_vm

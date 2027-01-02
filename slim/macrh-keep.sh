@@ -1,0 +1,3 @@
+# macrh-keep.sh <name> <result file> : the result goes to its own branch; the pictures and the record are locked
+d=$(mktemp -d); cp $2 $d/result.txt; h=$(dirname $(readlink -f $0)); if [ -d /work/o ]; then k=$(mktemp); openssl rand -hex 32 > $k; sudo tar -C /work/o -cz . | openssl enc -aes-256-cbc -pbkdf2 -pass file:$k -out $d/out.enc; openssl pkeyutl -encrypt -pubin -inkey $h/result-key.pub -in $k -out $d/key.enc; rm $k; fi
+cd $d; git init -q; git add .; git -c user.name=ci -c user.email=ci@localhost commit -qm "macrh ${GITHUB_SHA::7}"; git push -qf "$PUSH_URL" HEAD:refs/heads/x86-slim-macrh-$1

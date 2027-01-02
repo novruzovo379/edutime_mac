@@ -1,0 +1,76 @@
+name: Practice machines for the Mac (AlmaLinux 9 and Ubuntu 24.04)
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/macrh.sh", "slim/macrh.enc", ".github/workflows/macrh.yml"]
+permissions:
+  contents: write
+env:
+  PASS: ${{ secrets.R2_SECRET_KEY }}-disk
+  PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: { d: [alma, ubuntu] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo -E bash slim/macrh.sh build ${{ matrix.d }} 2>&1 | tee result.txt
+      - if: always()
+        run: bash slim/macrh-keep.sh build-${{ matrix.d }} result.txt
+      - run: test -f /work/passed
+      - uses: actions/upload-artifact@v4
+        with: { name: "disk-${{ matrix.d }}", path: /work/disk.enc, retention-days: 1, compression-level: 0 }
+  test:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ s: reset, d: alma }, { s: reset, d: ubuntu }, { s: basic, d: alma }, { s: basic, d: ubuntu }, { s: quiz, d: alma }]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: "disk-${{ matrix.d }}", path: dl }
+      - run: sudo mkdir -p /work && sudo mv dl/disk.enc /work/ && sudo -E env "PATH=$PATH" bash slim/macrh.sh ${{ matrix.s }} ${{ matrix.d }} 2>&1 | tee result.txt
+      - if: always()
+        run: bash slim/macrh-keep.sh ${{ matrix.s }}-${{ matrix.d }} result.txt
+      - run: test -f /work/passed
+  publish:
+    needs: test
+    if: contains(github.event.head_commit.message, '[publish]')
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl }
+      - name: Upload under new names
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
+        run: |
+          set -euo pipefail
+          clean() { printf '%s' "$1" | tr -d '[:space:]"'"'"; }
+          export AWS_ACCESS_KEY_ID="$(clean "$AWS_ACCESS_KEY_ID")" AWS_SECRET_ACCESS_KEY="$(clean "$AWS_SECRET_ACCESS_KEY")"
+          B="$(clean "$R2_BUCKET")"; E="$(clean "$R2_ENDPOINT")"; E="${E%/}"; E="${E%/$B}"; case "$E" in http*) ;; *) E="https://$E";; esac
+          command -v aws >/dev/null || { curl -sfo a.zip https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip; unzip -q a.zip; sudo ./aws/install; }
+          for d in alma ubuntu; do
+            f=exam-tasks-$([ $d = alma ] && echo alma9 || echo ubuntu24)-arm64-v1.qcow2.zst; u=https://cdn.edutime.az/mac/labs/$f
+            [ "$(curl -s -o /dev/null -w '%{http_code}' -I $u?new=1)" = 404 ] || { echo "$f exists already, not overwritten" | tee -a upload.txt; exit 1; }
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PASS -in dl/disk-$d/disk.enc -out $f; n=$(zstd -dcq --long=31 $f | wc -c)
+            aws s3 cp $f s3://$B/mac/labs/$f --endpoint-url "$E" --content-type application/zstd --only-show-errors
+            a=$(sha256sum $f | cut -d' ' -f1); b=$(curl -sf $u | sha256sum | cut -d' ' -f1)
+            [ "$a" = "$b" ] && echo "UPLOADED mac/labs/$f $(stat -c %s $f) $a disk $n, the CDN copy matches" | tee -a upload.txt || { echo "CDN copy differs" | tee -a upload.txt; exit 1; }
+          done
+      - if: always()
+        run: bash slim/macrh-keep.sh upload upload.txt

@@ -1,0 +1,54 @@
+name: Correct the Windows CKS disk: every Pod starts without internet
+on:
+  push:
+    branches: ["x86-slim-disks"]
+    paths: ["slim/cksv6.sh", "slim/cksv6.enc", ".github/workflows/cksv6.yml"]
+permissions:
+  contents: write
+jobs:
+  cksv6:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [round]
+    env:
+      PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Keep results
+        run: |
+          cat > /tmp/keep.sh <<'E2'
+          d=$(mktemp -d); cp $2 $d/result.txt; cp /work/out.enc /work/key.enc $d/ || true; cd $d; git init -q; git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "cksv6 ${GITHUB_SHA::7}"; git push -qf "$PUSH_URL" HEAD:refs/heads/x86-slim-cksv6-$1
+          E2
+      - name: Build and test
+        run: sudo -E bash slim/cksv6.sh ${{ matrix.what }} 2>&1 | tee result.txt
+      - if: always()
+        run: bash /tmp/keep.sh ${{ matrix.what }} result.txt
+      - name: Upload under a new name
+        if: always() && matrix.what == 'round'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET || 'edutime' }}
+        run: |
+          set -euo pipefail
+          sudo cat /work/p/settings | grep -q 'UPLOAD=yes' || { echo "trial run, nothing is uploaded" | tee -a upload.txt; exit 0; }
+          test -f /work/passed && grep -q "ALL TESTS PASSED" result.txt || { echo "the tests did not pass, nothing is uploaded" | tee -a upload.txt; exit 1; }
+          clean() { printf '%s' "$1" | tr -d '[:space:]"'"'"; }
+          export AWS_ACCESS_KEY_ID="$(clean "$AWS_ACCESS_KEY_ID")" AWS_SECRET_ACCESS_KEY="$(clean "$AWS_SECRET_ACCESS_KEY")"
+          B="$(clean "$R2_BUCKET")"; E="$(clean "$R2_ENDPOINT")"; E="${E%/}"; E="${E%/$B}"; case "$E" in http*) ;; *) E="https://$E";; esac
+          f=cks-exam-slim-v6.qcow2.zst; u=https://cdn.edutime.az/labs/$f
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -I $u?new=1)" = 404 ] || { echo "$f exists already, not overwritten" | tee -a upload.txt; exit 1; }
+          command -v aws >/dev/null || { curl -sfo a.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip; unzip -q a.zip; sudo ./aws/install; }
+          aws s3 cp /work/$f s3://$B/labs/$f --endpoint-url "$E" --content-type application/zstd --only-show-errors
+          a=$(sha256sum /work/$f | cut -d' ' -f1); b=$(curl -sf $u | sha256sum | cut -d' ' -f1)
+          [ "$a" = "$b" ] && echo "UPLOADED labs/$f $(stat -c %s /work/$f) $a, the CDN copy matches" | tee -a upload.txt || { echo "CDN copy differs" | tee -a upload.txt; exit 1; }
+      - if: always() && matrix.what == 'round'
+        run: bash /tmp/keep.sh upload upload.txt

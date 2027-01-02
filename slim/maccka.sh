@@ -4,7 +4,7 @@
 #   boots  the same disk is started again and again       real  one start as a real virtual machine with the kernel of the disk
 WHAT=$1; T=cka; RUN=nspawn; W=/work; H=$(dirname $(readlink -f $0)); O=$W/o; P=$W/p; mkdir -p $O $P; . $H/macvm.sh; FAIL=0; bad() { echo "FAIL: $*"; FAIL=1; }
 S=$W/base.qcow2; B=$W/built.qcow2; D=$W/cka-exam-arm64-v2.qcow2; SIM=opt/cka-simulator; E=cka-sim-k8s-env-1
-live() { while sleep 60; do local d=$W/live; rm -rf $d; mkdir -p $d; { vm "uptime; docker ps -a --format '{{.Names}} {{.Status}}'; docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=8s get nodes,pods -A -o wide"; } > $O/now.txt 2>&1; lock_out
+live() { while sleep 60; do local d=$W/live; rm -rf $d; mkdir -p $d; [ $RUN = nspawn ] && LP=$(pgrep -P $(systemctl show -P MainPID vm) | head -1); { vm "uptime; docker ps -a --format '{{.Names}} {{.Status}}'; docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=8s get nodes,pods -A -o wide"; } > $O/now.txt 2>&1; lock_out
   cp $W/out.enc $W/key.enc $d/; date -u +%T > $d/result.txt; cat $W/say.txt >> $d/result.txt; (cd $d; git init -q; git add .; git -c user.name=ci -c user.email=ci@localhost commit -qm "live ${GITHUB_SHA::7}"; timeout 50 git push -qf "$PUSH_URL" HEAD:refs/heads/x86-slim-maccka-live-$WHAT); done >/dev/null 2>&1; }
 why() { vm "docker ps -a --format '{{.Names}} {{.Status}}'; journalctl -b -u cka-sim-boot --no-pager | tail -40; docker logs --tail 60 $E 2>&1 | cut -c1-260; K='timeout 15 docker exec $E kubectl --kubeconfig=/shared/kubeconfig --request-timeout=10s'; \$K get nodes -o wide; \$K get pods -A -o wide | grep -vE ' (Running|Completed) '; \$K get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -20 | cut -c1-400" > $O/why-$1.txt 2>&1; }
 node() { vm "docker exec -i $E docker exec -i $*"; }
@@ -19,7 +19,7 @@ images() { local n i l; l=$( { vm "docker exec $E kubectl --kubeconfig=/shared/k
 build() {
   log "files"; qemu-img create -q -f qcow2 -F qcow2 -b $S $B; disk_open $B; M=$W/m; [ -s "$M/$SIM/banks/cka-mock-01/q05/cri-dockerd_0.3.9.3-0.ubuntu-jammy_arm64.deb" ] || { echo "the ARM package of question 5 is not on the disk"; return 1; }
   (cd $P/sim && find . -type f -printf '%P\n') | while read -r f; do if [ -e "$M/$SIM/$f" ]; then cat "$P/sim/$f" > "$M/$SIM/$f"; else install -D -m 644 "$P/sim/$f" "$M/$SIM/$f"; fi; case "$f" in *.sh) chmod 755 "$M/$SIM/$f";; esac; done
-  rm -f $M/$SIM/edutime-hosts.sh; U=$(ls $M/etc/systemd/system/cka-sim-boot.service $M/lib/systemd/system/cka-sim-boot.service 2>/dev/null | head -1); grep -E 'Timeout' $U; disk_close
+  rm -f $M/$SIM/edutime-hosts.sh; U=$(ls $M/etc/systemd/system/cka-sim-boot.service $M/lib/systemd/system/cka-sim-boot.service 2>/dev/null | head -1); sed -i 's/^TimeoutStartSec=.*/TimeoutStartSec=3600/' $U; grep -E '^Timeout' $U; disk_close
   start_vm $B || return 1; until_ok "machine started" 1200 booted && until_ok "all Pods run" 900 settled || return 1
   log "images of the questions"; images || return 1
   log "golden copy"; vm "set -o pipefail; rm -f /$SIM/golden_seed/instance1_home.tar.gz; docker exec cka-sim-instance-1-1 sh -c 'rm -f /home/argo/argo_helm.yaml /home/*/resources.yaml /home/*/subject.yaml; tar -C / -czf - home root etc/sysctl.d' > /root/home.tgz; mv /root/home.tgz /$SIM/golden_seed/instance1_home.tar.gz; tar -tzf /$SIM/golden_seed/instance1_home.tar.gz | grep -c ." || return 1

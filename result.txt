@@ -1,0 +1,106 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 18:27 /dev/kvm
+4
+Mem:              15           0           8           0           6          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   30G  116G  21% /
+/dev/root       145G   30G  116G  21% /
+[18:29:57] start: first
+  READY FOR THE APP 52s
+  the separate cluster is Ready 65s
+  all Pods run and stay so 223s
+Mem:            5921        2036         352         186        3533        3429
+cks-sim-k8s-env-1 3.088GiB / 5.783GiB 22.04%
+cks-sim-registry-1 5.582MiB / 5.783GiB 0.00%
+cks-sim-instance-1-1 29.39MiB / 5.783GiB 4.63%
+start: kubectl answers
+  machine: free 3424 of 5921 MB swap 0 load 4.22 5.20 2.33
+######## +1s question 1
+  the node of the question answers after 13s
+>>> OK   q01 solved (0s)
+  machine: free 3450 of 5921 MB swap 0 load 5.08 5.38 2.50
+######## +35s question 2
+  the node of the question answers after 16s
+>>> OK   q02 solved (1s)
+  machine: free 3408 of 5921 MB swap 0 load 5.44 5.46 2.65
+  kubectl on cks000034: as candidate: sim-control-plane   Ready   control-plane   25m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   25m   v1.37.1
+  kubectl on cks000040: as candidate: sim-control-plane   Ready   control-plane   25m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   25m   v1.37.1
+  kubectl on cks000022: as candidate: sim-control-plane   Ready   control-plane   25m   v1.37.1 | as root: sim-control-plane   Ready   control-plane   25m   v1.37.1
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +79s kubectl after question 2, every day commands
+  machine: free 3424 of 5921 MB swap 0 load 2.82 4.65 2.57
+######## +145s question 3
+  the node of the question answers after 17s
+>>> OK   q03 the vulnerable Pod is refused
+>>> OK   q03 solved (0s)
+  machine: free 3468 of 5921 MB swap 0 load 9.35 6.23 3.18
+######## +179s question 4
+>>> OK   q04 solved (0s)
+######## +179s question 5
+>>> OK   q05 solved (1s)
+######## +213s question 6
+>>> OK   q06 solved (1s)
+######## +217s question 7
+  the node of the question answers after 15s
+>>> OK   q07 solved (2s)
+  machine: free 3498 of 5921 MB swap 0 load 6.21 6.08 3.36
+######## +248s question 8
+>>> OK   q08 solved (0s)
+######## +249s question 9
+>>> OK   q09 solved (0s)
+######## +460s question 10
+>>> OK   q10 solved (0s)
+######## +464s question 11
+  kubectl answers again after 1s
+>>> OK   q11 solved (0s)
+######## +509s question 12
+>>> OK   q12 solved (0s)
+######## +513s question 13
+>>> OK   q13 solved (1s)
+######## +517s question 14
+  the node of the question answers after 0s
+>>> OK   q14 solved (1s)
+  machine: free 3351 of 5921 MB swap 0 load 7.19 4.85 3.40
+######## +519s question 15
+>>> OK   q15 solved (1s)
+######## +525s question 16
+>>> OK   q16 solved (1s)
+######## +532s the end: all answers once more, as at the end of the exam
+>>> OK   q01 end (0s)
+>>> OK   q02 end (1s)
+>>> OK   q03 end (1s)
+>>> OK   q04 end (0s)
+>>> OK   q05 end (1s)
+>>> OK   q06 end (1s)
+>>> OK   q07 end (2s)
+>>> OK   q08 end (1s)
+>>> OK   q09 end (0s)
+>>> OK   q10 end (1s)
+>>> OK   q11 end (0s)
+>>> OK   q12 end (1s)
+>>> OK   q13 end (0s)
+>>> OK   q14 end (1s)
+>>> OK   q15 end (1s)
+>>> OK   q16 end (0s)
+  machine: free 3345 of 5921 MB swap 0 load 6.51 5.02 3.53
+>>> OK   the separate cluster has one node
+######## +565s a student breaks the API server of question 2
+>>> OK   q05 broken (1s)
+>>> OK   q06 broken (0s)
+>>> OK   q09 broken (0s)
+>>> OK   q10 broken (1s)
+>>> OK   q12 broken (0s)
+>>> OK   q13 broken (1s)
+>>> OK   q15 broken (0s)
+>>> OK   q16 broken (1s)
+######## +633s the two clusters do not mix
+>>> OK   sim-control-plane knows one control plane
+>>> OK   sim-worker knows one control plane
+>>> OK   compute-0 knows one control plane
+>>> OK   the separate node knows itself
+>>> OK   3 nodes after six restarts of compute-0
+>>> OK   the base terminal always had an answer
+kubectl get nodes every 3 s: 203 times, without an answer 0, slower than 2 s 0
+silent from, to (s): 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[18:45:15] done

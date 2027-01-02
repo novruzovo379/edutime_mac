@@ -1,0 +1,78 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 14:49 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[14:51:58] download
+[14:53:49] start with internet
+  3 nodes Ready 27s
+  all Pods run 164s
+[14:56:35] images of the questions
+  images added: 9, not available: 
+    missing sim-worker curlimages/curl:7.76.1
+    added sim-worker curlimages/curl:7.76.1
+    missing sim-worker mariadb:10.5
+    added sim-worker mariadb:10.5
+    missing compute-0 mariadb:10.5
+    added compute-0 mariadb:10.5
+    missing compute-0 nginx:alpine
+    added compute-0 nginx:alpine
+    missing sim-worker nginx:latest
+    added sim-worker nginx:latest
+    missing compute-0 nginx:latest
+    added compute-0 nginx:latest
+    missing sim-worker nginxinc/nginx-unprivileged:alpine
+    added sim-worker nginxinc/nginx-unprivileged:alpine
+    missing compute-0 nginxinc/nginx-unprivileged:alpine
+    added compute-0 nginxinc/nginx-unprivileged:alpine
+    missing compute-0 php:8-fpm-alpine
+    added compute-0 php:8-fpm-alpine
+[14:58:04] the Pods use the images of the disk
+  pulls on the workers, unfinished and recorded: 0/6 0/7
+  Pods made again: 4
+  all Pods run again 80s
+  the old Pods are gone 96s
+[14:59:44] golden copy
+  kube-apiserver stopped
+  etcd stopped
+  golden etcd: 16801792 bytes
+[14:59:58] power off
+cat: /work/pid: No such file or directory
+/dev/nbd0p1        44472 23035     21422  52% /work/m
+e2fsck 1.47.0 (5-Feb-2023)
+cloudimg-rootfs: 290177/5806080 files (0.2% non-contiguous), 6280179/11768059 blocks
+No errors were found on the image.
+[15:03:22] built
+[15:03:25] start without internet: 1
+  READY FOR THE APP 39s
+  all Pods run and stay so 143s
+cat: /work/pid: No such file or directory
+[15:06:03] start without internet: 2
+  READY FOR THE APP 26s
+  all Pods run and stay so 161s
+cat: /work/pid: No such file or directory
+[15:08:58] start without internet: 3
+  READY FOR THE APP 24s
+  all Pods run and stay so 159s
+cat: /work/pid: No such file or directory
+[15:11:52] start without internet: new
+  READY FOR THE APP 23s
+  all Pods run and stay so 146s
+[15:14:30] questions: first
+  OK 41, BAD 0
+[15:17:48] reset
+reset exit 0
+  all Pods run after the reset 119s
+[15:20:20] questions: after-reset
+  OK 41, BAD 0
+cat: /work/pid: No such file or directory
+[15:23:49] archive
+disk 24238161920 bytes, archive 4051559748 bytes, sha256 966f842095625263aa554f20c29da695249ab4414a1392f05403914b4f2a5b91
+seconds until the exam opens on this runner, without internet:
+1 39
+2 26
+3 24
+new 23
+ALL TESTS PASSED
+[15:28:58] done

@@ -1,0 +1,1 @@
+UPLOADED labs/cks-exam-slim-v6.qcow2.zst 4051559748 966f842095625263aa554f20c29da695249ab4414a1392f05403914b4f2a5b91, the CDN copy matches

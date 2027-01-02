@@ -1,0 +1,27 @@
+
+[09:00:07] download
+No errors were found on the image.
+[09:01:33] files
+TimeoutStartSec=3600
+  machine started 24s
+  all Pods run 76s
+[09:02:51] images of the questions
+  images added: 6, not available: 
+[09:03:33] golden copy
+353
+[09:04:37] power off
+/dev/nbd0p1        44475 23173     21287  53% /work/m
+[09:04:51] built
+[09:05:08] real machine
+  enter 49s
+  boot service done 694s
+  all Pods run NOT within 3000s
+FAIL: real machine
+  the documentation opens in the desktop
+Jan 02 09:06:42 ubuntu cka_sim_boot.sh[3015]:  Container cka-sim-k8s-env-1  Started
+Jan 02 09:06:51 ubuntu cka_sim_boot.sh[2404]: [cka-boot] Waiting for k8s-env /shared/ready...
+Jan 02 09:16:38 ubuntu cka_sim_boot.sh[2404]: [cka-boot] Ready.
+Jan 02 09:16:38 ubuntu systemd[1]: Finished CKA Simulator Docker Stack Boot.
+cat: /work/pid: No such file or directory
+seconds until the exam is ready on this runner:
+[09:56:14] done

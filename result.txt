@@ -1,0 +1,38 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:47 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:50:39] download disk
+== slim-v2, processor 400%
+  READY FOR THE APP 21s
+  all Pods run 83s
+start: kubectl answers
+  machine: free 3917 of 5921 MB swap 0 load 1.73 0.67 0.24
+######## +1s question 1
+  kubectl answers again after 172s
+>>> OK   q01 solved (0s)
+  machine: free 3967 of 5921 MB swap 0 load 0.50 0.49 0.25
+######## +192s question 2
+  kubectl answers again after 43s
+>>> OK   q02 solved (1s)
+  machine: free 3924 of 5921 MB swap 0 load 0.61 0.53 0.28
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +256s kubectl after question 2, every day commands
+######## +258s five minutes without doing anything
+  machine: free 3861 of 5921 MB swap 0 load 0.22 0.53 0.36
+######## +558s question 5
+>>> OK   q05 solved (0s)
+######## +564s question 6
+>>> OK   q06 solved (0s)
+kubectl get nodes every 3 s: 133 times, without an answer 16, slower than 2 s 4
+  12 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  4 x 
+silent from, to (s): 44-213 195-229 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[18:03:24] done

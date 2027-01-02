@@ -1,0 +1,42 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:27 /dev/kvm
+4
+Mem:              15           0          13           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:29:49] download disk
+== v6, processor 30%
+  READY FOR THE APP 259s
+  all Pods run 1384s
+start: kubectl answers
+  machine: free 3750 of 5920 MB swap 0 load 66.53 62.84 44.36
+######## +41s question 1
+  kubectl answers again after 98s
+>>> OK   q01 solved (14s)
+  machine: free 3873 of 5920 MB swap 0 load 46.97 56.63 45.37
+######## +199s question 2
+  kubectl answers again after 6s
+>>> BAD  q02 solved (111s) | 
+  machine: free 4128 of 5920 MB swap 0 load 62.85 58.93 47.83
+  kubectl on cks000034: as candidate:  | as root: 
+  kubectl on cks000040: as candidate:  | as root: 
+  kubectl on cks000022: as candidate:  | as root: 
+  kubectl on compute-0: as candidate:  | as root: The connection to the server localhost:8080 was refused - did you specify the right host or port?
+######## +577s kubectl after question 2, every day commands
+######## +641s five minutes without doing anything
+  machine: free 4058 of 5920 MB swap 0 load 61.72 65.52 58.28
+######## +985s question 5
+>>> BAD  q05 solved (54s) | FAIL: Deployment observability/telemetry-agent not found (do not delete it; scale it to 0)
+######## +1088s question 6
+>>> BAD  q06 solved (3s) | FAIL: Deployment lamp-deployment in namespace lamp not found
+kubectl get nodes every 3 s: 86 times, without an answer 78, slower than 2 s 86
+  46 x Unable to connect to the server: net/http: TLS handshake timeout
+  23 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  3 x Unable to connect to the server: stream error: stream ID 1; INTERNAL_ERROR; received from peer
+  3 x Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request (get nodes)
+  1 x Get "https://k8s-env:6443/api/v1/nodes?limit=500": dial tcp 172.30.0.7:6443: connect: connection refused - error from a previous attempt: read tcp 172.30.0.3:47690->172.3
+  1 x Get "https://k8s-env:6443/api/v1/nodes?limit=500": dial tcp 172.30.0.7:6443: connect: connection refused - error from a previous attempt: read tcp 172.30.0.3:45468->172.3
+  1 x Get "https://k8s-env:6443/api/v1/nodes?limit=500": dial tcp 172.30.0.7:6443: connect: connection refused - error from a previous attempt: read tcp 172.30.0.3:40568->172.3
+silent from, to (s): 64-158 225-1162
+cat: /work/pid: No such file or directory
+[18:15:14] done

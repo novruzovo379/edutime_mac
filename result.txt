@@ -1,0 +1,39 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 17:47 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[17:51:11] download disk
+== slim-v3, processor 400%
+  READY FOR THE APP 31s
+  all Pods run 95s
+start: kubectl answers
+  machine: free 3886 of 5921 MB swap 0 load 3.68 1.12 0.39
+######## +1s question 1
+  kubectl answers again after 30s
+>>> OK   q01 solved (1s)
+  machine: free 3877 of 5921 MB swap 0 load 1.14 0.91 0.37
+######## +80s question 2
+  kubectl answers again after 7s
+>>> OK   q02 solved (1s)
+  machine: free 3960 of 5921 MB swap 0 load 0.90 0.87 0.39
+  kubectl on cks000034: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on cks000040: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on cks000022: as candidate: sim-worker          Ready   <none>          14d   v1.35.5 | as root: sim-worker          Ready   <none>          14d   v1.35.5
+  kubectl on compute-0: as candidate: The connection to the server localhost:8080 was refused - did you specify the right host or port? | as root: The connection to the server localhost:8080 was refus
+######## +146s kubectl after question 2, every day commands
+######## +147s five minutes without doing anything
+  machine: free 3841 of 5921 MB swap 0 load 0.36 0.60 0.41
+######## +448s question 5
+>>> OK   q05 solved (0s)
+######## +454s question 6
+>>> OK   q06 solved (0s)
+kubectl get nodes every 3 s: 137 times, without an answer 14, slower than 2 s 4
+  10 x The connection to the server k8s-env:6443 was refused - did you specify the right host or port?
+  3 x Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request (get nodes)
+  1 x Error from server (Forbidden): nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes" in API group "" at the cluster scope
+silent from, to (s): 30-66 92-104 110-126 
+cat: /work/pid: No such file or directory
+ALL TESTS PASSED
+[18:02:22] done

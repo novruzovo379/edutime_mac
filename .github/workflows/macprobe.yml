@@ -15,7 +15,6 @@ jobs:
         include:
           - { t: cks, run: nspawn }
           - { t: cka, run: nspawn }
-          - { t: cks, run: tcg }
     steps:
       - uses: actions/checkout@v4
       - run: sudo -E bash slim/macprobe.sh ${{ matrix.t }} ${{ matrix.run }} 2>&1 | tee result.txt

@@ -10,9 +10,9 @@ net_up() { ip netns del vm 2>/dev/null; ip netns add vm; ip link add vmh type ve
   sysctl -qw net.ipv4.ip_forward=1; iptables -P FORWARD ACCEPT; iptables -t nat -C POSTROUTING -s 10.0.2.0/24 -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s 10.0.2.0/24 -j MASQUERADE; }
 start_vm() { # start_vm <disk>
   T0=$(date +%s.%N)
-  if [ $RUN = nspawn ]; then disk_open $1; net_up; cp $W/m/etc/resolv.conf $W/resolv.keep 2>/dev/null; systemctl reset-failed vm 2>/dev/null
+  if [ $RUN = nspawn ]; then : > $W/fstab; disk_open $1; net_up; cp $W/m/etc/resolv.conf $W/resolv.keep 2>/dev/null; systemctl reset-failed vm 2>/dev/null
     systemd-run -q --unit=vm -p Delegate=yes -p KillMode=mixed -p TasksMax=infinity -p LimitNOFILE=1048576 -E SYSTEMD_NSPAWN_API_VFS_WRITABLE=yes -E SYSTEMD_NSPAWN_UNIFIED_HIERARCHY=1 \
-      systemd-nspawn -q -D $W/m --boot --register=no --keep-unit --machine=sim --capability=all --system-call-filter=@known --network-namespace-path=/run/netns/vm --resolv-conf=off --timezone=off --link-journal=no --bind=/dev/kmsg --bind=/dev/fuse --bind=/sys/kernel/security --bind-ro=/lib/modules
+      systemd-nspawn -q -D $W/m --boot --register=no --keep-unit --machine=sim --capability=all --system-call-filter=@known --network-namespace-path=/run/netns/vm --resolv-conf=off --timezone=off --link-journal=no --bind-ro=$W/fstab:/etc/fstab --bind=/dev/kmsg --bind=/dev/fuse --bind=/sys/kernel/security --bind-ro=/lib/modules
     for i in $(seq 60); do N=$(systemctl show -P MainPID vm); LP=$(pgrep -P ${N:-0} | head -1); [ -n "$LP" ] && vm true 2>/dev/null && return 0; sleep .5; done; echo "the system does not start"; journalctl -u vm --no-pager | tail -20 | cut -c1-200; return 1
   else disk_open $1; mkdir -p $W/m/root/.ssh; [ -f $W/key ] || ssh-keygen -q -t ed25519 -N '' -f $W/key; install -m600 $W/key.pub $W/m/root/.ssh/authorized_keys; disk_close; truncate -s 64M $W/vars.fd; cp /usr/share/AAVMF/AAVMF_VARS.fd $W/vars.fd; T0=$(date +%s.%N)
     qemu-system-aarch64 -machine virt -m 6144 -smp 4 -accel tcg,thread=multi -cpu max,pauth-impdef=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/AAVMF/AAVMF_CODE.fd -drive if=pflash,format=raw,file=$W/vars.fd -drive file=$1,format=qcow2,if=virtio,cache=unsafe \

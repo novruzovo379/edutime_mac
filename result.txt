@@ -1,0 +1,1 @@
+UPLOADED mac/labs/cks-exam-arm64-v2.qcow2.zst 3368801162 3775caabbd1bf53cbdcea6a5945b02efd016ecae7ab04de22049efb200220304, the CDN copy matches

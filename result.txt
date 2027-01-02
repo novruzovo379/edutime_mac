@@ -1,0 +1,12 @@
+cards check
+[07:25:28] demo first page https://demo.edutime.az
+[07:25:34] OK   demo settings 3.3.44 demo https://demo.edutime.az
+[07:25:34] OK   demo usual cards 
+[07:25:34] OK   demo course cards shown [true,true,true,true]
+demo ALL OK
+settings of the main program
+[07:25:47] prod first page https://edutime.az
+[07:25:53] OK   prod settings 3.3.44 prod https://edutime.az
+[07:25:53] OK   prod usual cards 
+[07:25:53] OK   prod course cards hidden [false,false,false,false]
+prod ALL OK

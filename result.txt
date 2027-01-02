@@ -1,0 +1,29 @@
+crw-rw---- 1 root kvm 10, 232 Jan  2 10:34 /dev/kvm
+4
+Mem:              15           0          12           0           2          14
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   26G  120G  18% /
+/dev/root       145G   26G  120G  18% /
+[10:36:06] download cka-exam-slim-v3
+[10:37:05] start 1 without internet
+  web page 8s
+  3 nodes Ready NOT within 400s
+FAIL: nodes 1
+  all Pods run and stay so NOT within 400s
+FAIL: Pods 1
+  Pods 1: 0 wait for an image
+cat: /work/pid: No such file or directory
+[10:44:03] start 2 without internet
+  web page 8s
+  3 nodes Ready NOT within 400s
+FAIL: nodes 2
+  all Pods run and stay so NOT within 400s
+FAIL: Pods 2
+  Pods 2: 0 wait for an image
+[10:50:49] the same machine without the notes about pulls
+Error response from daemon: No such container: compute-0
+  all Pods run without the notes NOT within 600s
+  the notes are not the only cause
+  Pods cleaned: 0 wait for an image
+cat: /work/pid: No such file or directory
+[11:01:04] done

@@ -13,7 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { exam: cka-exam, runs: 3 }
+          - { exam: exam-tasks-ansible, runs: 2 }
+          - { exam: exam-tasks-terraform, runs: 2 }
+          - { exam: exam-tasks-istio, runs: 2 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
